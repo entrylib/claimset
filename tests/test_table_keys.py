@@ -166,3 +166,56 @@ class TestWarning69(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShortening(unittest.TestCase):
+    """§3.2, *Shortening a term* (v0.45 as amended on 2026-11-29): a long term with no symbol and no short label is
+    shortened by fixed rules, never cut with an ellipsis and never to an abbreviation the paper does not use."""
+
+    def test_each_rule(self):
+        from claimset.validate import shorten_term
+        cases = [("false detection probability (FDP)", "", "FDP"),                          # 1 its own abbreviation
+                 ("mean absolute scaled error of the forecasts", "We report MASEF.", "MASEF"),   # 2 one the paper uses
+                 ("nine PIC variants of VETS(M,N,M;LN)", "", "nine PIC variants of VETS"),      # 3 trailing parenthesis
+                 ("the out-of-sample forecast errors", "", "out-of-sample forecast errors"),
+                 ("HadCRUT4 Greenland Mean Surface Temperature series", "", "HadCRUT4 GMST series"),    # 4 initials
+                 ("parameter estimation bias and dispersion", "", "param. est. bias & dispersion"),     # 5 words
+                 ("autoregressive parameter change scenarios", "", "AR param. change scenarios"),
+                 ("the seasonal and non-seasonal subsets", "", "seas. & non-seas. subsets")]
+        for term, text, want in cases:
+            self.assertEqual(shorten_term(term, text), want, term)
+            self.assertLessEqual(len(want), 30)
+
+    def test_no_ellipsis_and_no_invented_abbreviation(self):
+        from claimset.validate import shorten_term
+        self.assertIsNone(shorten_term(LONG, ""))                    # nothing fits: the whole term is kept
+        self.assertIsNone(shorten_term("mean absolute scaled error of the forecasts", "no abbreviation here"))
+        self.assertEqual(shorten_term("a short term", ""), "a short term")
+
+    def test_the_key_gives_the_shortened_term(self):
+        d = lab()
+        defn(d, "D3")["term"] = "parameter estimation bias and dispersion"
+        self.assertEqual(key_labels(d)["D3"], "param. est. bias & dispersion")
+        self.assertIn("; D3 param. est. bias & dispersion", render(d))
+        defn(d, "D3")["short"] = "bias and spread"                     # the author's label comes first
+        self.assertEqual(key_labels(d)["D3"], "bias and spread")
+        self.assertEqual(key_labels(as_v044())["D1"], "mean absolute scaled error")   # 26 characters: as is
+
+    def test_two_terms_shortened_alike_keep_their_whole_terms(self):
+        d = lab()
+        defn(d, "D2")["term"] = "the parameter estimation bias and dispersion"
+        defn(d, "D3")["term"] = "parameter estimation bias and dispersion"
+        labels = key_labels(d)
+        self.assertEqual(labels["D2"], "the parameter estimation bias and dispersion")
+        self.assertEqual(labels["D3"], "parameter estimation bias and dispersion")
+
+    def test_only_a_term_the_rules_cannot_shorten_is_warned(self):
+        d = lab()
+        defn(d, "D3")["term"] = "parameter estimation bias and dispersion"
+        self.assertEqual(rules(validate(d), "W69"), [])                # shortened by the rules: no warning
+        defn(d, "D3")["term"] = LONG
+        self.assertEqual(len(rules(validate(d), "W69")), 1)
+        old = as_v044()
+        defn(old, "D3")["term"] = "parameter estimation bias and dispersion"
+        _, _, todo = migrate(old)
+        self.assertFalse(any(t.startswith("definitions:D3") for t in todo), todo)

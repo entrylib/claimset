@@ -16,7 +16,7 @@ import contextvars
 import decimal
 import json
 
-from .validate import inherited_assumptions
+from .validate import MAX_SHORT_CHARS, inherited_assumptions, paper_text, shorten_term
 
 
 def _s(x):
@@ -207,16 +207,32 @@ def _keyed(x, labels, found=None):
 
 
 def key_labels(doc):
-    """{definition ID: its brief label}: the `symbol` if it has one, else its `short` (from v0.45), else its term
+    """{definition ID: its brief label}: the `symbol` if it has one, else its `short` (from v0.45), else its term,
+    shortened when longer than 30 characters by the rules of §3.2 (*Shortening a term*; validate.shorten_term), or
+    whole where they cannot shorten it; two terms that would get the same shortened label get their whole terms
     (spec §2.3 and §3.2)."""
-    out = {}
+    out, shortened, text = {}, {}, None
     for d in doc.get("definitions") or [] if isinstance(doc.get("definitions"), list) else []:
-        if not isinstance(d, dict) or not isinstance(d.get("id"), str):
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str) or d["id"] in out:
             continue
         for f in ("symbol", "short", "term"):
             if isinstance(d.get(f), str) and d[f].strip():
-                out.setdefault(d["id"], " ".join(d[f].split()))
+                label = " ".join(d[f].split())
+                if f == "term" and len(label) > MAX_SHORT_CHARS:
+                    text = paper_text(doc) if text is None else text
+                    short = shorten_term(label, text)
+                    if short:
+                        shortened[d["id"]] = (short, label)
+                        label = short
+                out[d["id"]] = label
                 break
+    seen = {}
+    for did, (short, _whole) in shortened.items():
+        seen.setdefault(short, []).append(did)
+    for short, dids in seen.items():
+        if len(dids) > 1:                       # the same shortened label for two terms: neither is shortened
+            for did in dids:
+                out[did] = shortened[did][1]
     return out
 
 
