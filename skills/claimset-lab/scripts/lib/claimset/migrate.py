@@ -40,6 +40,7 @@ highlights (warning 39).
 import re
 
 from .validate import (MAX_SHORT_CHARS, OLD_SETUP_ROLES, SCHEMA_VERSION, _named_definitions, as_dict, as_list,
+                       paper_text, shorten_term,
                        bind_quantity, bindable, inherited_assumptions)
 
 
@@ -57,10 +58,11 @@ def migrate(doc):
         out["schema_version"] = SCHEMA_VERSION
     evidence = {e.get("id"): e for e in out.get("evidence") or [] if isinstance(e, dict)}
     defs = {d.get("id"): d for d in out.get("definitions") or [] if isinstance(d, dict) and isinstance(d.get("id"), str)}
+    text = paper_text(out)
     for k in _named_definitions(list(evidence.values()), set(defs)):
         d = defs[k]
         if isinstance(d.get("term"), str) and len(d["term"].strip()) > MAX_SHORT_CHARS and not d.get("symbol") \
-                and not d.get("short"):
+                and not d.get("short") and shorten_term(d["term"], text) is None:
             todo.append(f"definitions:{k} \"{d['term'].strip()}\" is named in a table or a result: give it a short "
                         f"label, at most {MAX_SHORT_CHARS} characters (\"short\", v0.45, §3.2), for the key under the "
                         f"table")

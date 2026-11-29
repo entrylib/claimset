@@ -3275,7 +3275,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
     #       (rules 101 to 104, warnings 52 and 53; §3.2, §3.3, §3.7) -----
     check_reading(r, claims, coll["definitions"], by_id)
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
-    check_short_labels(r, coll["definitions"], coll.get("evidence") or [])
+    check_short_labels(r, coll["definitions"], coll.get("evidence") or [], paper_text({"paper": paper, **coll}))
     check_published_as(r, paper, coll.get("artefacts") or [])
     check_published_corrections(r, paper, coll)
     check_contributor_order(r, paper, coll.get("contributors") or [])
@@ -3850,10 +3850,72 @@ def _named_definitions(evidence, ids):
     return found
 
 
-def check_short_labels(r, definitions, evidence):
+#: Shortening a term (§3.2, from v0.45 as amended on 2026-11-29): the words an abbreviation of a term's initials leaves
+#: out, and the common words written short, whole words only, longest first. The reading view (render.key_labels) and
+#: warning 69 read them here.
+SHORT_SMALL_WORDS = frozenset("of the a an and or for in on with to by at from".split())
+SHORT_WORDS = (("moving average", "MA"), ("standard deviation", "SD"), ("confidence interval", "CI"),
+               ("non-seasonal", "non-seas."), ("autoregressive", "AR"), ("automatic", "auto"),
+               ("parameters", "params"), ("parameter", "param."), ("estimation", "est."), ("estimates", "est."),
+               ("estimate", "est."), ("probability", "prob."), ("distribution", "distr."), ("temperature", "temp."),
+               ("seasonal", "seas."), ("regression", "regr."), ("simulations", "sims"), ("simulation", "sim."),
+               ("observations", "obs."), ("observation", "obs."), ("covariance", "cov."), ("variance", "var."),
+               ("average", "avg."), ("maximum", "max."), ("minimum", "min."), ("number", "no."),
+               ("coefficients", "coefs"), ("coefficient", "coef."), ("information", "info."))
+
+
+def paper_text(doc):
+    """Every text of a claimset, joined: where shortening a term looks for an abbreviation the paper uses."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, str):
+            out.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(doc)
+    return "\n".join(out)
+
+
+def shorten_term(term, text=""):
+    """A term of more than 30 characters shortened by the rules of §3.2 (*Shortening a term*), each step applied to
+    what the step before left, or None when none brings it to 30 characters. `text`: the claimset's text
+    (paper_text), where an abbreviation the paper uses is looked for. Never cuts a term short, never invents an
+    abbreviation the paper does not use."""
+    if not isinstance(term, str):
+        return None
+    t = " ".join(term.split())
+    if len(t) <= MAX_SHORT_CHARS:
+        return t
+    own = re.search(r"\(([A-Z][A-Za-z0-9\-]{1,11})\)$", t)                  # 1. its own abbreviation: (FDP)
+    if own:
+        return own.group(1)
+    words = [w for w in re.sub(r"\([^)]*\)", " ", t).split() if w.lower() not in SHORT_SMALL_WORDS]
+    initials = "".join(w[0] for w in words).upper()
+    if len(initials) >= 2 and re.search(rf"(?<![\w-]){re.escape(initials)}(?![\w-])", text or ""):
+        return initials                                                     # 2. an abbreviation the paper uses
+    t = re.sub(r"\s*\([^()]*\)$", "", re.sub(r"^(the|a|an)\s+", "", t, flags=re.I))   # 3. article, parenthesis
+    if len(t) <= MAX_SHORT_CHARS:
+        return t
+    t = re.sub(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b",                    # 4. a capitalised name as its initials
+               lambda m: "".join(w[0] for w in m.group(0).split()), t)
+    if len(t) <= MAX_SHORT_CHARS:
+        return t
+    t = re.sub(r"\s+the\s+", " ", re.sub(r"\s+and\s+", " & ", t))         # 5. &, inner the, common words
+    for word, short in SHORT_WORDS:
+        t = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", short, t, flags=re.I)
+    return t if len(t) <= MAX_SHORT_CHARS else None
+
+
+def check_short_labels(r, definitions, evidence, text=""):
     """Rule 109: a definition's `short`, when present, is a non-empty string on one line of at most 30 characters,
     plain text with no formula. Warning 69: definitions that a table, a result's variable or a condition names have
-    terms longer than 30 characters and neither a `symbol` nor a `short` label, listed in one warning."""
+    terms longer than 30 characters, neither a `symbol` nor a `short` label, and a term that shortening (§3.2,
+    shorten_term; `text`, the claimset's text) cannot bring to 30 characters, listed in one warning."""
     defs = {}
     for d in definitions:
         d = as_dict(d)
@@ -3873,11 +3935,12 @@ def check_short_labels(r, definitions, evidence):
             r.err("109", w, "plain text, no formula: a term's notation is its `symbol` (§3.2)")
     long = [k for k in _named_definitions(evidence, set(defs))
             if isinstance(defs[k].get("term"), str) and len(defs[k]["term"].strip()) > MAX_SHORT_CHARS
-            and not defs[k].get("symbol") and not defs[k].get("short")]
+            and not defs[k].get("symbol") and not defs[k].get("short") and shorten_term(defs[k]["term"], text) is None]
     if long:
         r.warn("W69", "definitions", f"{', '.join(long)} {'is' if len(long) == 1 else 'are'} named in a table or a "
                                      f"result and {'has' if len(long) == 1 else 'have'} a term longer than "
-                                     f"{MAX_SHORT_CHARS} characters and no symbol: give each a `short` label, at most "
+                                     f"{MAX_SHORT_CHARS} characters, no symbol, and no shorter form the rules of §3.2 "
+                                     f"can make: give each a `short` label, at most "
                                      f"{MAX_SHORT_CHARS} characters, so that the key under a table names it briefly "
                                      f"(§3.2)")
 
