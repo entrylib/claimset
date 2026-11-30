@@ -93,6 +93,24 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(preview.previewed(EXAMPLE))                        # the file and its package alike
 
 
+class TestFormat(unittest.TestCase):
+    def test_the_format_gives_what_a_page_needs(self):
+        """claimset.pages.FORMAT is all a page takes from claimset (entrylib-pages imports no claimset code)."""
+        from claimset import render
+        from claimset.pages import FORMAT
+        self.assertIs(FORMAT.number, render.number)
+        self.assertIs(FORMAT.DIGITS, render.DIGITS)
+        self.assertEqual(FORMAT.subfield_name("openalex:subfields/2613"), "Statistics and Probability")
+        self.assertIsNone(FORMAT.subfield_name("openalex:subfields/0"))
+        computed = FORMAT.verifiability(EXAMPLE)                    # the lights of a paper not yet published
+        self.assertTrue(computed)
+        self.assertLessEqual(set(computed), {c["id"] for c in EXAMPLE["claims"]})
+        self.assertTrue(all(isinstance(v, str) for v in computed.values()))
+        if PAGES:
+            from entrylib_pages import format as page_format
+            self.assertEqual([n for n in page_format.NEEDED if not hasattr(FORMAT, n)], [])
+
+
 class TestNextStep(unittest.TestCase):
     def test_export_asks_how_the_evidence_is_shown_and_to_preview(self):
         with mock.patch.object(nextstep, "steps", return_value=[]):

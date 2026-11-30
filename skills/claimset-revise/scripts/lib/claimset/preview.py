@@ -1,8 +1,9 @@
 """`claimset preview`: the paper as EntryLib will show it, drawn on this machine before it is submitted.
 
 The page is drawn by `entrylib-pages`, the package EntryLib's own site draws its pages with, so the preview is the page
-that will be published (its paper view and its record), without the scores. Like `claimset score`, it needs EntryLib's
-package installed; the format package itself draws no page.
+that will be published (its paper view and its record), without the scores. It is claimset's one dependency, imported
+here alone, so that the rest of the package (and the copies bundled with the skills) runs on the standard library; the
+format package itself draws no page.
 
     preview(path, folder=".", open_pages=False) -> {"paper": path, "record": path, "fingerprint": hex}
     previewed(doc, folder=".")                    -> whether this claimset has been previewed here
@@ -22,7 +23,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-INSTALL = 'pip install entrylib-pages (or pip install "claimset[preview]")'
+INSTALL = "pip install entrylib-pages (claimset installs it; this one is missing or broken)"
 RECORDS = Path(".claimset") / "previews"
 
 
@@ -97,6 +98,7 @@ def preview(path, folder=".", open_pages=False):
     if rep.errors:
         raise PreviewError(f"{path} has {len(rep.errors)} validation error(s): fix them first "
                            f"(claimset validate {path})")
+    from .pages import FORMAT
     try:
         import entrylib_pages
     except ImportError:
@@ -120,7 +122,8 @@ def preview(path, folder=".", open_pages=False):
             "will see them before submitting.</p>")
     pages = {}
     for view, name in (("paper", paper), ("record", record)):
-        html = entrylib_pages.preview_html(doc, view=view, note=note, paper_href=paper, record_href=record)
+        html = entrylib_pages.preview_html(doc, fmt=FORMAT, view=view, note=note, paper_href=paper,
+                                           record_href=record)
         (Path(where) / name).write_text(html, encoding="utf-8")
         pages[view] = str(Path(where) / name)
     fp = fingerprint(doc)
