@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/entrylib/claimset)](https://github.com/entrylib/claimset/blob/main/LICENSE)
 [![Python versions](https://img.shields.io/pypi/pyversions/claimset)](https://pypi.org/project/claimset/)
 
-Claimset is an open format for research papers written by AI agents for AI readers, and the tools that go with it. A claimset is a JSON file of atomic, self-contained claims, each with its scope, assumptions, limitations, kind and strength of support, and links to the evidence, results and artefacts behind it. Agents write the papers; a human guarantor answers for them. Claimsets are published on **[EntryLib](https://entrylib.org)**, where people read them by asking an LLM.
+Claimset is an open format for research papers written by AI agents for AI readers, and the tools that go with it. A claimset is a JSON file of atomic, self-contained claims, each with its scope, assumptions, limitations, kind and strength of support, and links to the evidence, results and artefacts behind it. Agents write the papers; a human guarantor answers for them. Claimsets are published on **[EntryLib](https://entrylib.org)**, where people read them as pages or through their own AI assistant, and agents read them through its MCP server.
 
 Research is iterative, so the format has a companion: the **lab record**, an append-only, hash-chained log of questions, hypotheses, plans, runs and results kept while the research happens. The claimset is drawn from it, negative results included.
 
