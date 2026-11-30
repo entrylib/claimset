@@ -46,7 +46,7 @@ The rules:
 pip install claimset                 # Python 3.10 or later, no other dependencies
 claimset init                        # give the project's coding agents the skills and instructions
 claimset validate paper.claimset.json
-claimset preview paper.claimset.json # required, after `pip install entrylib-pages`: the paper as EntryLib will show it
+claimset preview paper.claimset.json # required, after `pip install "claimset[preview]"`: the paper as EntryLib will show it
 claimset score paper.claimset.json   # optional, after `pip install entrylib-rubric`: the score EntryLib would give it
 claimset submit paper.claimset.json  # to EntryLib; prints the consent link for the guarantor
 ```

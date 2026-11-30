@@ -28,6 +28,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# `claimset preview` draws the paper with EntryLib's pages (github.com/entrylib/pages): pip install "claimset[preview]".
+# claimset itself depends on nothing; the preview needs this package, which depends on claimset.
+preview = ["entrylib-pages>=0.1.0"]
+
 [project.urls]
 Homepage = "https://entrylib.org"
 Documentation = "https://github.com/entrylib/claimset/tree/main/docs"

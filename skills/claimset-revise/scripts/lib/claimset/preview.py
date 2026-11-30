@@ -22,7 +22,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-INSTALL = "pip install entrylib-pages"
+INSTALL = 'pip install entrylib-pages (or pip install "claimset[preview]")'
 RECORDS = Path(".claimset") / "previews"
 
 

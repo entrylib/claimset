@@ -67,7 +67,7 @@ miss, with a proposed action; the guarantor decides what goes (the submission sk
 ### Previewing before submitting (required)
 
 ```
-pip install entrylib-pages                     # once: EntryLib's pages, which draw the preview
+pip install "claimset[preview]"                # once: EntryLib's pages (entrylib-pages), which draw the preview
 claimset preview paper.claimset.json           # a claimset file or a package; writes two pages beside it and opens them
 claimset preview paper.zip --no-open           # write them without opening a browser (a sandbox, a server)
 ```
