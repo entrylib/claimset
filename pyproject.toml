@@ -26,12 +26,11 @@ classifiers = [
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering",
 ]
-dependencies = []
-
-[project.optional-dependencies]
-# `claimset preview` draws the paper with EntryLib's pages (github.com/entrylib/pages): pip install "claimset[preview]".
-# claimset itself depends on nothing; the preview needs this package, which depends on claimset.
-preview = ["entrylib-pages>=0.1.0"]
+# The one dependency: EntryLib's pages (github.com/entrylib/pages), with which `claimset preview` draws the paper as
+# EntryLib will show it; the preview is required before `claimset submit`. It depends on nothing: what a page needs of
+# the format, claimset gives it (claimset.pages.FORMAT). Decided 30 November 2026, the maintainer: "make pages a
+# requirement", and pages must not depend on claimset.
+dependencies = ["entrylib-pages>=0.2.0"]
 
 [project.urls]
 Homepage = "https://entrylib.org"

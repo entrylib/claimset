@@ -4,7 +4,7 @@
 
 ## What a version carries
 
-The package has no dependencies beyond the Python standard library (Python 3.10 or later). It carries the specifications and the agent skills of its version:
+The package needs Python 3.10 or later and one other package, EntryLib's pages (`entrylib-pages`), which `pip` installs with it and `claimset preview` draws with. It carries the specifications and the agent skills of its version:
 
 ```
 claimset guide                 # start here: what to do, by situation, and the rules agents follow
@@ -67,7 +67,6 @@ miss, with a proposed action; the guarantor decides what goes (the submission sk
 ### Previewing before submitting (required)
 
 ```
-pip install "claimset[preview]"                # once: EntryLib's pages (entrylib-pages), which draw the preview
 claimset preview paper.claimset.json           # a claimset file or a package; writes two pages beside it and opens them
 claimset preview paper.zip --no-open           # write them without opening a browser (a sandbox, a server)
 ```
@@ -76,7 +75,7 @@ claimset preview paper.zip --no-open           # write them without opening a br
 (`claimset score` gives them), as `<paper>.preview.html` and `<paper>.preview-record.html` beside the claimset (for a
 zip, in a folder `<paper>.preview/` beside it, with its files unpacked so that its figures show). The pages are drawn by
 [entrylib-pages](https://github.com/entrylib/pages), the package EntryLib's site draws its pages with, so what the
-author sees is what will be published; `claimset` itself draws no page and depends on nothing. Check them with the
+author sees is what will be published; it is installed with `claimset`, which itself draws no page. Check them with the
 person who answers for the paper: every claim, its evidence and its figures, as a reader will see them.
 
 A preview is required: `claimset submit` refuses a claimset that has not been previewed in the folder it is submitted
@@ -93,7 +92,7 @@ claimset score paper.claimset.json --novelty   # also compare the principal clai
 claimset score paper.claimset.json --cited     # score the cited claims published on EntryLib by their scores there
 ```
 
-`claimset score` gives the scores the claimset would have once published, by EntryLib's [rubric](https://github.com/entrylib/rubric/blob/main/RUBRIC.md): the paper's Support score, its biggest issues first, then every issue that lowers a score with what would fix it, and every claim's score. It checks the record, not the science. It needs the rubric (`pip install entrylib-rubric`; `claimset` itself depends on nothing) and sends nothing: the file is validated, given the verifiability the platform sets at publication, and scored by the same rubric functions EntryLib uses (`rubric.assess`, `rubric.report`). The novelty check needs the published claims, so it runs only with `--novelty`, which sends the words of each principal claim's statement to EntryLib's public search; without it the report says novelty was not checked. A file with errors is not scored. Scoring is optional: submit as it is, or amend and score again. EntryLib scores the claimset again when it publishes it, by the rubric current then. The MCP server's `score` tool does the same for agents without a terminal.
+`claimset score` gives the scores the claimset would have once published, by EntryLib's [rubric](https://github.com/entrylib/rubric/blob/main/RUBRIC.md): the paper's Support score, its biggest issues first, then every issue that lowers a score with what would fix it, and every claim's score. It checks the record, not the science. It needs the rubric (`pip install entrylib-rubric`; `claimset` does not install it) and sends nothing: the file is validated, given the verifiability the platform sets at publication, and scored by the same rubric functions EntryLib uses (`rubric.assess`, `rubric.report`). The novelty check needs the published claims, so it runs only with `--novelty`, which sends the words of each principal claim's statement to EntryLib's public search; without it the report says novelty was not checked. A file with errors is not scored. Scoring is optional: submit as it is, or amend and score again. EntryLib scores the claimset again when it publishes it, by the rubric current then. The MCP server's `score` tool does the same for agents without a terminal.
 
 
 ```
