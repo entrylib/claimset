@@ -95,7 +95,9 @@ class TestTheLab(ExportCase):
         self.assertEqual(c["estimate"]["estimands"]["share"].get("table"), True)
         self.assertNotIn("table", c["estimate"]["estimands"]["first"])
         self.assertNotIn("not_obtained", c["estimate"])
-        self.assertIn("a table of 3 values, from 0.4 to 0.95", c["statement"])
+        self.assertIn("a table of 3 values", c["statement"])
+        self.assertNotIn("from 0.4 to 0.95", c["statement"])     # no range a completer would keep (§3.3.3, 2026-11-30)
+        self.assertTrue(any("not the values themselves or their range" in t["what"] for t in out["completion"]))
         self.assertIn("was 0.4", c["statement"])
         self.assertTrue(any("table estimand" in t["what"] for t in out["completion"]))
         draft = out["draft"]

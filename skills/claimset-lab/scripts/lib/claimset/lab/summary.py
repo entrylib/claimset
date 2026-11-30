@@ -1,6 +1,6 @@
 """Current state of a lab record, for whoever picks up the work (spec §2, principle 8)."""
 
-from .core import State, final_statuses, is_withheld, plan_approved
+from .core import State, final_statuses, is_withheld, plan_approved, void_decisions
 
 OPEN_STATUSES = ("proposed", "testing")
 
@@ -120,6 +120,7 @@ def build(events):
     approvals = {e["body"].get("target") for e in st.events
                  if e["type"] == "approval" and not is_withheld(e)}
     plans = []
+    voids = void_decisions(st)
     for p in by_type("plan"):
         cur = st.latest(p["id"])
         if is_withheld(cur):
@@ -137,7 +138,11 @@ def build(events):
                       "requires_approval": bool(cur["body"].get("requires_approval")),
                       "awaiting_approval": bool(cur["body"].get("requires_approval")) and not plan_approved(st, cur["id"]),
                       "runs": [r["id"] for r in under],
-                      "done": any(r["body"].get("exit_status") == "success" for r in under)})
+                      "done": any(r["body"].get("exit_status") == "success" for r in under),
+                      # its deciding runs were made, whether they succeeded or failed (§5.7.2, L16): it is not run
+                      # again; void, a later plan stands for it (§9, *Void plans*)
+                      "decided": st.deciding_runs(p["id"]) is not None,
+                      "void": p["id"] in voids})
     results = [e for e in st.result_events() if not is_withheld(e)]
 
     return {
