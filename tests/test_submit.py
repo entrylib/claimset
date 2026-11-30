@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -101,6 +102,26 @@ class TestSubmit(unittest.TestCase):
         self.addCleanup(os.chdir, cwd)
         self.file = self.tmp / "paper.claimset.json"
         self.file.write_text(json.dumps(EXAMPLE))
+        self.previewed = mock.patch("claimset.preview.previewed", return_value=True)   # the gate: its own tests
+        self.previewed.start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_submit_refuses_a_claimset_not_previewed(self):
+        """`claimset submit` sends only a claimset previewed in this folder, as it is now (claimset preview)."""
+        from claimset import preview
+        self.previewed.stop()
+        code, _, err = run("submit", str(self.file), "--portal", self.portal)
+        self.assertEqual(code, 1)
+        self.assertIn("claimset preview", err)
+        self.assertEqual(FakePortal.received, [])                          # nothing sent
+        preview._record(preview.fingerprint(EXAMPLE), str(self.file), {"paper": "p.html", "record": "r.html"}, None)
+        self.assertEqual(run("submit", str(self.file), "--portal", self.portal)[0], 0)
+        changed = json.loads(json.dumps(EXAMPLE))
+        changed["paper"]["title"] += " (revised)"
+        self.file.write_text(json.dumps(changed))
+        code, _, err = run("submit", str(self.file), "--portal", self.portal)
+        self.assertEqual(code, 1)                                          # changed since: a new preview
+        self.assertIn("claimset preview", err)
 
     def test_a_claimset_file(self):
         code, out, _ = run("submit", str(self.file), "--portal", self.portal)

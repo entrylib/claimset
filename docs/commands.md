@@ -64,6 +64,27 @@ had. It edits nothing and decides nothing. `--prompt` prints the brief for a dif
 the claimset: it reads the reading view and flags each sentence, relation, definition or limitation a reader would not
 miss, with a proposed action; the guarantor decides what goes (the submission skill, step 11a).
 
+### Previewing before submitting (required)
+
+```
+pip install entrylib-pages                     # once: EntryLib's pages, which draw the preview
+claimset preview paper.claimset.json           # a claimset file or a package; writes two pages beside it and opens them
+claimset preview paper.zip --no-open           # write them without opening a browser (a sandbox, a server)
+```
+
+`claimset preview` draws the paper as EntryLib will show it: its paper view and its record, without the scores
+(`claimset score` gives them), as `<paper>.preview.html` and `<paper>.preview-record.html` beside the claimset (for a
+zip, in a folder `<paper>.preview/` beside it, with its files unpacked so that its figures show). The pages are drawn by
+[entrylib-pages](https://github.com/entrylib/pages), the package EntryLib's site draws its pages with, so what the
+author sees is what will be published; `claimset` itself draws no page and depends on nothing. Check them with the
+person who answers for the paper: every claim, its evidence and its figures, as a reader will see them.
+
+A preview is required: `claimset submit` refuses a claimset that has not been previewed in the folder it is submitted
+from, and one changed since its preview needs a new one. The preview is recorded in `.claimset/previews/` (a folder git
+ignores) under a checksum of the claimset that packaging does not change, so a claimset previewed as a file can be
+submitted as its package. A submission by URL, or through EntryLib's MCP server or upload page, is previewed on the
+consent page instead, before the guarantor confirms.
+
 ### Scoring before submitting (optional)
 
 ```

@@ -1,0 +1,105 @@
+"""`claimset preview`: the paper as EntryLib will show it, drawn by entrylib-pages before submitting, and recorded so
+that `claimset submit` can require it."""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from importlib import resources
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from claimset import preview  # noqa: E402
+from claimset.cli import main  # noqa: E402
+from claimset.lab import nextstep  # noqa: E402
+
+EXAMPLE = json.loads((resources.files("claimset") / "data" / "examples" / "submission-native.json").read_text())
+try:
+    import entrylib_pages  # noqa: F401
+    PAGES = True
+except ImportError:
+    PAGES = False
+
+
+def run(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main(list(args))
+    return code, out.getvalue(), err.getvalue()
+
+
+class TestPreview(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, cwd)
+        self.file = self.tmp / "paper.claimset.json"
+        self.file.write_text(json.dumps(EXAMPLE))
+
+    def test_the_fingerprint_ignores_the_checksums_packaging_writes(self):
+        d = json.loads(json.dumps(EXAMPLE))
+        d["artefacts"].append({"id": "A9", "kind": "figure", "uri": "files/fig.png"})
+        packed = json.loads(json.dumps(d))
+        packed["artefacts"][-1]["version"] = "sha256:" + "0" * 64
+        self.assertEqual(preview.fingerprint(d), preview.fingerprint(packed))
+        other = json.loads(json.dumps(d))
+        other["claims"][0]["statement"] += " Changed."
+        self.assertNotEqual(preview.fingerprint(d), preview.fingerprint(other))
+
+    def test_without_entrylib_pages_it_says_how_to_install_them(self):
+        with mock.patch.dict(sys.modules, {"entrylib_pages": None}):
+            code, _, err = run("preview", str(self.file), "--no-open")
+        self.assertEqual(code, 2)
+        self.assertIn("pip install entrylib-pages", err)
+        self.assertFalse(preview.previewed(EXAMPLE))                       # nothing recorded
+
+    def test_a_claimset_with_errors_is_not_previewed(self):
+        bad = dict(EXAMPLE, paper={k: v for k, v in EXAMPLE["paper"].items() if k != "title"})
+        self.file.write_text(json.dumps(bad))
+        code, _, err = run("preview", str(self.file), "--no-open")
+        self.assertEqual(code, 2)
+        self.assertIn("validation error", err)
+
+    @unittest.skipUnless(PAGES, "entrylib-pages is not installed")
+    def test_the_two_pages_beside_the_file_and_the_record(self):
+        code, out, err = run("preview", str(self.file), "--no-open", "--json")
+        self.assertEqual(code, 0, err)
+        pages = json.loads(out)
+        paper, record = Path(pages["paper"]), Path(pages["record"])
+        self.assertEqual((paper.name, record.name), ("paper.preview.html", "paper.preview-record.html"))
+        html = paper.read_text()
+        self.assertIn("Preview, not submitted.", html)
+        self.assertIn('href="paper.preview-record.html"', html)                # the views link each other by file
+        self.assertIn('id="principal"', record.read_text())
+        self.assertTrue(preview.previewed(EXAMPLE))
+        self.assertEqual((self.tmp / ".claimset" / ".gitignore").read_text().splitlines()[-1], "*")
+
+    @unittest.skipUnless(PAGES, "entrylib-pages is not installed")
+    def test_a_package_is_unpacked_beside_it_so_its_figures_show(self):
+        bag = self.tmp / "paper.zip"
+        self.assertEqual(run("package", str(self.file), "-o", str(bag))[0], 0)
+        code, out, err = run("preview", str(bag), "--no-open", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(Path(json.loads(out)["paper"]).parent.name, "paper.preview")
+        self.assertTrue((self.tmp / "paper.preview" / "paper.claimset.json").exists())
+        self.assertTrue(preview.previewed(EXAMPLE))                        # the file and its package alike
+
+
+class TestNextStep(unittest.TestCase):
+    def test_export_asks_how_the_evidence_is_shown_and_to_preview(self):
+        with mock.patch.object(nextstep, "steps", return_value=[]):
+            text = nextstep.line([])
+        self.assertIn("a figure wherever one fits", text)
+        self.assertIn("claimset preview", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

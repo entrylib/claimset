@@ -138,6 +138,15 @@ def submit(source, portal=None, new_paper=False):
     if not path.exists():
         raise SubmitError(f"no such file: {path}")
     check(path)
+    from . import preview as _preview                     # the paper is seen as it will be shown, before it goes
+    try:
+        doc = _preview.read(path)[0]
+    except _preview.PreviewError as exc:
+        raise SubmitError(str(exc)) from None
+    if not _preview.previewed(doc):
+        raise SubmitError(f"preview it first: `claimset preview {path}` draws the paper as EntryLib will show it; "
+                          f"check it with the person who answers for it, then submit (a claimset changed since its "
+                          f"preview needs a new one)")
     packaged = None if path.is_dir() or zipfile.is_zipfile(path) else _package_file(path)
     tmp = _zip_folder(path) if path.is_dir() else packaged
     send = tmp or path

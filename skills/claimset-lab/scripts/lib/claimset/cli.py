@@ -393,6 +393,18 @@ def _cmd_submit(args):
     return 0
 
 
+def _cmd_preview(args):
+    from . import preview as _preview
+    try:
+        out = _preview.preview(args.file, open_pages=not args.no_open)
+    except _preview.PreviewError as exc:
+        print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
+              file=sys.stdout if args.json else sys.stderr)
+        return 2
+    print(json.dumps(out, indent=1) if args.json else _preview.describe(out))
+    return 0
+
+
 def _cmd_score(args):
     from . import score as _score
     from .submit import SubmitError
@@ -511,6 +523,14 @@ def build_parser():
     from . import lean as _lean
     _lean.add_arguments(ln)
     ln.set_defaults(func=lambda a: _lean.run(a))
+
+    pv = sub.add_parser("preview", help="required before submitting: the paper as EntryLib will show it (its paper "
+                                        "view and its record, without the scores), drawn on this machine by "
+                                        "entrylib-pages")
+    pv.add_argument("file", help="a claimset JSON file, or a submission package (zip or folder)")
+    pv.add_argument("--no-open", action="store_true", help="write the pages without opening them in a browser")
+    pv.add_argument("--json", action="store_true", help="the pages' paths as JSON")
+    pv.set_defaults(func=_cmd_preview)
 
     sb = sub.add_parser("submit", help="submit a package or claimset file to the platform (EntryLib); prints the "
                                        "consent link for the guarantor and keeps it in .claimset/submissions/")
