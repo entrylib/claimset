@@ -114,3 +114,22 @@ class TestDraftEstimate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTitleByGuarantor(unittest.TestCase):
+    """Spec §3.1 (as amended on 2026-11-30): the export asks for the title to be chosen by the guarantor, since the
+    record's working title is a placeholder."""
+
+    def test_export_lists_the_title_first(self):
+        import tempfile
+        from pathlib import Path
+        from claimset.lab.core import Lab
+        from claimset.lab.export import export
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Lab.create(Path(tmp) / "lab", "A working title")
+            out = export(lab)
+            doc, completion = out["draft"], out["completion"]
+            self.assertEqual(doc["paper"]["title"], "A working title")
+            self.assertEqual(completion[0]["where"], "paper.title")
+            self.assertIn("three titles", completion[0]["what"])
+            self.assertIn("guarantor", completion[0]["what"])
