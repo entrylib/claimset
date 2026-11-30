@@ -123,6 +123,20 @@ class TestRule37(VoidCase):
         self.refused("an undecided repeat", repeated_by=undecided)
         self.refused("a plan repeats itself", repeated_by=self.pl1)
 
+    def test_next_never_asks_to_run_a_void_or_decided_plan_again(self):
+        from claimset.lab import nextstep
+        self.void()
+        steps = [w for w, _ in nextstep.steps(self.lab.read())]
+        self.assertFalse(any(f"run the test {self.pl1}" in w for w in steps), steps)
+        self.assertFalse(any(f"run the test {self.pl2}" in w for w in steps), steps)
+
+    def test_a_plan_whose_run_failed_is_decided_not_run_again(self):
+        from claimset.lab import nextstep
+        pl3 = self.plan(design="Every weekly series.", analysis="Mean relative reduction.")
+        self.run_(0.1, "weekly", plan=pl3, code=1)             # its one run fails: L16 refuses another
+        steps = [w for w, _ in nextstep.steps(self.lab.read())]
+        self.assertFalse(any(f"run the test {pl3}" in w for w in steps), steps)
+
     def test_a_plan_is_made_void_once(self):
         self.void()
         e = self.refused("already void")

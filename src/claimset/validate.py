@@ -3276,6 +3276,16 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
     check_reading(r, claims, coll["definitions"], by_id)
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
     check_short_labels(r, coll["definitions"], coll.get("evidence") or [], paper_text({"paper": paper, **coll}))
+    # ----- every table and data figure interpreted by a claim (warning 70; §3.4, from v0.45 as amended 2026-11-30) -----
+    check_interpreted(r, claims, coll.get("evidence") or [], coll.get("artefacts") or [])
+    # ----- a planned estimate still in the words export drafted (warning 71; §3.3.3, from v0.45 as amended 2026-11-30) -----
+    for cid, c in (claims.items() if isinstance(claims, dict) else []):
+        c = as_dict(c)
+        if c.get("planning") == "planned_estimate" and isinstance(c.get("statement"), str) \
+                and re.match(r"^Under plan PL\d+(?:\.R\d+)?, ", c["statement"]):
+            r.warn("W71", f"claims:{cid}.statement", "still the draft claimset lab export wrote: rewrite it as a "
+                                                     "sentence a reader understands alone, saying what the values "
+                                                     "show (§3.3.3)")
     check_published_as(r, paper, coll.get("artefacts") or [])
     check_published_corrections(r, paper, coll)
     check_contributor_order(r, paper, coll.get("contributors") or [])
@@ -3290,6 +3300,41 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
         r.warn("W39", "paper.highlights", "ask the guarantor which principal claims and which of the paper's own "
                                           "terms a reader should take first, at most five, in order of priority "
                                           "(§3.1); leave the field out only if the guarantor prefers none")
+
+
+def check_interpreted(r, claims, evidence, artefacts):
+    """Warning 70 (§3.4, *Tables and claims*): every evidence table, and every figure that shows data, is cited by a
+    claim: the table, one of its rows, its evidence object without results, or (a figure) the figure or an observation
+    it shows."""
+    cited_tables, cited_refs, cited_artefacts, whole = set(), set(), set(), set()
+    for c in (claims.values() if isinstance(claims, dict) else as_list(claims)):
+        for s in as_list(as_dict(c).get("support")):
+            s = as_dict(s)
+            ev, res = s.get("evidence"), as_list(s.get("results"))
+            if isinstance(ev, str) and not res:
+                whole.add(ev)
+            for x in res:
+                x = str(x); cited_refs.add(x)
+                m = re.match(r"^(E\d+)\.(T\d+)(?:\.r\d+)?$", x)
+                if m:
+                    cited_tables.add(f"{m.group(1)}.{m.group(2)}")
+            cited_artefacts.update(str(a) for a in as_list(s.get("artefacts")))
+    tables = [f"{e.get('id')}.{t.get('id')}" for e in map(as_dict, evidence) for t in map(as_dict, as_list(e.get("tables")))
+              if isinstance(e.get("id"), str) and isinstance(t.get("id"), str) and e.get("id") not in whole]
+    uncited = [t for t in tables if t not in cited_tables]
+    for a in map(as_dict, artefacts):
+        if a.get("kind") != "figure" or a.get("function") not in ("data_plot", "specimen") or not isinstance(a.get("id"), str):
+            continue
+        shows = {str(x) for x in as_list(a.get("shows"))}
+        if a["id"] in cited_artefacts or shows & cited_refs \
+                or any(x.split(".")[0] in whole or ".".join(x.split(".")[:2]) in cited_tables for x in shows):
+            continue
+        uncited.append(a["id"])
+    if uncited:
+        r.warn("W70", "evidence", f"{', '.join(uncited)} {'is' if len(uncited) == 1 else 'are'} cited by no claim: "
+                                  "write the claim that says what each shows, its pattern rather than its values "
+                                  "(§3.4, Tables and claims), or move a file of values out of the evidence into an "
+                                  "artefact")
 
 
 #: Warning 40 (§3.4): more result entries than this sharing a variable or a condition key are a table.

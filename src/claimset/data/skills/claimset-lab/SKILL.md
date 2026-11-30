@@ -31,7 +31,7 @@ Follow these steps in order; the sections below give the detail of each. Wheneve
 9. **Run the planned test or estimate once** (`claimset lab run --plan PL1 … -- <command>`).
 10. **Record the verdict** (`claimset lab verdict PL1`, then `claimset lab status H1 <verdict> --plan PL1 --evidence … --why "…"`), whatever it is. An estimation plan has no verdict: `claimset lab verdict PL1` shows the values, and export reports them.
 11. **Record what else you found** as notes, and what you did not plan as exploratory runs; a finding worth claiming is a new hypothesis `--from-exploration` with a new plan on new data, drafted and agreed as in steps 3 to 7.
-12. **Finish:** `claimset lab next` says nothing is left; `claimset lab verify` reports OK; anchor if the record is not on a study branch (`claimset lab anchor`).
+12. **Finish:** `claimset lab next` says nothing is left; then check that every goal of the brief is met: go through the requirements you listed in step 2 and find, for each, what in the record meets it (a planned estimate, a test, a diagnostic its runs report, a note). A requirement nobody planned for (a count the brief asks for, a check of the method) is not met by the planned run alone: record in a note why it is not met, or draft a plan for it with the supervisor. Then `claimset lab verify` reports OK; anchor if the record is not on a study branch (`claimset lab anchor`).
 13. **Export and complete** the claimset with the claimset-submit skill (`claimset lab export`).
 
 ## Rules you never break

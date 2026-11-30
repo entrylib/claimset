@@ -80,13 +80,14 @@ def steps(events, actor=None, anchored=True, drafts=None):
                         f'claimset lab approve {shown} {by} --on-behalf-of {human} --words "<their reply>" '
                         f'--given-at <when> --channel conversation'))
     for p in s["plans"]:
-        if p["kind"] != "exploratory" and not p["awaiting_approval"] and not p["done"]:
+        if p["kind"] != "exploratory" and not p["awaiting_approval"] and not p["done"] and not p.get("decided") \
+                and not p.get("void"):
             out.append((f"run the test {p['id']} plans, exactly as planned",
                         f"claimset lab run --plan {p['id']} {by} -- <the command>"))
     status = {h["id"]: h["status"] for h in s["hypotheses"]}
     for p in s["plans"]:
         open_ = [h for h in p["hypotheses"] if status.get(h) in ("proposed", "testing")]
-        if p["kind"] != "exploratory" and p["done"] and open_:
+        if p["kind"] != "exploratory" and (p["done"] or p.get("decided")) and not p.get("void") and open_:
             out.append((f"read the verdict of {p['id']} and record it for {', '.join(open_)}",
                         f"claimset lab verdict {p['id']}; then claimset lab status {open_[0]} <the verdict> "
                         f'--plan {p["id"]} --evidence {" ".join(p["runs"]) or "<its runs>"} --why "…" {by}'))
@@ -99,7 +100,10 @@ def line(events, actor=None, anchored=True, drafts=None):
     """The next step in one line, or what is left when nothing is."""
     todo = steps(events, actor, anchored, drafts)
     if not todo:
-        return ("nothing left to record: export the claimset (claimset lab export) and complete it with the "
-                "claimset-submit skill")
+        return ("nothing left to record. Before you export, check that every goal of the brief is met: go through "
+                "the requirements you listed when you fitted the brief, and for each one find what in the record "
+                "meets it (a planned estimate, a test, a diagnostic its runs report, a note); if one is not met, "
+                "record why in a note, or agree a plan for it with the supervisor. Then export the claimset "
+                "(claimset lab export) and complete it with the claimset-submit skill")
     what, command = todo[0]
     return f"{what}: {command}"

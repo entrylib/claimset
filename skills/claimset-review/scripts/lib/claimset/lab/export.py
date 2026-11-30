@@ -931,9 +931,9 @@ class _Exporter:
                 if n in tables and tables[n]:
                     vals = [v for v in (_claimset.read_field(r["body"], q.get("field") or "value") for r in tables[n])
                             if _claimset.rule_number(v)]
-                    span = f", from {min(vals):g} to {max(vals):g}" if vals else ""
+                    # no range: a draft that gives one is kept as it is (claimset v0.45 §3.3.3, as amended 2026-11-30)
                     parts.append(f"{q.get('variable')}{field}{where} was obtained as a table of {len(tables[n])} "
-                                 f"values{span}")
+                                 f"values")
                     continue
                 parts.append(f"{q.get('variable')}{field}{where} " + (f"was {value:g}" if value is not None
                                                                       else "was not obtained"))
@@ -970,9 +970,13 @@ class _Exporter:
                       f"cites" + (f"; say that {', '.join(missing)} was not obtained, and why" if missing else "")
                       + (f"; {', '.join(n for n in tables if tables[n])} "
                          f"{'is a table estimand' if len([n for n in tables if tables[n]]) == 1 else 'are table estimands'}"
-                         f" (every result of the variable under the plan's conditions): summarise its values (their "
-                         f"range, where they change, what they show) and name the tables of the evidence that hold "
-                         f"them; if the plan meant one value, its estimand was ambiguous: say so"
+                         f" (every result of the variable under the plan's conditions): say what its values show, at "
+                         f"the level of a conclusion (which arm, method or setting is higher or lower, how the values "
+                         f"change across the grid, where a pattern holds and where it does not), not the values "
+                         f"themselves or their range, and name the tables of the evidence that hold them; write each "
+                         f"further pattern a reader needs as an exploratory claim of its own, citing the rows that "
+                         f"show it (claimset spec §3.3.3, §3.4 Tables and claims); if the plan meant one value, its "
+                         f"estimand was ambiguous: say so"
                          if any(tables.values()) else ""))
             self.todo(f"claims.{cid}", f"confirm the type (exported as descriptive) and role of {cid}, and give its "
                                        f"scope; its novelty is exported as no_prior_found: look for the closest "
