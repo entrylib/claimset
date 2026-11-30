@@ -128,6 +128,7 @@ class TestDrafts(LabCase):
                             "decision": DECISION, "requires_approval": True})
         step, command = nextstep.steps(self.lab.read(), self.agent, drafts=[("plan", self.drafted())])[0]
         self.assertIn("show the draft plan (1 hypothesis, 1 plan)", step)
+        self.assertIn("commit the analysis code its plans will run before you record it", step)
         self.assertIn("claimset lab draft record plan", command)
         self.assertIn(f"--on-behalf-of {self.human}", command)
 
