@@ -49,6 +49,7 @@ class TestSteps(unittest.TestCase):
         self.add("approval", {"target": pl, "on_behalf_of": "AC2", "words": "Approved.",
                               "given_at": "2026-11-12T11:00:00Z", "channel": "conversation"})
         self.assertIn(f"run the test {pl} plans", first(self.lab.read()))
+        self.assertIn("code_changed_after_plan", first(self.lab.read()))      # the code commit the plan recorded
         rn = self.add("run", run_body(plan=pl, label="confirmatory"))
         self.add("result", {"run": rn, "variable": "q", "value": 1, "source": "results.json"})
         step, command = nextstep.steps(self.lab.read())[0]

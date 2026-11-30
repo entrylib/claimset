@@ -43,7 +43,9 @@ def steps(events, actor=None, anchored=True, drafts=None):
         held = ", ".join(f"{n} {t}{'s' if n > 1 else ''}" for t, n in kinds.items())
         out.append((f"show the draft {name} ({held}) to {human}, one topic at a time, and revise it with them (--draft "
                     f"{name} --supersedes ID) until they agree; then record it with their words. Do not run its "
-                    f"plans before",
+                    f"plans before. Write and commit the analysis code its plans will run before you record it: each "
+                    f"plan records the code commit, and a deciding run made with other code is flagged "
+                    f"code_changed_after_plan",
                     f"claimset lab draft show {name}; once they agree: claimset lab draft record {name} {by} "
                     f'--on-behalf-of {human} --words "<their reply>" --given-at <when> --channel conversation'))
     asked = {h["question"] for h in s["hypotheses"]} | {p["question"] for p in s["plans"] if p["kind"] == "estimation"}
@@ -82,7 +84,10 @@ def steps(events, actor=None, anchored=True, drafts=None):
     for p in s["plans"]:
         if p["kind"] != "exploratory" and not p["awaiting_approval"] and not p["done"] and not p.get("decided") \
                 and not p.get("void"):
-            out.append((f"run the test {p['id']} plans, exactly as planned",
+            out.append((f"run the test {p['id']} plans, exactly as planned, with the code committed "
+                        f"when the plan was written; if the code has to change, correct the plan (--supersedes "
+                        f"{p['id']}) and have it approved again before any data it decides on is seen, since a "
+                        f"deciding run with other code is flagged code_changed_after_plan",
                         f"claimset lab run --plan {p['id']} {by} -- <the command>"))
     status = {h["id"]: h["status"] for h in s["hypotheses"]}
     for p in s["plans"]:
