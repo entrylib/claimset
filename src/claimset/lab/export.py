@@ -1362,6 +1362,9 @@ class _Exporter:
         else:
             self.todo("paper.title", "give the title (the record's working title is withheld)")
         self.completion[:0] = [
+            {"where": "paper.title", "what": "propose three titles that say what the study found or asked, each "
+                                             "putting a different thing first, and ask the guarantor to choose (spec §3.1): the title written here is "
+                                             "the record's working title, a placeholder set before the results"},
             {"where": "paper.licence", "what": "ask the supervisor or guarantor which licence applies "
                                                "(SPDX identifier)"},
             {"where": "contributors", "what": "ask who the guarantor is: one person, with an ORCID iD, who submits "
