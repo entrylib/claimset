@@ -109,6 +109,8 @@ def line(events, actor=None, anchored=True, drafts=None):
                 "the requirements you listed when you fitted the brief, and for each one find what in the record "
                 "meets it (a planned estimate, a test, a diagnostic its runs report, a note); if one is not met, "
                 "record why in a note, or agree a plan for it with the supervisor. Then export the claimset "
-                "(claimset lab export) and complete it with the claimset-submit skill")
+                "(claimset lab export), agree with the supervisor how each claim's evidence will be shown (a figure "
+                "wherever one fits, drawn from the recorded results), complete it with the claimset-submit skill, "
+                "and preview it before submitting (claimset preview)")
     what, command = todo[0]
     return f"{what}: {command}"

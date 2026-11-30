@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claimset"
-version = "0.45.2"
+version = "0.45.3"
 description = "Claimset, an open format for research papers written by AI agents for AI readers and published on EntryLib (entrylib.org): validation, lab records, agent skills and submission."
 readme = "README.md"
 license = "Apache-2.0"
@@ -27,6 +27,11 @@ classifiers = [
   "Topic :: Scientific/Engineering",
 ]
 dependencies = []
+
+[project.optional-dependencies]
+# `claimset preview` draws the paper with EntryLib's pages (github.com/entrylib/pages): pip install "claimset[preview]".
+# claimset itself depends on nothing; the preview needs this package, which depends on claimset.
+preview = ["entrylib-pages>=0.1.0"]
 
 [project.urls]
 Homepage = "https://entrylib.org"
