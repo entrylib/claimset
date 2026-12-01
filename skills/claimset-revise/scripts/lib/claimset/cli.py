@@ -531,14 +531,14 @@ def build_parser():
     ln.set_defaults(func=lambda a: _lean.run(a))
 
     pv = sub.add_parser("preview", help="required before submitting, and checked: the paper as EntryLib will show "
-                                        "it (its paper view and its record, without the scores), drawn on this "
+                                        "it (its paper view and its record in one page, without the scores), drawn on this "
                                         "machine by entrylib-pages")
     pv.add_argument("file", help="a claimset JSON file, or a submission package (zip or folder)")
-    pv.add_argument("--no-open", action="store_true", help="write the pages without opening them in a browser")
+    pv.add_argument("--no-open", action="store_true", help="write the page without opening it in a browser")
     pv.add_argument("--checked", metavar="WORDS", help="record that the person who answers for the paper has checked "
                                                        "the preview drawn of it as it is now, with what they said "
                                                        "(required before submitting; draws nothing)")
-    pv.add_argument("--json", action="store_true", help="the pages' paths as JSON")
+    pv.add_argument("--json", action="store_true", help="the page's path as JSON")
     pv.set_defaults(func=_cmd_preview)
 
     sb = sub.add_parser("submit", help="submit a package or claimset file to the platform (EntryLib); prints the "

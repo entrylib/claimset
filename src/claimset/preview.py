@@ -5,7 +5,7 @@ that will be published (its paper view and its record), without the scores. It i
 here alone, so that the rest of the package (and the copies bundled with the skills) runs on the standard library; the
 format package itself draws no page.
 
-    preview(path, folder=".", open_pages=False) -> {"paper": path, "record": path, "fingerprint": hex}
+    preview(path, folder=".", open_pages=False) -> {"page": path, "fingerprint": hex, "warnings": n}
     check(path, said, folder=".")                 -> records that the preview was checked, and what was said
     previewed(doc, folder=".")                    -> whether this claimset has been previewed here
     checked(doc, folder=".")                      -> whether its preview has been checked
@@ -13,8 +13,8 @@ format package itself draws no page.
 
 A checked preview is required before `claimset submit` (it refuses a claimset whose preview was not drawn and checked):
 the person who answers for the paper sees it as readers will before it goes, and says so; `--checked` records their
-words (an agent records what the person said, never its own judgement). The pages embed their figures, so they show
-wherever the page is opened. Both are recorded in .claimset/previews/<fingerprint>.json, beside .claimset/submissions/,
+words (an agent records what the person said, never its own judgement). The page holds both views (a switch shows one
+or the other) and embeds its figures, so it shows them wherever it is opened. Both are recorded in .claimset/previews/<fingerprint>.json, beside .claimset/submissions/,
 under a fingerprint of the claimset that `claimset package` does not change (the checksums it writes into the artefacts
 aside), so a claimset previewed as a file can be submitted as its package. Drawing it again asks for a new check.
 """
@@ -23,7 +23,6 @@ import base64
 import datetime as dt
 import hashlib
 import json
-import re
 import shutil
 import webbrowser
 import zipfile
@@ -115,30 +114,10 @@ def _embedded(where, default):
     return file_url
 
 
-_DATA_HREF = re.compile(r' href="data:[^"]*"')
-_DATA_SRC = re.compile(r'src="(data:[^"]*)"')
-_SAME = ("<script>document.querySelectorAll('img[data-figure]').forEach(function(i){"
-         "var f=document.getElementById(i.dataset.figure);if(f)i.src=f.src;});</script>")
-
-
-def _once(html):
-    """Each embedded figure written once: its first image carries it, later ones take it from there by a line of
-    script, and links to embedded figures are dropped (a browser does not open a `data:` link)."""
-    html, seen = _DATA_HREF.sub("", html), {}
-
-    def img(m):
-        if m.group(1) not in seen:
-            seen[m.group(1)] = f"cs-figure-{len(seen) + 1}"
-            return f'src="{m.group(1)}" id="{seen[m.group(1)]}"'
-        return f'data-figure="{seen[m.group(1)]}"'
-    html = _DATA_SRC.sub(img, html)
-    return html.replace("</body>", _SAME + "</body>", 1) if len(seen) else html
-
-
 def preview(path, folder=".", open_pages=False):
-    """Draw the claimset at `path` as EntryLib will show it: two pages, the paper view and the record, linked to each
-    other, written beside the claimset (for a zip, in a folder made beside it, where its files are unpacked), so that
-    its figures show; then record the preview. Raises PreviewError."""
+    """Draw the claimset at `path` as EntryLib will show it: one page holding its paper view and its record, with a
+    switch between them and its figures embedded, written beside the claimset (for a zip, in a folder made beside it,
+    where its files are unpacked); then record the preview. Raises PreviewError."""
     from .validate import validate
     doc, where, zipped = read(path)
     rep = validate(doc)
@@ -163,23 +142,23 @@ def preview(path, folder=".", open_pages=False):
                     out = where / rel
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_bytes(z.read(n))
-    paper, record = f"{stem}.preview.html", f"{stem}.preview-record.html"
     note = ("<p class=\"muted\">Drawn by <code>claimset preview</code> on this machine, without the scores "
             "(<code>claimset score</code> gives them). Check every claim, its evidence and its figures as a reader "
-            "will see them before submitting.</p>")
-    pages, figures = {}, _embedded(where, entrylib_pages.file_url)
-    for view, name in (("paper", paper), ("record", record)):
-        html = entrylib_pages.preview_html(doc, fmt=FORMAT, view=view, note=note, paper_href=paper,
-                                           record_href=record, file_url=figures)
-        html = _once(html)
-        (Path(where) / name).write_text(html, encoding="utf-8")
-        pages[view] = str(Path(where) / name)
+            "will see them before submitting: the switch above shows the paper and its record.</p>")
+    html = entrylib_pages.preview_page(doc, fmt=FORMAT, note=note,
+                                       file_url=_embedded(where, entrylib_pages.file_url))
+    out = Path(where) / f"{stem}.preview.html"
+    out.write_text(html, encoding="utf-8")
+    old = Path(where) / f"{stem}.preview-record.html"       # the second page of earlier versions: gone
+    if old.is_file():
+        old.unlink()
+    pages = {"page": str(out)}
     fp = fingerprint(doc)
     _record(fp, path, pages, getattr(entrylib_pages, "__version__", None), folder)
     if open_pages:
         try:
-            webbrowser.open(Path(pages["paper"]).resolve().as_uri())
-        except (OSError, webbrowser.Error):                 # no browser here (a sandbox): the paths are printed
+            webbrowser.open(out.resolve().as_uri())
+        except (OSError, webbrowser.Error):                 # no browser here (a sandbox): the path is printed
             pass
     return {**pages, "fingerprint": fp, "warnings": len(rep.warnings)}
 
@@ -195,7 +174,7 @@ def _record(fp, path, pages, version, folder="."):
             {"file": str(path), "pages": pages, "entrylib_pages": version,
              "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}, indent=1) + "\n", encoding="utf-8")
     except OSError:
-        raise PreviewError(f"the preview was drawn ({pages['paper']}) but cannot be recorded in {d}: "
+        raise PreviewError(f"the preview was drawn ({', '.join(pages.values())}) but cannot be recorded in {d}: "
                            f"`claimset submit` needs the record; run both in a folder you can write to") from None
 
 
@@ -235,9 +214,9 @@ def checked(doc, folder="."):
 
 
 def describe(out, path):
-    return (f"The paper as EntryLib will show it (without the scores):\n  paper view: {out['paper']}\n"
-            f"  record:     {out['record']}\nShow them to the person who answers for the paper (they are whole "
-            f"pages, figures included). When they have checked them, record what they said:\n"
+    return (f"The paper as EntryLib will show it (without the scores), its paper view and its record in one page, "
+            f"with a switch between them and its figures embedded:\n  {out['page']}\nShow it to the person who "
+            f"answers for the paper. When they have checked it, record what they said:\n"
             f"  claimset preview {path} --checked \"<their words>\"\n`claimset submit` takes the claimset then, not "
             f"before. A change to it needs a new preview and a new check.")
 
