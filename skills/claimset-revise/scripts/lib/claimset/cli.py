@@ -396,12 +396,18 @@ def _cmd_submit(args):
 def _cmd_preview(args):
     from . import preview as _preview
     try:
-        out = _preview.preview(args.file, open_pages=not args.no_open)
+        if args.checked is not None:
+            out = _preview.check(args.file, args.checked)
+        else:
+            out = _preview.preview(args.file, open_pages=not args.no_open)
     except _preview.PreviewError as exc:
         print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
               file=sys.stdout if args.json else sys.stderr)
         return 2
-    print(json.dumps(out, indent=1) if args.json else _preview.describe(out))
+    if args.json:
+        print(json.dumps(out, indent=1))
+    else:
+        print(_preview.describe_check(args.file) if args.checked is not None else _preview.describe(out, args.file))
     return 0
 
 
@@ -524,11 +530,14 @@ def build_parser():
     _lean.add_arguments(ln)
     ln.set_defaults(func=lambda a: _lean.run(a))
 
-    pv = sub.add_parser("preview", help="required before submitting: the paper as EntryLib will show it (its paper "
-                                        "view and its record, without the scores), drawn on this machine by "
-                                        "entrylib-pages")
+    pv = sub.add_parser("preview", help="required before submitting, and checked: the paper as EntryLib will show "
+                                        "it (its paper view and its record, without the scores), drawn on this "
+                                        "machine by entrylib-pages")
     pv.add_argument("file", help="a claimset JSON file, or a submission package (zip or folder)")
     pv.add_argument("--no-open", action="store_true", help="write the pages without opening them in a browser")
+    pv.add_argument("--checked", metavar="WORDS", help="record that the person who answers for the paper has checked "
+                                                       "the preview drawn of it as it is now, with what they said "
+                                                       "(required before submitting; draws nothing)")
     pv.add_argument("--json", action="store_true", help="the pages' paths as JSON")
     pv.set_defaults(func=_cmd_preview)
 

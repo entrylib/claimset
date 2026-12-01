@@ -93,6 +93,38 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(preview.previewed(EXAMPLE))                        # the file and its package alike
 
 
+    def test_a_check_needs_a_preview_of_the_claimset_as_it_is_and_the_persons_words(self):
+        code, _, err = run("preview", str(self.file), "--checked", "Looks right.")
+        self.assertEqual(code, 2)                                          # not drawn yet
+        self.assertIn("has not been previewed", err)
+        preview._record(preview.fingerprint(EXAMPLE), str(self.file), {"paper": "p.html", "record": "r.html"}, None)
+        self.assertFalse(preview.checked(EXAMPLE))
+        self.assertEqual(run("preview", str(self.file), "--checked", "")[0], 2)
+        self.assertEqual(run("preview", str(self.file), "--checked", "Looks right.")[0], 0)
+        self.assertTrue(preview.checked(EXAMPLE))
+        rec = json.loads((self.tmp / ".claimset" / "previews" / f"{preview.fingerprint(EXAMPLE)}.json").read_text())
+        self.assertEqual(rec["checked"]["said"], "Looks right.")
+        preview._record(preview.fingerprint(EXAMPLE), str(self.file), {"paper": "p.html", "record": "r.html"}, None)
+        self.assertFalse(preview.checked(EXAMPLE))                         # drawn again: checked again
+
+    @unittest.skipUnless(PAGES, "entrylib-pages is not installed")
+    def test_figures_are_embedded_so_the_page_shows_them_alone(self):
+        d = json.loads(json.dumps(EXAMPLE))
+        d["artefacts"].append({"id": "A9", "kind": "figure", "function": "specimen", "uri": "files/figures/f.png",
+                               "description": "A figure.", "availability": {"level": "public"}})
+        support = next(s for c in d["claims"] for s in c.get("support") or [] if s.get("evidence"))
+        support["artefacts"] = ["A9"]
+        (self.tmp / "files" / "figures").mkdir(parents=True)
+        (self.tmp / "files" / "figures" / "f.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        self.file.write_text(json.dumps(d))
+        code, out, err = run("preview", str(self.file), "--no-open", "--json")
+        self.assertEqual(code, 0, err)
+        html = Path(json.loads(out)["paper"]).read_text()
+        self.assertEqual(html.count("data:image/png;base64,iVBORw0KGgo="), 1)    # written once, however often shown
+        self.assertIn('src="data:image/png;base64,iVBORw0KGgo=" id="cs-figure-1"', html)
+        self.assertNotIn('src="files/figures/f.png"', html)
+
+
 class TestFormat(unittest.TestCase):
     def test_the_format_gives_what_a_page_needs(self):
         """claimset.pages.FORMAT is all a page takes from claimset (entrylib-pages imports no claimset code)."""
@@ -117,6 +149,7 @@ class TestNextStep(unittest.TestCase):
             text = nextstep.line([])
         self.assertIn("a figure wherever one fits", text)
         self.assertIn("claimset preview", text)
+        self.assertIn("--checked", text)
 
 
 if __name__ == "__main__":

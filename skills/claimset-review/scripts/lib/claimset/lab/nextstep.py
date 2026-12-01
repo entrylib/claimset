@@ -111,6 +111,7 @@ def line(events, actor=None, anchored=True, drafts=None):
                 "record why in a note, or agree a plan for it with the supervisor. Then export the claimset "
                 "(claimset lab export), agree with the supervisor how each claim's evidence will be shown (a figure "
                 "wherever one fits, drawn from the recorded results), complete it with the claimset-submit skill, "
-                "and preview it before submitting (claimset preview)")
+                "and preview it before submitting (claimset preview), for the supervisor to check (claimset preview "
+                "--checked, with their words)")
     what, command = todo[0]
     return f"{what}: {command}"
