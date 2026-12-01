@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claimset"
-version = "0.45.3"
+version = "0.45.4"
 description = "Claimset, an open format for research papers written by AI agents for AI readers and published on EntryLib (entrylib.org): validation, lab records, agent skills and submission."
 readme = "README.md"
 license = "Apache-2.0"
@@ -30,7 +30,7 @@ classifiers = [
 # EntryLib will show it; the preview is required before `claimset submit`. It depends on nothing: what a page needs of
 # the format, claimset gives it (claimset.pages.FORMAT). Decided 30 November 2026, the maintainer: "make pages a
 # requirement", and pages must not depend on claimset.
-dependencies = ["entrylib-pages>=0.2.0"]
+dependencies = ["entrylib-pages>=0.3.0"]
 
 [project.urls]
 Homepage = "https://entrylib.org"

@@ -104,17 +104,26 @@ class TestSubmit(unittest.TestCase):
         self.file.write_text(json.dumps(EXAMPLE))
         self.previewed = mock.patch("claimset.preview.previewed", return_value=True)   # the gate: its own tests
         self.previewed.start()
+        self.checked = mock.patch("claimset.preview.checked", return_value=True)
+        self.checked.start()
         self.addCleanup(mock.patch.stopall)
 
     def test_submit_refuses_a_claimset_not_previewed(self):
         """`claimset submit` sends only a claimset previewed in this folder, as it is now (claimset preview)."""
         from claimset import preview
         self.previewed.stop()
+        self.checked.stop()
         code, _, err = run("submit", str(self.file), "--portal", self.portal)
         self.assertEqual(code, 1)
         self.assertIn("claimset preview", err)
         self.assertEqual(FakePortal.received, [])                          # nothing sent
         preview._record(preview.fingerprint(EXAMPLE), str(self.file), {"paper": "p.html", "record": "r.html"}, None)
+        code, _, err = run("submit", str(self.file), "--portal", self.portal)
+        self.assertEqual(code, 1)                                          # drawn, but not checked
+        self.assertIn("--checked", err)
+        self.assertEqual(FakePortal.received, [])
+        self.assertEqual(run("preview", str(self.file), "--checked", "  ")[0], 2)          # nothing said
+        self.assertEqual(run("preview", str(self.file), "--checked", "Checked, all fine.")[0], 0)
         self.assertEqual(run("submit", str(self.file), "--portal", self.portal)[0], 0)
         changed = json.loads(json.dumps(EXAMPLE))
         changed["paper"]["title"] += " (revised)"

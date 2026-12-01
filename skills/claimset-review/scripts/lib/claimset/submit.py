@@ -147,6 +147,10 @@ def submit(source, portal=None, new_paper=False):
         raise SubmitError(f"preview it first: `claimset preview {path}` draws the paper as EntryLib will show it; "
                           f"check it with the person who answers for it, then submit (a claimset changed since its "
                           f"preview needs a new one)")
+    if not _preview.checked(doc):
+        raise SubmitError(f"the preview of {path} has not been checked: show its pages to the person who answers for "
+                          f"the paper, and when they have checked them, record what they said "
+                          f"(`claimset preview {path} --checked \"<their words>\"`); then submit")
     packaged = None if path.is_dir() or zipfile.is_zipfile(path) else _package_file(path)
     tmp = _zip_folder(path) if path.is_dir() else packaged
     send = tmp or path
