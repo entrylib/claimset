@@ -67,20 +67,20 @@ miss, with a proposed action; the guarantor decides what goes (the submission sk
 ### Previewing before submitting (required)
 
 ```
-claimset preview paper.claimset.json           # a claimset file or a package; writes two pages beside it and opens them
-claimset preview paper.zip --no-open           # write them without opening a browser (a sandbox, a server)
+claimset preview paper.claimset.json           # a claimset file or a package; writes one page beside it and opens it
+claimset preview paper.zip --no-open           # write it without opening a browser (a sandbox, a server)
 claimset preview paper.zip --checked "Checked: all claims and figures as intended."   # the person's check, in their words
 ```
 
 `claimset preview` draws the paper as EntryLib will show it: its paper view and its record, without the scores
-(`claimset score` gives them), as `<paper>.preview.html` and `<paper>.preview-record.html` beside the claimset (for a
-zip, in a folder `<paper>.preview/` beside it, with its files unpacked). Each page is whole: its figures are embedded,
-so it shows them wherever it is opened, alone. The pages are drawn by
+(`claimset score` gives them), in one page, `<paper>.preview.html`, beside the claimset (for a zip, in a folder
+`<paper>.preview/` beside it, with its files unpacked); a switch at the top shows one view or the other. The page is
+whole: its figures are embedded, so it shows them wherever it is opened, alone. It is drawn by
 [entrylib-pages](https://github.com/entrylib/pages), the package EntryLib's site draws its pages with, so what the
-author sees is what will be published; it is installed with `claimset`, which itself draws no page. Check them with the
+author sees is what will be published; it is installed with `claimset`, which itself draws no page. Check it with the
 person who answers for the paper: every claim, its evidence and its figures, as a reader will see them.
 
-A checked preview is required. When the person who answers for the paper has gone through the pages, record what they
+A checked preview is required. When the person who answers for the paper has gone through both views, record what they
 said with `--checked` (an agent records their words, never its own judgement; it draws nothing). `claimset submit`
 refuses a claimset whose preview was not drawn and checked in the folder it is submitted from; one changed since needs
 a new preview and a new check, and drawing it again asks for a new check. The preview is recorded in `.claimset/previews/` (a folder git

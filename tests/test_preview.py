@@ -69,16 +69,17 @@ class TestPreview(unittest.TestCase):
         self.assertIn("validation error", err)
 
     @unittest.skipUnless(PAGES, "entrylib-pages is not installed")
-    def test_the_two_pages_beside_the_file_and_the_record(self):
+    def test_one_page_beside_the_file_and_the_record(self):
+        (self.tmp / "paper.preview-record.html").write_text("an earlier version's second page")
         code, out, err = run("preview", str(self.file), "--no-open", "--json")
         self.assertEqual(code, 0, err)
-        pages = json.loads(out)
-        paper, record = Path(pages["paper"]), Path(pages["record"])
-        self.assertEqual((paper.name, record.name), ("paper.preview.html", "paper.preview-record.html"))
-        html = paper.read_text()
+        page = Path(json.loads(out)["page"])
+        self.assertEqual(page.name, "paper.preview.html")
+        html = page.read_text()
+        self.assertIn('<iframe id="paper"', html)                              # both views, with a switch
+        self.assertIn('<iframe id="record"', html)
         self.assertIn("Preview, not submitted.", html)
-        self.assertIn('href="paper.preview-record.html"', html)                # the views link each other by file
-        self.assertIn('id="principal"', record.read_text())
+        self.assertFalse((self.tmp / "paper.preview-record.html").exists())
         self.assertTrue(preview.previewed(EXAMPLE))
         self.assertEqual((self.tmp / ".claimset" / ".gitignore").read_text().splitlines()[-1], "*")
 
@@ -88,7 +89,7 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(run("package", str(self.file), "-o", str(bag))[0], 0)
         code, out, err = run("preview", str(bag), "--no-open", "--json")
         self.assertEqual(code, 0, err)
-        self.assertEqual(Path(json.loads(out)["paper"]).parent.name, "paper.preview")
+        self.assertEqual(Path(json.loads(out)["page"]).parent.name, "paper.preview")
         self.assertTrue((self.tmp / "paper.preview" / "paper.claimset.json").exists())
         self.assertTrue(preview.previewed(EXAMPLE))                        # the file and its package alike
 
@@ -119,10 +120,9 @@ class TestPreview(unittest.TestCase):
         self.file.write_text(json.dumps(d))
         code, out, err = run("preview", str(self.file), "--no-open", "--json")
         self.assertEqual(code, 0, err)
-        html = Path(json.loads(out)["paper"]).read_text()
-        self.assertEqual(html.count("data:image/png;base64,iVBORw0KGgo="), 1)    # written once, however often shown
-        self.assertIn('src="data:image/png;base64,iVBORw0KGgo=" id="cs-figure-1"', html)
-        self.assertNotIn('src="files/figures/f.png"', html)
+        html = Path(json.loads(out)["page"]).read_text()
+        self.assertIn("data:image/png;base64,iVBORw0KGgo=", html)              # embedded, so it shows alone
+        self.assertNotIn("files/figures/f.png", html)
 
 
 class TestFormat(unittest.TestCase):

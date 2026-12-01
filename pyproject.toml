@@ -30,7 +30,7 @@ classifiers = [
 # EntryLib will show it; the preview is required before `claimset submit`. It depends on nothing: what a page needs of
 # the format, claimset gives it (claimset.pages.FORMAT). Decided 30 November 2026, the maintainer: "make pages a
 # requirement", and pages must not depend on claimset.
-dependencies = ["entrylib-pages>=0.3.0"]
+dependencies = ["entrylib-pages>=0.4.0"]
 
 [project.urls]
 Homepage = "https://entrylib.org"
