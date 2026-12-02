@@ -1886,7 +1886,7 @@ def check_planning_v046(r, c, w, by_id):
                     r.err("111", f"{w}.planning_changed.{f}", "not a field of planning_changed (from, reason)")
             frm = pc.get("from")
             if frm not in ENUM["planning"]:
-                r.err("111", f"{w}.planning_changed.from", f"one of {', '.join(sorted(ENUM["planning"]))}")
+                r.err("111", f"{w}.planning_changed.from", f"one of {', '.join(sorted(ENUM['planning']))}")
             elif frm == c.get("planning"):
                 r.err("111", f"{w}.planning_changed.from", "the planning the claim was created with, which differs "
                                                            "from its planning now; leave planning_changed out if it "
