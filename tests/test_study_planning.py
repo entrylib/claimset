@@ -122,6 +122,8 @@ class TestReading(unittest.TestCase):
         self.assertEqual(names("Two and Three 2002"), ["Two"])
         self.assertEqual(names("Four, Five and Six 2003; Four et al. 2003"), ["Four"])
         self.assertEqual(names("Seven et al. 2004"), ["Seven"])
+        one = "## References\n\n- M4 repository (2018). A data set and its code.\n"
+        self.assertEqual(len(bundle._cited("the split as M4 gives it (M4 repository 2018)", one)), 1)  # a label, no initials
         self.assertEqual(names("One 2002; Three 2002; Five et al. 2003"), [])
         two = ("## References\n\n- Same, A., One, B., and Two, C. (2022a). First.\n"
                "- Same, A., One, B., Two, C., and Three, D. (2022b). Second.\n")

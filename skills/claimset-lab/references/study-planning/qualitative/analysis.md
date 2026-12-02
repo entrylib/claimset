@@ -1,6 +1,6 @@
 # Qualitative studies: analysis
 
-Version 0.3 (draft, to be reviewed by someone who works in the field) · 2026-12-02
+Version 0.4 (draft, to be reviewed by someone who works in the field) · 2026-12-02
 
 For studies of text, talk or observation: interviews, focus groups, documents, online posts, field notes. In a claimset
 lab, coded material is recorded with the qualitative extension (codes, codings and counts). The routes are in
@@ -18,11 +18,12 @@ codes were developed and checked, and where the researcher stands.
 - **When:** codes are applied by a frame (codebook or content analysis), or counts decide a claim.
 - **Default:** have a second coder code a share of the material independently (10–25% of units is usual), report
   agreement (Krippendorff's alpha, per code where codes can overlap) and how disagreements were resolved
-  ([O'Connor and Joffe 2020](https://doi.org/10.1177/1609406919899220); [Hayes and Krippendorff 2007](https://doi.org/10.1080/19312450709336664)).
-- **Why:** agreement shows that a coding frame can be applied consistently ([O'Connor and Joffe 2020](https://doi.org/10.1177/1609406919899220)). In reflexive thematic analysis,
-  where the researcher's reading is the method, agreement measures do not fit, and the researcher's reflexive
-  engagement is reported instead ([Braun and Clarke 2021](https://doi.org/10.1080/14780887.2020.1769238)).
-- **References:** [Hayes and Krippendorff 2007](https://doi.org/10.1080/19312450709336664); [O'Connor and Joffe 2020](https://doi.org/10.1177/1609406919899220); [Braun and Clarke 2021](https://doi.org/10.1080/14780887.2020.1769238).
+  (O'Connor and Joffe 2020; Hayes and Krippendorff 2007).
+  - **Exception:** in reflexive thematic analysis, where the researcher's reading is the method, agreement measures do
+    not fit; report the researcher's reflexive engagement instead (Braun and Clarke 2021).
+- **Why:** agreement shows that a coding frame can be applied consistently (O'Connor and Joffe 2020).
+- **Record:** the share coded twice, the agreement measure, and how disagreements are resolved; or, in reflexive thematic analysis, that no second coder is used and why.
+- **References:** Hayes and Krippendorff 2007; O'Connor and Joffe 2020; Braun and Clarke 2021.
 
 ## counts
 
@@ -30,14 +31,16 @@ codes were developed and checked, and where the researcher stands.
 - **Default:** fix in advance what is counted (the codes, the unit, distinct by what) and the rule that decides the
   claim (in a claimset lab, the plan's counts); report the denominator.
 - **Why:** counts chosen after reading the material describe what the reading found but cannot test it, because the
-  reading chose them; a test is defined before the outcomes are seen ([Nosek et al. 2018](https://doi.org/10.1073/pnas.1708274114)).
-- **References:** [Nosek et al. 2018](https://doi.org/10.1073/pnas.1708274114).
+  reading chose them; a test is defined before the outcomes are seen (Nosek et al. 2018).
+- **Record:** what is counted (codes, unit, distinct by what), the denominator, and the rule that decides the claim.
+- **References:** Nosek et al. 2018.
 
 ## reporting
 
-- **Default:** follow COREQ for interviews and focus groups ([Tong, Sainsbury and Craig 2007](https://doi.org/10.1093/intqhc/mzm042)), or SRQR for qualitative research in general,
-  including documents and observation ([O'Brien et al. 2014](https://doi.org/10.1097/ACM.0000000000000388)). Both ask for the research team's characteristics and reflexivity.
-- **References:** [Tong, Sainsbury and Craig 2007](https://doi.org/10.1093/intqhc/mzm042); [O'Brien et al. 2014](https://doi.org/10.1097/ACM.0000000000000388).
+- **Default:** follow COREQ for interviews and focus groups (Tong, Sainsbury and Craig 2007), or SRQR for qualitative research in general,
+  including documents and observation (O'Brien et al. 2014). Both ask for the research team's characteristics and reflexivity.
+- **Record:** the reporting guideline followed (COREQ or SRQR).
+- **References:** Tong, Sainsbury and Craig 2007; O'Brien et al. 2014.
 
 ## References
 
@@ -65,3 +68,6 @@ codes were developed and checked, and where the researcher stands.
   the second-coder entry separates what agreement shows from reflexive thematic analysis; content analysis and the
   counts entry gain references.
 - **0.3** (2026-12-02): split from qualitative.md: second coder, counts and reporting; unchanged.
+- **0.4** (2026-12-02): each entry ends with *Record*, the choices a plan records (those asked of the person who
+  supervises marked so); citations in the text are by author and year, the links only under *References*; exceptions to
+  a default are a sub-item of it. No default changed.

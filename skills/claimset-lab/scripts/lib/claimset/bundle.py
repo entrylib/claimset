@@ -288,7 +288,7 @@ def _cited(entry, references):
         year = re.search(r"\((\d{4}[a-z]?)\)", flat)        # 2022a, 2022b: two papers of one year
         if not year:
             continue
-        names = flat[:year.start()].replace(", and ", ", ").replace(" and ", ", ").split(", ")[0::2]
+        names = [n.strip() for n in flat[:year.start()].replace(", and ", ", ").replace(" and ", ", ").split(", ")[0::2]]
         if len(names) == 1:
             forms = [names[0]]
         elif len(names) == 2:

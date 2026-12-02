@@ -39,12 +39,21 @@ A field is a folder: its README says what its guides cover and gives a route for
 follow the stages of planning (design, then evaluation or analysis), one file each, and each guide holds:
 
 - **A principle** first: the reason the defaults follow from, stated so that it applies beyond the cases listed.
+- **Terms**, where a guide needs them: each defined once, near the top, and used with that one meaning throughout
+  (the *test set* is never also the "holdout").
 - **Entries**, each under a stable anchor that plans cite (`study-planning/prediction/evaluation#mean-forecasts`):
   - *When*: the situation it covers.
-  - *Default*: what to use.
+  - *Default*: what to use, in its first sentence; details follow. An exception is a visible sub-item of the default
+    (*Exception:*), never a clause further down.
   - *Why*: the argument in one or two sentences.
-  - *Avoid*: common choices that do not fit, and why.
-  - *References*: papers by DOI, and by claim where the paper is on EntryLib (`entrylib:2026.000001@v2#C4`).
+  - *Avoid*: a list of common choices that do not fit, and why.
+  - *Record*: the choices a plan records for this entry; those that are the person's to make say "asked of the person
+    who supervises".
+  - *References*: the works cited, by author and year.
+- **Citations** by author and year in the text ("Gneiting 2011", "Hyndman et al. 2002"); the full reference, with its
+  DOI or stable URL, only in the guide's *References*. Each reference begins with the name it is cited by, followed
+  by the year in parentheses ("M4 repository (2018)."), so that a tool can match a citation to its reference. A
+  paper on EntryLib is cited by its identifier, and by claim where one claim is meant (`entrylib:2026.000001@v2#C4`).
 - Only choices with a methodological argument behind them. A setting that does not change conclusions, or a
   convention without a reason, is not a default.
 - A precedent is not a reason. That a competition or a well-known paper used a measure says what it did, not why it

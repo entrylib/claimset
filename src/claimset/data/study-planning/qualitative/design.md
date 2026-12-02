@@ -1,6 +1,6 @@
 # Qualitative studies: design
 
-Version 0.3 (draft, to be reviewed by someone who works in the field) · 2026-12-02
+Version 0.4 (draft, to be reviewed by someone who works in the field) · 2026-12-02
 
 For studies of text, talk or observation: interviews, focus groups, documents, online posts, field notes. In a claimset
 lab, coded material is recorded with the qualitative extension (codes, codings and counts). The routes are in
@@ -17,23 +17,25 @@ codes were developed and checked, and where the researcher stands.
 
 - **When:** any qualitative analysis.
 - **Default:** name the approach and follow it as its authors describe: for example reflexive thematic analysis or
-  codebook thematic analysis ([Braun and Clarke 2006](https://doi.org/10.1191/1478088706qp063oa); [Braun and Clarke 2021](https://doi.org/10.1080/14780887.2020.1769238)), or content analysis, whose summative form counts coded material
-  ([Hsieh and Shannon 2005](https://doi.org/10.1177/1049732305276687)). Say whether codes are developed mainly from the material (inductive) or from existing theory or a frame
+  codebook thematic analysis (Braun and Clarke 2006; Braun and Clarke 2021), or content analysis, whose summative form counts coded material
+  (Hsieh and Shannon 2005). Say whether codes are developed mainly from the material (inductive) or from existing theory or a frame
   set beforehand (deductive), and where the analysis lies between the two.
 - **Why:** quality criteria differ between approaches, even between kinds of thematic analysis; judging one by
-  another's standard misleads ([Braun and Clarke 2021](https://doi.org/10.1080/14780887.2020.1769238)).
-- **References:** [Braun and Clarke 2006](https://doi.org/10.1191/1478088706qp063oa); [Braun and Clarke 2021](https://doi.org/10.1080/14780887.2020.1769238); [Hsieh and Shannon 2005](https://doi.org/10.1177/1049732305276687).
+  another's standard misleads (Braun and Clarke 2021).
+- **Record:** the approach, and where the coding lies between inductive and deductive.
+- **References:** Braun and Clarke 2006; Braun and Clarke 2021; Hsieh and Shannon 2005.
 
 ## sampling-and-saturation
 
 - **When:** choosing how many and which cases (people, documents, posts).
 - **Default:** state how cases are chosen and the rule for stopping, fixed in advance where the design allows (in a
   claimset lab, in the plan): for example, analyse an initial set of cases, then stop when a stated number of
-  further cases adds no new code ([Francis et al. 2010](https://doi.org/10.1080/08870440903194015); [Guest, Namey and Chen 2020](https://doi.org/10.1371/journal.pone.0232076)).
-- **Why:** "until saturation" without a stated rule cannot be checked ([Francis et al. 2010](https://doi.org/10.1080/08870440903194015)). Empirical studies give typical numbers,
+  further cases adds no new code (Francis et al. 2010; Guest, Namey and Chen 2020).
+- **Why:** "until saturation" without a stated rule cannot be checked (Francis et al. 2010). Empirical studies give typical numbers,
   but only for given aims and populations: saturation came within 9–17 interviews or 4–8 focus groups in studies
-  of relatively homogeneous populations with narrow aims ([Hennink and Kaiser 2022](https://doi.org/10.1016/j.socscimed.2021.114523); [Guest, Bunce and Johnson 2006](https://doi.org/10.1177/1525822X05279903)), and more are needed for wider ones.
-- **References:** [Francis et al. 2010](https://doi.org/10.1080/08870440903194015); [Guest, Namey and Chen 2020](https://doi.org/10.1371/journal.pone.0232076); [Guest, Bunce and Johnson 2006](https://doi.org/10.1177/1525822X05279903); [Hennink and Kaiser 2022](https://doi.org/10.1016/j.socscimed.2021.114523).
+  of relatively homogeneous populations with narrow aims (Hennink and Kaiser 2022; Guest, Bunce and Johnson 2006), and more are needed for wider ones.
+- **Record:** how cases are chosen and the stopping rule (the initial set and the number of further cases without a new code).
+- **References:** Francis et al. 2010; Guest, Namey and Chen 2020; Guest, Bunce and Johnson 2006; Hennink and Kaiser 2022.
 
 ## References
 
@@ -63,3 +65,6 @@ codes were developed and checked, and where the researcher stands.
   the second-coder entry separates what agreement shows from reflexive thematic analysis; content analysis and the
   counts entry gain references.
 - **0.3** (2026-12-02): split from qualitative.md: approach, sampling and saturation; unchanged.
+- **0.4** (2026-12-02): each entry ends with *Record*, the choices a plan records (those asked of the person who
+  supervises marked so); citations in the text are by author and year, the links only under *References*; exceptions to
+  a default are a sub-item of it. No default changed.

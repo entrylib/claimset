@@ -5,8 +5,8 @@ claimset lab, coded material is recorded with the qualitative extension (codes, 
 
 | Guide | What it covers | Status |
 |---|---|---|
-| [design.md](design.md) | the approach; sampling and when gathering stops | draft, v0.3 |
-| [analysis.md](analysis.md) | a second coder, counts, reporting | draft, v0.3 |
+| [design.md](design.md) | the approach; sampling and when gathering stops | draft, v0.4 |
+| [analysis.md](analysis.md) | a second coder, counts, reporting | draft, v0.4 |
 
 ## Route
 
