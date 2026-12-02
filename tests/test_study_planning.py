@@ -34,14 +34,18 @@ class TestCopy(unittest.TestCase):
         self.assertRegex(source["commit"], r"^[0-9a-f]{40}$")
         self.assertIn("LICENSE", source["files"])
         self.assertIn("README.md", source["files"])
+        self.assertIn("prediction/README.md", source["files"])          # a field's routes, in its folder
 
     def test_a_changed_copy_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "study-planning"
             dest.mkdir()
-            for f in sync.DEST.iterdir():
-                (dest / f.name).write_bytes(f.read_bytes())
+            for f in sync.DEST.rglob("*"):
+                if f.is_file():
+                    (dest / f.relative_to(sync.DEST)).parent.mkdir(parents=True, exist_ok=True)
+                    (dest / f.relative_to(sync.DEST)).write_bytes(f.read_bytes())
             (dest / "prediction.md").write_text("edited here", encoding="utf-8")
+            (dest / "prediction" / "evaluation.md").write_text("edited here", encoding="utf-8")
             (dest / "extra.md").write_text("not copied", encoding="utf-8")
             old, sync.DEST = sync.DEST, dest
             try:
@@ -50,10 +54,12 @@ class TestCopy(unittest.TestCase):
                 sync.DEST = old
         self.assertTrue(any(d.startswith("prediction.md: changed") for d in diff), diff)
         self.assertTrue(any(d.startswith("extra.md: not listed") for d in diff), diff)
+        self.assertTrue(any(d.startswith("prediction/evaluation.md: changed") for d in diff), diff)
 
     def test_the_lab_skill_installs_the_guides(self):
         files = bundle.files("claimset-lab")
-        self.assertIn("references/study-planning/prediction.md", files)
+        self.assertIn("references/study-planning/prediction/evaluation.md", files)
+        self.assertIn("references/study-planning/prediction/README.md", files)
         self.assertIn("references/study-planning/SOURCE.json", files)
         self.assertNotIn("references/study-planning/prediction.md", bundle.files("claimset-submit"))
 
@@ -64,15 +70,30 @@ class TestReading(unittest.TestCase):
         self.assertIn("Good practice for planning a study", text)
         self.assertIn("commit", text.split("\n")[0])
         self.assertEqual(bundle.study_planning("study-planning"), text)
-        self.assertIn("prediction", bundle.study_planning_guides())
+        self.assertIn("prediction/evaluation", bundle.study_planning_guides())
+
+    def test_a_field_gives_its_routes(self):
+        text = bundle.study_planning("study-planning/prediction")
+        self.assertIn("## Routes", text)
+        self.assertIn("evaluation.md#mean-forecasts", text)
+        self.assertIn("blob/main/prediction/README.md", text.split("\n")[0])
 
     def test_one_guide(self):
-        text = bundle.study_planning("study-planning/prediction")
+        text = bundle.study_planning("study-planning/prediction/evaluation")
         self.assertIn("## mean-forecasts", text)
         self.assertIn("## References", text)
 
+    def test_an_old_reference_is_followed_to_where_the_entry_is_now(self):
+        for old, new in (("prediction#mean-forecasts", "prediction/evaluation#mean-forecasts"),
+                         ("experiments#multiple-tests", "inference/analysis#multiple-tests"),
+                         ("qualitative#second-coder", "qualitative/analysis#second-coder")):
+            text = bundle.study_planning(f"study-planning/{old}")
+            self.assertIn(f"moved to study-planning/{new}", text.split("\n")[0])
+            self.assertIn("## " + new.split("#")[1], text)
+            self.assertNotIn("Moved to [", text)
+
     def test_one_entry_with_the_references_it_cites(self):
-        text = bundle.study_planning("study-planning/prediction#prediction-intervals")
+        text = bundle.study_planning("study-planning/prediction/evaluation#prediction-intervals")
         self.assertIn("## prediction-intervals", text)
         self.assertNotIn("## mean-forecasts", text)
         self.assertIn("Version ", text)
@@ -84,7 +105,7 @@ class TestReading(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "the guides are .*prediction"):
             bundle.study_planning("study-planning/nothing")
         with self.assertRaisesRegex(ValueError, "the entries are .*mean-forecasts"):
-            bundle.study_planning("study-planning/prediction#nothing")
+            bundle.study_planning("study-planning/prediction/evaluation#nothing")
         with self.assertRaisesRegex(ValueError, "not a study-planning reference"):
             bundle.study_planning("methods/prediction")
         with self.assertRaisesRegex(ValueError, "name a guide"):
@@ -101,6 +122,8 @@ class TestReading(unittest.TestCase):
         self.assertEqual(names("Two and Three 2002"), ["Two"])
         self.assertEqual(names("Four, Five and Six 2003; Four et al. 2003"), ["Four"])
         self.assertEqual(names("Seven et al. 2004"), ["Seven"])
+        one = "## References\n\n- M4 repository (2018). A data set and its code.\n"
+        self.assertEqual(len(bundle._cited("the split as M4 gives it (M4 repository 2018)", one)), 1)  # a label, no initials
         self.assertEqual(names("One 2002; Three 2002; Five et al. 2003"), [])
         two = ("## References\n\n- Same, A., One, B., and Two, C. (2022a). First.\n"
                "- Same, A., One, B., Two, C., and Three, D. (2022b). Second.\n")
@@ -110,7 +133,7 @@ class TestReading(unittest.TestCase):
 
 class TestCommand(unittest.TestCase):
     def test_guide_command(self):
-        out = run("guide", "study-planning/qualitative#second-coder")
+        out = run("guide", "study-planning/qualitative/analysis#second-coder")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("## second-coder", out.stdout)
         out = run("guide", "study-planning/nothing")
@@ -119,7 +142,7 @@ class TestCommand(unittest.TestCase):
 
     def test_from_the_lab_skill(self):
         script = ROOT / "skills" / "claimset-lab" / "scripts" / "claimset"
-        out = run("guide", "study-planning/prediction#same-target", script=script)
+        out = run("guide", "study-planning/prediction/evaluation#same-target", script=script)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("## same-target", out.stdout)
 

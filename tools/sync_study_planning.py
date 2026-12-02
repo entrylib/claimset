@@ -34,9 +34,16 @@ def _git(checkout, *args):
 
 
 def wanted(checkout):
-    """The files to copy: the README, the licence and every guide."""
-    files = [f for f in sorted(Path(checkout).glob("*.md")) if f.name not in NOT_COPIED]
-    return files + [Path(checkout) / "LICENSE"]
+    """The files to copy: the README, the licence, every guide at the top (the old places, kept as stubs) and every
+    field's folder: its README (the routes) and its guides, one per stage of planning."""
+    checkout = Path(checkout)
+    files = [f for f in sorted(checkout.glob("*.md")) if f.name not in NOT_COPIED]
+    files += [f for f in sorted(checkout.glob("*/*.md")) if not f.parent.name.startswith((".", "claimset"))]
+    return files + [checkout / "LICENSE"]
+
+
+def _name(f, checkout):
+    return f.relative_to(checkout).as_posix()
 
 
 def check():
@@ -45,7 +52,7 @@ def check():
     if not source.exists():
         return [f"{source.relative_to(ROOT)} is missing: run tools/sync_study_planning.py with a checkout"]
     recorded = json.loads(source.read_text(encoding="utf-8"))["files"]
-    present = {f.name for f in DEST.iterdir() if f.is_file() and f.name != "SOURCE.json"}
+    present = {f.relative_to(DEST).as_posix() for f in DEST.rglob("*") if f.is_file() and f.name != "SOURCE.json"}
     out = [f"{name}: listed in SOURCE.json but missing" for name in sorted(set(recorded) - present)]
     out += [f"{name}: not listed in SOURCE.json" for name in sorted(present - set(recorded))]
     out += [f"{name}: changed since it was copied (edit it in {REPOSITORY}, then copy again)"
@@ -66,14 +73,18 @@ def copy(checkout):
               file=sys.stderr)
     files = wanted(checkout)
     DEST.mkdir(parents=True, exist_ok=True)
-    for old in DEST.iterdir():
+    for old in sorted(DEST.rglob("*"), reverse=True):
         if old.is_file():
             old.unlink()
+        elif old.is_dir():
+            old.rmdir()
     for f in files:
-        shutil.copyfile(f, DEST / f.name)
-        print(f"copied {f.name}")
+        out = DEST / _name(f, checkout)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, out)
+        print(f"copied {_name(f, checkout)}")
     record = {"repository": REPOSITORY, "commit": commit, "date": date,
-              "files": {f.name: _sha256(DEST / f.name) for f in files}}
+              "files": {_name(f, checkout): _sha256(DEST / _name(f, checkout)) for f in files}}
     (DEST / "SOURCE.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"study-planning at {commit[:7]} ({date}) -> {DEST.relative_to(ROOT)}; now run tools/sync_skills.py")
 

@@ -1,12 +1,21 @@
 {
   "repository": "https://github.com/entrylib/study-planning",
-  "commit": "62d595e9b48110e2c390fba6712a9bfe60b55cb8",
-  "date": "2026-11-13",
+  "commit": "3e3eacfa13b4440bbe04ab07db81a5987cca3208",
+  "date": "2026-12-02",
   "files": {
-    "README.md": "e98edf37de7b59159b18751b3654eb12f0c3d99e39fd5c71e26275d140dd1489",
-    "experiments.md": "e113c3d90c5145358a7ccff32ffc00bfe91f813c3a2aef4180f9574b94f4ee75",
-    "prediction.md": "6c56f59fd1340be3e2c4cc0296380802bac0655eef5cba0213bbbcfb7133576c",
-    "qualitative.md": "121a4b91aea0be59041bfdda8766f47d7eb81c97e348d2aadfd2de93bdd94e3d",
+    "README.md": "1c843f3a7de1c8cee20691fb92442b33268101458272bf742be30dad27573cee",
+    "experiments.md": "3e3f75116d64529096b40bec9609984c5ec3e090dd5cfe7a4f717f2455d9cf01",
+    "prediction.md": "033e4b7dac0ac60bb18c1db7a1e671c2fea332973033a12e2af1b84190d39af4",
+    "qualitative.md": "a0bc4f0666b52e1d6f1b9bd255367e3f89d341819d5d035e0937ab20c3afc258",
+    "inference/README.md": "9e1f90dd3eee64a5faddd9842afec6b8534765e1635e71eab923b51c858aac3d",
+    "inference/analysis.md": "8f5e4ab9f54b0f6962d3503598ebefde04aaffb44eb4c2e66550c5a2f3b579cd",
+    "inference/design.md": "c27182844559e12e570880f7459e3c5c649bed3963d94b02c701522b62545ffa",
+    "prediction/README.md": "b243b9f658224c6a5c03d1d5bdb81c5f22a0d8f1df889c5b0b9fa17e92af8991",
+    "prediction/design-forecasting.md": "71cd83dc0a48d3a5df0464c722e67b5c6660d0c3594b3b7ee31dbc6fd02bee15",
+    "prediction/evaluation.md": "5fba4910cd9aa7765a6f751ecf0b509a749345cfad50a39dc5d0f7855a25c3f0",
+    "qualitative/README.md": "6c46de938b2f894eddbefe086ef23e26556dac8393def08491d0c9a2b1b7b9f5",
+    "qualitative/analysis.md": "838e2031924b7253281a2428ffb4075d9856a7cd1f499d0942e8ecf62b1e6e5b",
+    "qualitative/design.md": "67b53bedbc29e767a4bdbd0a694e18eb78027ae2049573fb1c23f2f8340d0bb3",
     "LICENSE": "d557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744"
   }
 }

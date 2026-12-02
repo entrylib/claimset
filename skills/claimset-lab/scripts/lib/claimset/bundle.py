@@ -7,6 +7,7 @@ copies and `claimset skill install` replaces them.
 """
 
 import filecmp
+import re
 import shutil
 import sys
 import tempfile
@@ -71,9 +72,9 @@ def files(name):
             out[f"references/{spec.name.replace('claimset-v', 'spec-v')}"] = spec
         out.update(_extension_specs())
         if name == "claimset-lab" and (DATA / PLANNING / "SOURCE.json").is_file():
-            for f in sorted((DATA / PLANNING).iterdir()):
+            for f in sorted((DATA / PLANNING).rglob("*")):
                 if f.is_file():
-                    out[f"references/{PLANNING}/{f.name}"] = f
+                    out[f"references/{PLANNING}/{f.relative_to(DATA / PLANNING).as_posix()}"] = f
         for rel in _package_modules():
             out[f"scripts/lib/claimset/{rel.as_posix()}"] = PACKAGE / rel
         return out
@@ -213,15 +214,25 @@ def _planning_dir():
 
 
 def study_planning_guides():
-    """The names of the guides this package carries (prediction, experiments, …)."""
-    return [f.stem for f in sorted(_planning_dir().glob("*.md")) if f.name != "README.md"]
+    """The names of the guides this package carries: a field's guides by folder and stage (prediction/evaluation,
+    inference/design, …), and the old places at the top (prediction, experiments, …), kept as stubs whose anchors
+    point to where each entry is now."""
+    folder = _planning_dir()
+    return [f.relative_to(folder).with_suffix("").as_posix() for f in sorted(folder.rglob("*.md"))
+            if f.name != "README.md"]
+
+
+#: A stub's entry: where the entry it names is now ("Moved to [prediction/evaluation#mean-forecasts](…)").
+_MOVED = re.compile(r"^Moved to \[([\w./-]+#[\w-]+)\]", re.M)
 
 
 def study_planning(ref=None):
     """EntryLib's good practice for planning a study (https://github.com/entrylib/study-planning), from the copy
     this package carries, as text: the list of guides (`ref` None or 'study-planning'), one guide
     ('study-planning/prediction'), or one entry ('study-planning/prediction#mean-forecasts'): the references a plan
-    cites with source good-practice. ValueError names the guides or entries when `ref` matches none."""
+    cites with source good-practice; a field ('study-planning/prediction') gives its README, the routes for each kind of
+    study in it. An entry of a guide's old place (study-planning/prediction#mean-forecasts) is followed to where it is
+    now. ValueError names the guides or entries when `ref` matches none."""
     import json
     folder = _planning_dir()
     source = json.loads((folder / "SOURCE.json").read_text(encoding="utf-8"))
@@ -231,13 +242,16 @@ def study_planning(ref=None):
                          f"study-planning/GUIDE or study-planning/GUIDE#ENTRY")
     rest = rest[len(PLANNING):].lstrip("/")
     name, _, entry = rest.partition("#")
-    where = f"{PLANNING_URL}/blob/main/{name + '.md' if name else 'README.md'}"
+    field = bool(name) and not entry and (folder / name / "README.md").is_file()
+    where = f"{PLANNING_URL}/blob/main/{name + '/README.md' if field else name + '.md' if name else 'README.md'}"
     note = (f"<!-- EntryLib's good practice for planning a study, as {PLANNING_URL} was at commit "
             f"{source['commit'][:7]} ({source['date']}), carried by claimset {__version__}. The newest: {where} -->\n\n")
     if not name:
         if entry:
             raise ValueError(f"'{ref}': name a guide before an entry, e.g. study-planning/prediction#{entry}")
         return note + (folder / "README.md").read_text(encoding="utf-8")
+    if field:
+        return note + (folder / name / "README.md").read_text(encoding="utf-8")
     guides = study_planning_guides()
     if name not in guides:
         raise ValueError(f"no guide '{name}' in study-planning: the guides are {', '.join(guides)}")
@@ -245,6 +259,10 @@ def study_planning(ref=None):
     if not entry:
         return note + text
     sections = _sections(text)
+    moved = _MOVED.search(sections.get(entry, ""))
+    if moved:
+        return (f"<!-- study-planning/{name}#{entry} moved to study-planning/{moved.group(1)}: cite it there. -->\n"
+                + study_planning(f"{PLANNING}/{moved.group(1)}"))
     if entry not in sections:
         raise ValueError(f"no entry '{entry}' in study-planning/{name}: the entries are "
                          f"{', '.join(k for k in sections if k not in ('Principle', 'References', 'Versions'))}")
@@ -270,7 +288,7 @@ def _cited(entry, references):
         year = re.search(r"\((\d{4}[a-z]?)\)", flat)        # 2022a, 2022b: two papers of one year
         if not year:
             continue
-        names = flat[:year.start()].replace(", and ", ", ").replace(" and ", ", ").split(", ")[0::2]
+        names = [n.strip() for n in flat[:year.start()].replace(", and ", ", ").replace(" and ", ", ").split(", ")[0::2]]
         if len(names) == 1:
             forms = [names[0]]
         elif len(names) == 2:
