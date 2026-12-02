@@ -631,3 +631,72 @@ class TestExportCheck(TestMapping):
         doc["contributors"].append({"id": "P9", "type": "agent", "name": "B", "positions": ["contributor"],
                                     "models": [{"model": "M9"}]})
         self.assertEqual(check(self.lab, doc), [])                         # another agent added: fine
+
+
+class TestPlanningOfExploratoryClaims(ExportCase):
+    """Lab record §9, as amended on 2026-12-02: export writes claimset v0.46's `exploration` (rule 112) for an
+    exploration designed by a plan recorded before its runs, and `planning_changed` (rule 111) for a hypothesis a
+    confirmatory plan was to test but did not decide."""
+
+    def test_designed_exploration_names_its_plan(self):
+        pl = self.plan(kind="exploratory")
+        rn, rs = self.run_(0.1, "m", plan=pl, exploratory=True)
+        self.status(self.h, "supported", rs)
+        out = export(self.lab)
+        c = self.claim(out, self.h)
+        self.assertEqual(c["planning"], "exploratory")
+        self.assertEqual(c["exploration"], {"lab_plan": pl})
+        self.assertEqual(c["planned_at"], self.lab.state().get(pl)["at"])
+        self.assertEqual(c["planned_at_anchor"], "none")
+        self.assertNotIn("planning_changed", c)
+        errors = [e for e in validate(out["draft"]).errors if e["rule"] in ("111", "112")]
+        self.assertEqual(errors, [])
+
+    def test_runs_outside_the_plan_leave_it_out(self):
+        pl = self.plan(kind="exploratory")
+        _, rs = self.run_(0.1, "m", plan=pl, exploratory=True)
+        _, rs2 = self.run_(0.2, "q", exploratory=True)
+        self.status(self.h, "supported", rs + rs2)
+        c = self.claim(export(self.lab), self.h)
+        self.assertNotIn("exploration", c)
+        self.assertNotIn("planned_at", c)
+
+    def test_undecided_confirmatory_plan_changes_the_planning(self):
+        self.plan()                                          # confirmatory, never run
+        _, rs = self.run_(0.1, "m", exploratory=True)
+        self.status(self.h, "supported", rs)
+        out = export(self.lab)
+        c = self.claim(out, self.h)
+        self.assertEqual(c["planning"], "exploratory")
+        self.assertEqual(c["planning_changed"]["from"], "confirmatory")
+        self.assertIn("no run was made under it as planned", c["planning_changed"]["reason"])
+        self.assertEqual([e for e in validate(out["draft"]).errors if e["rule"] == "111"], [])
+
+    def test_too_few_runs_change_the_planning(self):
+        two = rule()
+        two["quantities"]["d"]["run"] = 1
+        pl = self.plan(runs=2, decision=two)
+        _, rs = self.run_(0.1, "m", plan=pl)
+        self.status(self.h, "supported", rs)
+        c = self.claim(export(self.lab), self.h)
+        self.assertIn("only 1 of its 2 planned runs were made", c["planning_changed"]["reason"])
+
+    def test_a_purely_exploratory_claim_has_neither(self):
+        _, rs = self.run_(0.1, "m", exploratory=True)
+        self.status(self.h, "supported", rs)
+        c = self.claim(export(self.lab), self.h)
+        self.assertFalse({"exploration", "planning_changed", "planned_at"} & set(c))
+
+    def test_check_reads_them_only_in_files_that_can_hold_them(self):
+        from claimset.lab.export import check
+        pl = self.plan(kind="exploratory")
+        _, rs = self.run_(0.1, "m", plan=pl, exploratory=True)
+        self.status(self.h, "supported", rs)
+        doc = export(self.lab)["draft"]
+        self.assertEqual(check(self.lab, copy.deepcopy(doc)), [])
+        c = next(x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") == self.h)
+        for f in ("exploration", "planned_at", "planned_at_anchor"):
+            del c[f]
+        self.assertTrue(any(".exploration is null" in f for f in check(self.lab, doc)), check(self.lab, doc))
+        doc["schema_version"] = "0.45"                     # completed before v0.46: it cannot name the plan
+        self.assertEqual(check(self.lab, doc), [])

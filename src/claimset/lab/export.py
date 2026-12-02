@@ -781,10 +781,50 @@ class _Exporter:
             claim["planning"] = "exploratory"
             if not st.strict:
                 self.legacy_planning(claim, h, cited_runs, deviations)
+            else:                                       # claimset v0.46 §3.3.3
+                self.planning_change(claim, h)
+                self.designed_exploration(claim, cited_runs)
             self.claims.append(claim)
         if self.withheld_deviations:
             self.todo("claims[].planning", f"deviations {', '.join(self.withheld_deviations)} are withheld, so the "
                                            f"planning labels do not take them into account; check them")
+
+    def planning_change(self, claim, h):
+        """A hypothesis a confirmatory plan was to test, though no plan decided it, gives an exploratory claim that
+        was created confirmatory: `planning_changed` says so and why (claimset v0.46, rule 111; lab record §9)."""
+        st = self.st
+        committed = st.committed_plans(h["id"])
+        if not committed:
+            return
+        root = min(committed, key=lambda r: st.pos[committed[r]["id"]])
+        pv = committed[root]
+        n = pv["body"].get("runs", 1)
+        made = len(st.plan_runs.get(root, []))
+        why = (f"only {made} of its {n} planned runs were made" if made
+               else "no run was made under it as planned")
+        claim["planning_changed"] = {
+            "from": "confirmatory",
+            "reason": f"{st.label(pv['id'])} was planned to test it, but decided nothing: {why}. The claim rests on "
+                      f"exploratory runs."}
+
+    def designed_exploration(self, claim, cited_runs):
+        """An exploratory claim whose runs all belong to one plan of kind exploratory, recorded before them, names
+        that plan (`exploration`), with when it was recorded and its anchor (claimset v0.46, rule 112; lab record
+        §9). Runs outside the plan, or under several plans, leave it out: not every try was designed."""
+        st = self.st
+        runs = [st.get(r) for r in cited_runs]
+        if not runs or any(r is None or is_withheld(r) for r in runs):
+            return
+        plans = {st.root(r["body"]["plan"]) if isinstance(r["body"].get("plan"), str) else None for r in runs}
+        if len(plans) != 1 or None in plans:
+            return
+        first = min(runs, key=lambda r: r["seq"])
+        pv = self.version_before(plans.pop(), first)
+        if pv is None or pv["body"].get("kind") != "exploratory" or pv["seq"] >= first["seq"]:
+            return
+        claim["exploration"] = {"lab_plan": pv["id"]}
+        claim["planned_at"] = pv["at"]
+        claim["planned_at_anchor"] = self.anchor_before(pv, first)
 
     def withdrawn(self, hypothesis_id):
         """The latest status (not superseded, not withheld) marking the hypothesis `revised` or `abandoned`, or None."""
@@ -1751,6 +1791,14 @@ def _by_event(exploration, doc):
     return dict(exploration, not_claimed=[entry(x) for x in exploration["not_claimed"]])
 
 
+def _at_least(version, least):
+    """Whether a schema version ("0.46") is at least `least`."""
+    try:
+        return tuple(int(x) for x in str(version).split(".")) >= tuple(int(x) for x in least.split("."))
+    except ValueError:
+        return False
+
+
 def check(lab, doc, paper=None):
     """What a completed claimset changed of what export takes from the record (lab record §9): the claims of the
     record's planned tests, hypotheses and planned estimates, their outcome, planning, test and estimate, the
@@ -1765,6 +1813,7 @@ def check(lab, doc, paper=None):
             return ("estimate", c["estimate"].get("lab_plan"), None)
         return None
     mine = {key(c): c for c in doc.get("claims") or [] if isinstance(c, dict) and key(c)}
+    designed_fields = _at_least(doc.get("schema_version"), "0.46")
     for c in fresh["claims"]:
         k = key(c)
         if not k or not k[1]:
@@ -1776,10 +1825,17 @@ def check(lab, doc, paper=None):
             out.append(f"the claim of {what} ({c['id']} in the export) is gone: a result of the record stays in the "
                        f"claimset, whatever its outcome")
             continue
-        for f in RECORD_FIELDS:
+        if not designed_fields:                 # a file of an earlier claimset version cannot hold them
+            c = {k: v for k, v in c.items() if k not in ("exploration", "planning_changed")
+                 and not (k in ("planned_at", "planned_at_anchor") and "exploration" in c)}
+        for f in RECORD_FIELDS + ("exploration",):
             if got.get(f) != c.get(f):
                 out.append(f"{got.get('id')}.{f} is {json.dumps(got.get(f))}, but the record gives "
                            f"{json.dumps(c.get(f))}")
+        if (got.get("planning_changed") or {}).get("from") != (c.get("planning_changed") or {}).get("from"):
+            out.append(f"{got.get('id')}.planning_changed.from is "
+                       f"{json.dumps((got.get('planning_changed') or {}).get('from'))}, but the record gives "
+                       f"{json.dumps((c.get('planning_changed') or {}).get('from'))}")
         for block, fields in (("test", TEST_FIELDS), ("estimate", ESTIMATE_FIELDS)):
             for f in fields:
                 a, b = (got.get(block) or {}).get(f), (c.get(block) or {}).get(f)
