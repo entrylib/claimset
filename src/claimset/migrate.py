@@ -25,6 +25,8 @@ Only what is mechanical is changed:
   listed: if the plan fixed all of them as a grid of values, the estimand is a table estimand (`table: true`, new);
 - v0.45: nothing changes but the version; the definitions that a table or a result names, whose terms are longer
   than 30 characters and have no symbol, are listed: give each a `short` label (new) for the reading view's key;
+- v0.46: nothing changes but the version; the principal claims without `planning` are listed: each states how it
+  was planned (rule 110, new): `confirmatory`, `confirmatory_with_deviations`, `planned_estimate` or `exploratory`;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -66,6 +68,11 @@ def migrate(doc):
             todo.append(f"definitions:{k} \"{d['term'].strip()}\" is named in a table or a result: give it a short "
                         f"label, at most {MAX_SHORT_CHARS} characters (\"short\", v0.45, §3.2), for the key under the "
                         f"table")
+    for c in out.get("claims") or []:
+        if isinstance(c, dict) and c.get("role") == "principal" and not c.get("planning"):
+            todo.append(f"claims:{c.get('id')} is a principal claim without planning: say how it was planned "
+                        f"(\"planning\", v0.46, §3.3.3): confirmatory, confirmatory_with_deviations, "
+                        f"planned_estimate or exploratory")
     for c in out.get("claims") or []:
         est = c.get("estimate") if isinstance(c, dict) else None
         if not isinstance(est, dict) or not isinstance(est.get("estimands"), dict):

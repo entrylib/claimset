@@ -1,6 +1,6 @@
-# Claimset — Specification v0.45 (draft)
+# Claimset — Specification v0.46 (draft)
 
-Status: working draft · Date: 2026-11-27 · Supersedes v0.44 (`spec/claimset-v0.44.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.22.md`), revision specification (`spec/claimset-revision-v0.6.md`), extensions (`spec/extensions/`)
+Status: working draft · Date: 2026-12-02 · Supersedes v0.45 (`spec/claimset-v0.45.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.22.md`), revision specification (`spec/claimset-revision-v0.6.md`), extensions (`spec/extensions/`)
 
 Claimset is the name of both the open format and the platform.
 
@@ -11,7 +11,16 @@ Bugs are corrected in the text of a version and in the validator; a correction n
 - 2026-11-24. Warnings 17 and 24 read the numbers of a statement with its formulas taken out, but took out only formulas written `$…$`: a formula displayed with `$$…$$` was read as text, so a number inside it (an exponent, a coefficient) was warned as a number no result records. A displayed formula is now taken out as an inline one is, in this version and every version from the baseline.
 - 2026-11-20. Rule 106 required the artefact holding a table's rows to give a relative path, and §3.13 has the platform replace every packaged file's relative `uri` with its permanent location at publication, so a claimset with a table held in a file could not be published: the platform found its own published file invalid. In a published file, the artefact gives the file's `https` location, ending in `.csv`; before publication, a relative path in the package, as before.
 
-## Changes since v0.44
+## Changes since v0.45
+
+A reader could not always tell what a paper tested and what it found. Every claim could say how it was planned (`planning`), but only a claim that tested a hypothesis had to, so many principal claims said nothing, and a reader, the platform and the rubric had to guess. Two things also had no place: a claim whose plan changed (a test planned as confirmatory and reported as exploratory once its plan was broken), and exploration that was designed: an exploratory plan recorded before its runs, which a public lab record shows run for run, is a different thing from a pattern noticed among many tries.
+
+- §3.3, §3.3.3: every principal claim states its `planning` (new rule 110). Files of v0.45 and earlier are read as they were written.
+- §3.3.3: new optional `planning_changed`, `{from, reason}`: the planning the claim had when it was created and why it changed, kept only when it changed (new rule 111). The claim's `planning` is the final one, the one readers see.
+- §3.3.3: new optional `exploration` on an exploratory claim: the plan that designed the exploration, a lab-record plan of kind `exploratory` (`lab_plan`) or a registration (`registration`), with `planned_at` and `planned_at_anchor` as for a planned test (new rule 112). The claim stays exploratory: it suggests a hypothesis and tests none; what the plan adds is that every try can be seen.
+- §2.3, Appendix D: the reading view gives a claim's planning first in its bracket (`C5 [exploratory; descriptive; principal; …]`), in words (`confirmatory with deviations`, `planned estimate`). A change of rendering: files of every version get it (§2.6).
+
+## Changes in v0.45 (since v0.44)
 
 A model reading a paper's results met them by identifier only. An evidence table of a forecasting paper read `| row | D7 | D14 (mean) | D15 (mean) | D16 (mean) |`, its rows `| r1 | D17 | 1.959 | 2.272 | 3.465 |`, and a result `E2.R1 D16 = 523.034 {D7: D17, series: M1 series 47}`: to read one number, a model had to find D7, D14 and D17 among the definitions, hundreds of lines away, and a fast chat model misread such tables. Another table's columns read `D11 {DGP: Normal} (1)`, the `(1)` being the unit of a dimensionless value. Writing each term's name in every cell is no answer: some names are long ("CES and the non-seasonal special cases of ETS").
 
@@ -643,6 +652,7 @@ A claimset is stored and exchanged as JSON: the canonical file, which tools vali
 - **Tables and results** (from v0.45; applies to files of every version, §2.6 *Reading*): a table's columns are headed by their variable, then their conditions in words, each key and value separated by a space and the conditions by commas, then their statistic and unit in parentheses: `D11, DGP Normal`, `D14 (mean)`, `D9 (GeV)`. A dimensionless value's unit, `1`, is not written, in a header or after a result. Under a table that names definitions by identifier (in its header, its conditions, its row labels or its cells), and under an evidence object's results that do (in their variables and conditions), a **key**: one line, `key:` followed by each such identifier, in order of first use, with a brief label, the definition's `symbol` if it has one, else its `short` (§3.2), else its term, shortened by the rules of §3.2 (*Shortening a term*, from v0.45 as amended on 2026-11-29) when it is longer than 30 characters: `key: D7 method; D14 RMSSE; D15 MASE; D17 CES`. A term marker (`[[D4:…]]`) carries its own words and is not keyed.
 - **Order:** the parts come in this order: the header (title, summary, the line of licence, source, contributions and highlights, sections, declarations, collaborations, extensions, exploration), DEFINITIONS (the terms and their mathematics), ASSUMPTIONS, CLAIMS, CLAIMS WITHOUT EVIDENCE, EVIDENCE, WARRANTS, LIMITATIONS, OPEN QUESTIONS, ARTEFACTS, CORRECTIONS, REFERENCES. A part with nothing in it is left out.
 - **Assumptions** (from v0.44 as amended on 2026-11-23): the claims whose support is `assumption` (§3.8) are listed under ASSUMPTIONS, after the definitions and before the claims, one line each: the ID, the name in quotation marks, the category and the check in brackets, and the statement (`C12 "The multiplicative error is i.i.d. with mean one" [statistical; unchecked] The multiplicative error term …`). They are the premises of the claims, each of which names those it rests on (`assumes C12, C13`); they appear in no other part.
+- **A claim's planning first** (from v0.46): each claim's bracket begins with how it was planned, in words (`confirmatory`, `confirmatory with deviations`, `planned estimate`, `exploratory`), so that a reader knows at once whether the claim was tested or found: `C5 "…" [exploratory; descriptive; principal; …]`. A claim that does not state it begins with its type, as before.
 - **Claims without sections:** claims (the assumptions apart) are grouped by role: principal claims, then supporting claims, then secondary claims, each group in file order. Claims that are not principal and whose support is only `argument` or `unstated` follow, under CLAIMS WITHOUT EVIDENCE, so a reader sees at once what the paper asserts or argues without evidence. Principal claims stay with the principal claims whatever their support.
 - **Claims with sections** (`paper.sections`, §3.1; from v0.44 as amended on 2026-11-23): CLAIMS lists the claims section by section, in the order of the sections, and the claims of each section in the order the section lists them, whatever their role or support. Each section begins with a line that gives its number (its place in `paper.sections`, from 1) and its title: `== 1. Properties of multiplicative error ETS models`. The claims in no section other than the assumptions follow, after the line `== Claims in no section`, grouped by role as above; of these, those that are not principal and whose support is only `argument` or `unstated` go under CLAIMS WITHOUT EVIDENCE. A paper that opens with its model and its mathematical results is then read in that order.
 
@@ -1039,7 +1049,9 @@ A definition explains in full only a term the paper introduces or uses in its ow
 | `verification` | enum | Formal claims proved or argued in this paper, required: `machine_checked` · `agent_checked` · `peer_checked` · `disputed` · `unchecked` (§5) |
 | `checks` | list | Independent checks of this claim and their outcomes (§5): re-derivations of formal claims, reproductions of empirical ones |
 | `hypothesis` | object | `{lab_event, outcome}`: the hypothesis this claim tests, and its outcome `supported` · `not_supported` · `inconclusive`. `lab_event`, the hypothesis event of the lab record, only in claims exported from a lab record (§3.3.3) |
-| `planning` | enum | `confirmatory` · `confirmatory_with_deviations` · `planned_estimate` · `exploratory` (§3.3.3) |
+| `planning` | enum | `confirmatory` · `confirmatory_with_deviations` · `planned_estimate` · `exploratory` (§3.3.3). Required for a principal claim (from v0.46, rule 110) and for a claim that carries a hypothesis |
+| `planning_changed` | object | Optional (from v0.46). `{from, reason}`: the planning the claim was created with, when it differs from `planning`, and why it changed (§3.3.3, rule 111) |
+| `exploration` | object | Optional (from v0.46), on an exploratory claim. The plan that designed the exploration: `{lab_plan}` (a lab-record plan of kind `exploratory`) or `{registration}` (a reference's ID), with the claim's `planned_at` and `planned_at_anchor` (§3.3.3, rule 112) |
 | `planned_at` | datetime | When the plan that tested this claim was recorded (ISO 8601, UTC): the lab-record plan's time, or the registration's date. May be left out for a registered test whose date is not at hand (rule 43) |
 | `planned_at_anchor` | enum | Strength of `planned_at`: `platform` · `rfc3161` · `registry` · `git_remote` · `none` |
 | `test` | object | The decision rule fixed before the test (§3.3.3); required for confirmatory claims |
@@ -1092,6 +1104,12 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 - `confirmatory_with_deviations`: as above, but the test deviated from the plan; each deviation is recorded as a limitation of category `deviation` (§3.9).
 - `planned_estimate`: a value whose estimation the plan fixed in advance (what, how, on what data), recorded before the data were seen, with no rule that would call it supported or not: an effect size, an accuracy, a share (*Planned estimates*, below). The plan is a lab-record plan (`estimate.lab_plan`) or a registration (`estimate.registration`).
 - `exploratory`: every other case, including results found while exploring, and hypotheses the paper states without a lab-record plan or a registration, however early they were formed: nothing outside the paper records when.
+
+**Every principal claim states its planning** (from v0.46). A reader, the platform and a rubric read from it what the paper tested and what it found; a claim that does not say leaves them to guess. The planning is set when the claim is created (in a claimset lab, when its hypothesis or plan is recorded) and is the final one: the one the paper reports and readers see.
+
+**A change of plan** (from v0.46). When a claim's planning changed after it was created, `planning_changed` keeps where it started and why: `{"from": "confirmatory", "reason": "the decision rule was changed after the data were seen (deviation DV2)"}`. The changes that can happen: a confirmatory test or a planned estimate whose plan was broken or abandoned becomes `exploratory`, or `confirmatory_with_deviations` (each deviation also a limitation, below). An exploratory finding never becomes confirmatory: testing it needs a new plan and new data, which give a new claim, related to the first.
+
+**Designed exploration** (from v0.46). An exploration can be designed: a plan written before its runs says what will be explored, on which data, and that every result will be kept. An exploratory claim drawn from such runs names that plan in `exploration`, a lab-record plan of kind `exploratory` (`{"lab_plan": "PL3"}`) or a registration (`{"registration": "B4"}`), and gives the plan's time in `planned_at` and its strength in `planned_at_anchor`, as a planned test does. It stays exploratory: it suggests a hypothesis and tests none. What the plan adds is that a reader can see every try, where an exploration without one shows only what was picked.
 
 **Outcomes.** `supported` and `not_supported` are conclusive: each means that the rule stated for it in advance was met. A test that met neither rule is `inconclusive`. In particular, failing to reject a null hypothesis is `inconclusive`, not `not_supported`, unless the plan stated a rule for refutation (for example equivalence bounds).
 
@@ -1966,6 +1984,9 @@ The file records identifier type and venue facts for cited works only. Trust in 
 107. `paper.based_on` (§3.1, §9; from v0.44 as amended on 2026-11-21), when present, is a string `<paper.id>@v<n>`: the file's own `paper.id`, then `@v` and a version number n ≥ 1. It appears only in a correction or revision submission (with `paper.id`), or in a published file, where n is below `paper.version`.
 108. A definition's `tables` (§3.2), when present, is a non-empty list of objects with the fields `description`, `columns` and `rows` and no others. `description` is a string with text; `columns` is a non-empty list of strings with text; `rows` is a non-empty list, each row a list of strings with as many entries as `columns` has. A term mark (`[[D4:…]]`) in a table names a definition of the file, as in a definition's text (rule 1). (From v0.44 as amended on 2026-11-23.)
 109. A definition's `short` (§3.2, from v0.45), when present, is a non-empty string on one line of at most 30 characters, plain text with no formula (no `$`).
+110. A claim whose `role` is `principal` has `planning` (§3.3.3, from v0.46).
+111. A claim's `planning_changed` (§3.3.3, from v0.46), when present, is an object with the fields `from` and `reason` and no others: `from` is a value of `planning` other than the claim's own `planning`, and `reason` a string with text.
+112. A claim's `exploration` (§3.3.3, from v0.46), when present, is on a claim whose `planning` is `exploratory`; it is an object with exactly one of `lab_plan` (a lab-record plan's ID, as `test.lab_plan`) and `registration` (the ID of an item of `references`), and no other field; and the claim has `planned_at` and `planned_at_anchor`.
 
 ### 10.4 Warnings (file accepted, warning recorded)
 
@@ -2147,12 +2168,12 @@ What the agent submits. No identifier, version, date, status, classification IDs
       "id": "C2",
       "statement": "[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].",
       "about": {"subject": "D2", "relation": "improves", "object": "D1", "comparator": "D3", "conditions": ["D4"]},
-      "type": "descriptive", "role": "principal", "novelty": "no_prior_found",
+      "type": "descriptive", "role": "principal", "novelty": "no_prior_found", "planning": "exploratory",
       "scope": {"conditions": ["horizons of 1 to 12 months"]},
       "support": [{"kind": "empirical_quant", "evidence": "E1", "artefacts": ["A2"]}],
       "assumptions": ["C1", "C3"],
       "limitations": ["L1"],
-      "assessments": [{"by": "author", "strength": "moderate", "rationale": "Single benchmark collection, no external replication."}],
+      "assessments": [{"by": "author", "strength": "moderate", "rationale": "Exploratory: a single benchmark collection, no external replication."}],
       "provenance": "author_stated"
     }
   ],
@@ -2257,7 +2278,7 @@ C1 [data; unchecked] Monthly retail sales series exhibit annual seasonality.
 C3 [statistical; unchecked] Forecast errors of method M are independent across series.
 
 CLAIMS
-C2 [descriptive; principal; support: empirical_quant E1 artefacts A2; assumes C1, C3; limitations L1; strength moderate (author)]
+C2 [exploratory; descriptive; principal; support: empirical_quant E1 artefacts A2; assumes C1, C3; limitations L1; strength moderate (author)]
   [[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].
   scope: conditions: horizons of 1 to 12 months
 

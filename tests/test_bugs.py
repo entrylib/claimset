@@ -52,6 +52,15 @@ class TestWrongTypes(unittest.TestCase):
                 self.assertTrue(r.errors, (v, path))
                 self.assertNotIn("86", rules(r), (v, path))       # a rule of the field names it
 
+    def test_assessments_that_are_not_a_list_do_not_stop_warning_13(self):
+        """An exploratory principal claim whose assessments are not a list never makes the validator fail (rule 86);
+        found by tools/fuzz_types.py once the examples' principal claim was exploratory."""
+        for v in VERSIONS:
+            d = load(v)
+            c = next(c for c in d["claims"] if c.get("role") == "principal")
+            c["planning"], c["assessments"] = "exploratory", 7
+            self.assertNotIn("86", rules(validate(d)), v)
+
     def test_rule_86_when_nothing_else_does(self):
         with mock.patch.object(current, "_validate", side_effect=TypeError("unhashable type: 'list'")):
             r = validate({})

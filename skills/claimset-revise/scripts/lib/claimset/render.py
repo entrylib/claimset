@@ -19,6 +19,11 @@ import json
 from .validate import MAX_SHORT_CHARS, inherited_assumptions, paper_text, shorten_term
 
 
+
+#: A claim's planning as the reading view writes it, first in the claim's bracket (§2.3, from v0.46).
+PLANNING_WORDS = {"confirmatory": "confirmatory", "confirmatory_with_deviations": "confirmatory with deviations",
+                  "planned_estimate": "planned estimate", "exploratory": "exploratory"}
+
 def _s(x):
     return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
 
@@ -339,7 +344,9 @@ def _assumption(c):
 
 
 def _claim(c, inherited=()):
-    head = [c.get("type"), c.get("role")]
+    # the planning first, in words (§2.3, from v0.46): whether the claim was tested or found, before anything else
+    planning = PLANNING_WORDS.get(c.get("planning"))
+    head = ([planning] if planning else []) + [c.get("type"), c.get("role")]
     if c.get("novelty") and c.get("novelty") != "no_prior_found":
         head.append(c["novelty"])
     if c.get("assumption_category"):
@@ -358,7 +365,7 @@ def _claim(c, inherited=()):
     strengths = [f"{a.get('strength')} ({a.get('by')})" for a in c.get("assessments") or [] if isinstance(a, dict)]
     if strengths:
         head.append("strength " + ", ".join(strengths))
-    for key in ("verification", "verifiability", "planning"):
+    for key in ("verification", "verifiability"):
         if c.get(key):
             head.append(f"{key} {c[key]}")
     if isinstance(c.get("hypothesis"), dict) and c["hypothesis"].get("outcome"):

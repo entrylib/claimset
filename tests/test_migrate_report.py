@@ -57,6 +57,7 @@ class TestReport(unittest.TestCase):
         d = load("0.39", "submission-native.json")
         d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i,
                                         "conditions": {"series": i}} for i in range(9)]
+        next(c for c in d["claims"] if c["id"] == "C2")["planning"] = "exploratory"   # rule 110 from v0.46
         rep = self.migrated(d)
         self.assertIn("W40", rules(rep["should_change"]))                     # tables are the standard form from v0.40
         self.assertEqual(rep["must_change"], [])
@@ -102,6 +103,14 @@ class TestCommand(unittest.TestCase):
         path.write_text(json.dumps(doc))
         return str(path)
 
+    def test_a_principal_claim_without_planning_must_say_how_it_was_planned(self):
+        """v0.46, rule 110: a principal claim states its planning; migrate cannot guess it, and says so."""
+        code, out, _ = run("migrate", self.write(load("0.40", "submission-native.json")), "--json")
+        rep = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertIn("110", rules(rep["must_change"]))
+        self.assertTrue(any("C2 is a principal claim without planning" in t for t in rep["to_decide"]), rep)
+
     def test_errors_left_fail_the_command(self):
         d = load("0.40", "submission-from-lab.json")
         next(c for c in d["claims"] if c["id"] == "C2")["test"]["quantities"]["lower"]["variable"] = "gone"
@@ -116,7 +125,7 @@ class TestCommand(unittest.TestCase):
                          (1, ["91"], [f"schema_version 0.40 -> {NOW}"]))
 
     def test_a_clean_migration(self):
-        code, out, _ = run("migrate", self.write(load("0.40", "submission-native.json")))
+        code, out, _ = run("migrate", self.write(load("0.40", "submission-from-lab.json")))
         self.assertEqual(code, 0, out)
         self.assertIn(f"changed: schema_version 0.40 -> {NOW}", out)
         self.assertIn("The migrated file has no errors.", out)

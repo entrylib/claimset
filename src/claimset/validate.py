@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.45"
+SCHEMA_VERSION = "0.46"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -1726,8 +1726,8 @@ def principal_gaps(r, claims, coll):
 
 def says_exploratory(c):
     """Whether a claim's assessment rationale says the claim is exploratory (warning 13; erratum of 2026-11-12)."""
-    return any("exploratory" in str(a.get("rationale") or "").lower()
-               for a in c.get("assessments") or [] if isinstance(a, dict))
+    assessments = c.get("assessments") if isinstance(c.get("assessments"), list) else []
+    return any("exploratory" in str(a.get("rationale") or "").lower() for a in assessments if isinstance(a, dict))
 
 
 
@@ -1867,6 +1867,57 @@ def check_plan(r, c, w, by_id):
     if c.get("planned_at_anchor") == "registry" and not reg:
         r.err("81", f"{w}.planned_at_anchor", "registry: the date a registry records for the registration the test "
                                               "names; give test.registration")
+
+
+def check_planning_v046(r, c, w, by_id):
+    """Rules 110 to 112 (from v0.46, §3.3.3): every principal claim states its planning; a change of planning keeps
+    where it started and why; a designed exploration names its plan."""
+    if c.get("role") == "principal" and not c.get("planning"):
+        r.err("110", f"{w}.planning", "a principal claim states how it was planned: confirmatory, "
+                                      "confirmatory_with_deviations, planned_estimate or exploratory (§3.3.3)")
+    if "planning_changed" in c:
+        pc = c.get("planning_changed")
+        if not isinstance(pc, dict):
+            r.err("111", f"{w}.planning_changed", "an object {from, reason}: the planning the claim was created with "
+                                                  "and why it changed")
+        else:
+            for f in pc:
+                if f not in ("from", "reason"):
+                    r.err("111", f"{w}.planning_changed.{f}", "not a field of planning_changed (from, reason)")
+            frm = pc.get("from")
+            if frm not in ENUM["planning"]:
+                r.err("111", f"{w}.planning_changed.from", f"one of {', '.join(sorted(ENUM['planning']))}")
+            elif frm == c.get("planning"):
+                r.err("111", f"{w}.planning_changed.from", "the planning the claim was created with, which differs "
+                                                           "from its planning now; leave planning_changed out if it "
+                                                           "did not change")
+            if not (isinstance(pc.get("reason"), str) and pc["reason"].strip()):
+                r.err("111", f"{w}.planning_changed.reason", "why the planning changed, in words")
+    if "exploration" in c:
+        ex = c.get("exploration")
+        if c.get("planning") != "exploratory":
+            r.err("112", f"{w}.exploration", "only an exploratory claim names the plan of its exploration; a planned "
+                                             "test names its plan in test, a planned estimate in estimate")
+        if not isinstance(ex, dict):
+            r.err("112", f"{w}.exploration", "an object naming the plan that designed the exploration: {lab_plan} "
+                                             "or {registration}")
+            return
+        for f in ex:
+            if f not in ("lab_plan", "registration"):
+                r.err("112", f"{w}.exploration.{f}", "not a field of exploration (lab_plan, registration)")
+        given = [f for f in ("lab_plan", "registration") if f in ex]
+        if len(given) != 1:
+            r.err("112", f"{w}.exploration", "exactly one of lab_plan (a lab-record plan of kind exploratory) and "
+                                             "registration (the ID of the registration in references)")
+        if "lab_plan" in ex and not (isinstance(ex["lab_plan"], str) and ex["lab_plan"].strip()):
+            r.err("112", f"{w}.exploration.lab_plan", "the plan's lab-record ID")
+        reg = ex.get("registration")
+        if reg is not None and (not isinstance(reg, str) or by_id(reg, "references") is None):
+            r.err("112", f"{w}.exploration.registration", f"the ID of the registration in references (B1, B2, …), "
+                                                          f"not {reg!r}")
+        if not c.get("planned_at"):
+            r.err("112", f"{w}.planned_at", "when the plan of the exploration was recorded (ISO 8601, UTC)")
+        check_enum(r, "112", f"{w}.planned_at_anchor", c.get("planned_at_anchor"), "anchor", required=True)
 
 
 ESTIMATE_FIELDS = {"estimands", "not_obtained", "runs", "lab_plan", "registration", "flags"}
@@ -4586,6 +4637,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         check_enum(r, "42", f"{w}.hypothesis.outcome", hyp.get("outcome"), "outcome", required=True)
         if not c.get("planning"):
             r.err("42", f"{w}.planning", "required when the claim carries a hypothesis")
+    check_planning_v046(r, c, w, by_id)
     if "estimate" in c and c.get("planning") != "planned_estimate":
         r.err("95", f"{w}.estimate", "only a planned estimate has estimate: set planning to planned_estimate, or "
                                      "remove it (§3.3.3)")

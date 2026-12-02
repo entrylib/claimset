@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from claimset import views  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import key_labels, render  # noqa: E402
-from claimset.validate import validate  # noqa: E402
+from claimset.validate import SCHEMA_VERSION, validate  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 LONG = "CES and the non-seasonal special cases of ETS"          # 45 characters
@@ -160,7 +160,7 @@ class TestWarning69(unittest.TestCase):
         d = as_v044()
         defn(d, "D3")["term"] = LONG
         out, done, todo = migrate(d)
-        self.assertEqual(out["schema_version"], "0.45")
+        self.assertEqual(out["schema_version"], SCHEMA_VERSION)
         self.assertTrue(any(t.startswith(f'definitions:D3 "{LONG}" is named in a table') for t in todo), todo)
 
 

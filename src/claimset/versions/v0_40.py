@@ -1477,8 +1477,8 @@ def _numbers_text(text):
 
 def says_exploratory(c):
     """Whether a claim's assessment rationale says the claim is exploratory (warning 13; erratum of 2026-11-12)."""
-    return any("exploratory" in str(a.get("rationale") or "").lower()
-               for a in c.get("assessments") or [] if isinstance(a, dict))
+    assessments = c.get("assessments") if isinstance(c.get("assessments"), list) else []
+    return any("exploratory" in str(a.get("rationale") or "").lower() for a in assessments if isinstance(a, dict))
 
 
 

@@ -171,6 +171,8 @@ class TestGlossMoved(unittest.TestCase):
         self.assertEqual(example(out)["ext"]["linguistics"]["gloss"], "1SG-FUT-2SG.OBJ-love")
         self.assertNotIn("gloss", example(out)["value"])
         self.assertIn("E1.R9: gloss -> ext.linguistics.gloss", done)
+        self.assertEqual(rules(validate(out)), ["110"])        # v0.46: the principal claim says how it was planned
+        next(c for c in out["claims"] if c.get("role") == "principal")["planning"] = "exploratory"
         self.assertEqual(validate(out).errors, [])
 
 
