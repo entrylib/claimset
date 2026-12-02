@@ -605,7 +605,7 @@ def _choices(given):
         parts = [p.strip() for p in text.split("|")]
         if len(parts) not in (3, 4) or not all(parts[:3]):
             raise LabError("schema", f"--choice '{text}': use \"WHAT|CHOICE|SOURCE\" or \"WHAT|CHOICE|SOURCE|REF\", "
-                                     f"e.g. \"measure|RMSSE|good-practice|study-planning/prediction#mean-forecasts\"")
+                                     f"e.g. \"measure|RMSSE|good-practice|study-planning/prediction/evaluation#mean-forecasts\"")
         c = {"what": parts[0], "choice": parts[1], "source": parts[2]}
         if len(parts) == 4 and parts[3]:
             c["ref"] = parts[3]
@@ -1610,7 +1610,7 @@ def add_parser(subparsers):
     p.add_argument("--choice", action="append", default=[], metavar="WHAT|CHOICE|SOURCE|REF",
                    help="where a choice that can change the conclusion came from: source brief, supervisor, good-practice, "
                         "literature or agent (not yet agreed); REF names the entry, paper or claim; repeat, "
-                        "e.g. \"measure|RMSSE|good-practice|study-planning/prediction#mean-forecasts\"")
+                        "e.g. \"measure|RMSSE|good-practice|study-planning/prediction/evaluation#mean-forecasts\"")
     p.add_argument("--diagnostic", action="append", default=[], metavar="VARIABLE",
                    help="a check every deciding run reports as a result of this variable (convergence, residual "
                         "test, coverage); a run without it flags the test diagnostic_missing; repeat")

@@ -118,9 +118,9 @@ def pairs():
             for f in _sources(src):
                 yield f, (dst / f.relative_to(src)) if src.is_dir() else dst
     if PLANNING.is_dir():
-        for f in sorted(PLANNING.iterdir()):
+        for f in sorted(PLANNING.rglob("*")):
             if f.is_file():
-                yield f, PLANNING_IN_SKILL / f.name
+                yield f, PLANNING_IN_SKILL / f.relative_to(PLANNING)
 
 
 def stale():
@@ -129,7 +129,7 @@ def stale():
     out = [f for f in sorted(DATA.rglob("*")) if f.is_file() and f not in expected
            and PLANNING not in f.parents] if DATA.exists() else []
     if PLANNING_IN_SKILL.is_dir():
-        out += [f for f in sorted(PLANNING_IN_SKILL.iterdir()) if f.is_file() and f not in expected]
+        out += [f for f in sorted(PLANNING_IN_SKILL.rglob("*")) if f.is_file() and f not in expected]
     for items in COPIES.values():
         for src, dst in items:
             if (ROOT / src).is_dir() and (ROOT / dst).is_dir():
