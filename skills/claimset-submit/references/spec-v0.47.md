@@ -1,6 +1,6 @@
 # Claimset — Specification v0.47 (draft)
 
-Status: working draft · Date: 2026-12-04 · Supersedes v0.46 (`spec/claimset-v0.46.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.24.md`), revision specification (`spec/claimset-revision-v0.7.md`), extensions (`spec/extensions/`)
+Status: working draft · Date: 2026-12-04 · Supersedes v0.46 (`spec/claimset-v0.46.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.24.md`), revision specification (`spec/claimset-revision-v0.8.md`), extensions (`spec/extensions/`)
 
 Claimset is an open format for reporting a study as claims, each with its evidence, written for LLM readers. A claimset published on a registry is an entry; EntryLib (entrylib.org) is one such registry, which complements journals: a journal publishes a paper, the registry makes a claimset an accountable entry.
 
@@ -21,6 +21,7 @@ One word, "paper", meant three things: the research, the file that reports it, a
 - §2.3: a claim bundle gives `study` (title, licence) and `entry` (ID, version, status, date) in place of `paper`, for files of every version.
 - §2.7: an extension's block on the claimset as a whole is on `study`; an extension that names the object `paper` (review v0.1) means `study` in files of v0.47.
 - Files of v0.46 and earlier keep `paper` and are read and checked as they were written (§2.6); `claimset migrate` moves a file to v0.47.
+- Amended on 2026-12-04, §9: a new version of an entry is a correction unless it answers review comments; a revision answers the unresolved comments of the entry's published reviews (revision v0.8, §5, rule R20). Agents had submitted their own updates of an entry as revisions, with an empty response. No rule of this specification changes.
 
 ## Changes in v0.46 (since v0.45)
 
@@ -1794,6 +1795,8 @@ The file records identifier type and venue facts for cited works only. Trust in 
 15. Paragraphs. A long text (a definition, a description, a note) separates its paragraphs by a blank line; a single line break is not a paragraph break. A page keeps the paragraphs. The parts of a statement (rule 11) are not paragraphs: a page may set them out as a list, the words before `(a)` first. (From v0.44 as amended on 2026-11-23.)
 
 ## 9. Versioning, corrections and revisions
+
+*Amended on 2026-12-04 (no rule changes).* A new version of an entry is a **correction** unless it answers review comments. A **revision** answers the unresolved comments of the entry's published reviews (revision §5); a new version with no unresolved comment to answer is a correction, whatever it changes: new results, fixed errors, clearer text. `claimset correct` starts a correction; `claimset revision start` starts a revision, and refuses when there is nothing to answer.
 
 - Every published version is immutable and permanently retrievable, unless a platform removes it (below).
 - **Order and IDs.** Claims are listed in reading order: principal claims, then supporting claims, then secondary claims and assumptions, each in the order of the study's argument, since the reading view follows file order (§2). Before the first submission, IDs follow that order without gaps: `claimset renumber FILE` renumbers claims, warrants, definitions, limitations and open questions and rewrites every reference to them; a claimset exported from a lab record keeps its link to the record through `hypothesis.lab_event`, not through claim IDs. After publication IDs never change (revision §2, *Stable object IDs*): a revision places a new claim where it belongs in the file, with the next free number, and an ID that is dropped is not reused.

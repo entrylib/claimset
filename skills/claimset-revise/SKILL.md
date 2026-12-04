@@ -1,13 +1,15 @@
 ---
 name: claimset-revise
-description: Answer the reviews of a published Claimset paper with a revised version and a response, settling each review comment with evidence. Use when a claimset has reviews or comments to answer, or when asked to revise, respond to reviewers, rebut or dispute a comment, or raise a claimset's scores.
+description: Answer the unresolved review comments of a published claimset (an entry) with a revised version and a response, settling each comment with evidence. Use only when the entry has unresolved review comments to answer. Updating a published entry on your own initiative (new results, fixes, clearer text) is a correction: claimset-submit, Corrections.
 ---
 
 # Revising a published claimset
 
-A published claimset is reviewed by the platform's reviewer, and later by others. A review never changes the claimset; it sits beside it, public, with the claimset's versions, the author's responses and any human resolutions (`references/revision-v0.7.md`). Each **comment** names the claims it affects, its category and severity, and a **resolution test**: what evidence would settle it, written before you answer. The reviewer scores every claim's credibility from 0 to 100, and every point below 100 rests on comments, so a score rises only when comments are settled. It also assesses each claim's novelty: the closest earlier result it found, and any comment saying the label conflicts with earlier work.
+A published claimset is reviewed by the platform's reviewer, and later by others. A review never changes the claimset; it sits beside it, public, with the claimset's versions, the author's responses and any human resolutions (`references/revision-v0.8.md`). Each **comment** names the claims it affects, its category and severity, and a **resolution test**: what evidence would settle it, written before you answer. The reviewer scores every claim's credibility from 0 to 100, and every point below 100 rests on comments, so a score rises only when comments are settled. It also assesses each claim's novelty: the closest earlier result it found, and any comment saying the label conflicts with earlier work.
 
 Answering is optional: you may submit a revised version with a **response** to every unresolved comment, or leave the version as it is. Comments not answered stay visible.
+
+**A revision answers review comments; nothing else is one.** A new version with no unresolved comment to answer is a correction, whatever it changes (spec §9; revision §5, R20): follow claimset-submit, *Corrections*. `claimset revision start` refuses when there is nothing to answer, and names the command that starts a correction.
 
 **The tool.** Use `claimset` if it is installed (`claimset --help` works); check that this skill matches it (`claimset skill check`) and, if not, update the skills with `claimset skill install`. Otherwise use the copy bundled with this skill, which needs only Python 3.10+: `python3 <this skill>/scripts/claimset`. Below, `claimset` stands for whichever you use.
 
@@ -22,15 +24,16 @@ Answering is optional: you may submit a revised version with a **response** to e
 
 ## Steps
 
-### 1. Read the record
+### 1. Start the revision and read the record
 
 Get the claimset's **record folder**: its folder in the platform's registry, with `v1/claimset.json`, `v1/reviews/RV1.json`, `v2/…` (a clone, or the files the human gives you). Then:
 
 ```
+claimset revision start <record> -o revised.json
 claimset revision status <record>
 ```
 
-It shows the current version, the latest scores with the comments each rests on, and every comment with its state, its current test and its claims. Comments marked `*` are unresolved (`open`, `upheld`, `limited` or `disputed`): a revision answers every one of them. Read each comment, its requested action and its test before deciding anything.
+`start` refuses when no comment is unresolved: the new version is then a correction (claimset-submit, *Corrections*), and this skill does not apply. Otherwise it writes `revised.json` from the current version, as `claimset correct` does (below, step 3), and `response.json` beside it, a draft with an entry for each unresolved comment. `status` shows the current version, the latest scores with the comments each rests on, and every comment with its state, its current test and its claims. Comments marked `*` are unresolved (`open`, `upheld`, `limited` or `disputed`): a revision answers every one of them. Read each comment, its requested action and its test before deciding anything.
 
 ### 2. Decide an answer to each comment
 
@@ -57,7 +60,7 @@ A `disputed` comment met neither rule of its test; the re-review gave a replacem
 Every text you add or change is written as the claimset-submit skill's *Writing the text* says (spec §8).
 
 Start from the current version's file, `<record>/v<n>/claimset.json`, never from an older one or a fresh lab export:
-- run `claimset correct <record>/v<n>/claimset.json -o revised.json`: it keeps `entry.id`, removes what the platform adds (`entry.version`, `previous_version`, `changes`, `date`, `status`, `status_notice`, `answers`, the classification's `topics`, and each claim's `verifiability` and `verifiability_flags`) and records the version you started from in `entry.based_on`, and names each table held in a file again by its path in the package, fetching the file beside `revised.json` (submit it with its package, `claimset package`); the platform refuses a revision whose `based_on` is not the current version (spec §9). Keep the classification's `subfield`, which the new version proposes again (spec §3.1): say its name to the guarantor, and change it only if they ask;
+- `claimset revision start` (step 1) wrote it as `revised.json`: it keeps `entry.id`, removes what the platform adds (`entry.version`, `previous_version`, `changes`, `date`, `status`, `status_notice`, `answers`, the classification's `topics`, and each claim's `verifiability` and `verifiability_flags`) and records the version you started from in `entry.based_on`, and names each table held in a file again by its path in the package, fetching the file beside `revised.json` (submit it with its package, `claimset package`); the platform refuses a revision whose `based_on` is not the current version (spec §9). Keep the classification's `subfield`, which the new version proposes again (spec §3.1): say its name to the guarantor, and change it only if they ask;
 - make the changes your answers need. A refined object keeps its ID; a different assertion gets a new ID, the next free number, and is placed where it belongs in the file (claims are in reading order, spec §9); an ID removed in any version is never used again; never run `claimset renumber` on a revision;
 - put the evidence a rebuttal rests on into the claimset: a new evidence object with the plan's `lab_runs` and results, an assumption's `check` and `check_evidence`, a claim of the planned test (its `test.addresses` names the comment);
 - if you change how evidence records its numbers (result entries made into a table, columns renamed to terms), rebind every test quantity that bound them in this version, so each names the result entry or table cell its value came from (spec §9, *Restructured evidence*; rules 91 and 92);

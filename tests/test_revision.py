@@ -207,6 +207,11 @@ class TestClaimsetRules(RecordCase):
         broken.setdefault("entry", {})["correction_reason"] = "x"
         self.assertEqual(rules(validate(broken, revision=True)), ["25"])
 
+    def test_rule_25_message_names_the_correction(self):
+        (e,) = validate(self.v2).errors
+        self.assertIn("entry.correction_reason (a correction)", e["message"])
+        self.assertIn("`claimset revision check`", e["message"])
+
     def test_rule_59(self):
         pub = self.publish_v2()
         self.assertEqual(validate(pub, published=True).errors, [])
@@ -594,6 +599,116 @@ class TestRespondAndScore(RecordCase):
             self.assertEqual(cli.main(["validate", str(v2), "--revision"]), 0)
             self.assertEqual(cli.main(["revision", "status", str(self.dir / "missing")]), 1)
         self.assertIn("RV1.c2", out.getvalue())
+
+
+class TestNothingToAnswer(RecordCase):
+    """A revision answers unresolved review comments; with none, a new version is a correction (revision spec v0.8
+    §5, R20; claimset spec v0.47 §9 as amended on 2026-12-04)."""
+
+    def unreviewed(self):
+        (self.dir / "v1" / "reviews" / "RV1.json").unlink()
+        return self.record()
+
+    def empty_response(self, version="0.2"):
+        return {"schema": "claimset-response", "schema_version": version, "id": "RP1",
+                "revises": {"version": V1, "hash": rv.doc_hash(self.v1)}, "responds_to": [], "entries": [],
+                "other_changes": [{"path": "C2.statement", "reason": "Name the United Kingdom."}]}
+
+    def correction_like(self):
+        d = rv._content(self.v1)
+        d.setdefault("entry", {})["id"] = DOI
+        d["claims"][1]["statement"] = self.v2["claims"][1]["statement"]
+        return d
+
+    def cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_r20_valid_revision_answers_comments(self):
+        rp = dict(self.rp1, schema_version="0.2")
+        self.assertEqual(self.check(rp1=rp).errors, [])
+
+    def test_r20_no_unresolved_comments(self):
+        rep = rv.check_revision(self.unreviewed(), self.correction_like(), self.empty_response())[0]
+        self.assertEqual(rules(rep), ["R20"])
+        self.assertIn("correction", rep.errors[0]["message"])
+
+    def test_r20_empty_entries(self):
+        rp = dict(self.rp1, schema_version="0.2", entries=[])
+        self.assertIn("R20", rules(self.check(rp1=rp)))
+        self.assertIn("R8", rules(self.check(rp1=rp)))
+
+    def test_w_r5_response_of_0_1_is_checked_by_v0_7(self):
+        self.assertNotIn("W-R5", [w["rule"] for w in self.check().warnings])
+        rep = rv.check_revision(self.unreviewed(), self.correction_like(), self.empty_response("0.1"))[0]
+        self.assertEqual(rep.errors, [])
+        self.assertEqual([w["rule"] for w in rep.warnings], ["W-R5"])
+
+    def test_respond_writes_the_current_response_version(self):
+        response, _ = rv.respond(self.record(), self.v2)
+        self.assertEqual(response["schema_version"], rv.RESPONSE_VERSION)
+        self.assertEqual(rv.check_revision(self.record(), self.v2, dict(self.rp1, schema_version="0.2"))[0].errors,
+                         [])
+
+    def test_nothing_to_answer(self):
+        self.assertIsNone(rv.nothing_to_answer(self.record()))
+        msg = rv.nothing_to_answer(self.unreviewed())
+        self.assertEqual(msg, "This entry has no unresolved review comments, so a new version is a correction: "
+                              f"claimset correct {self.dir / 'v1' / 'claimset.json'} -o correction.json")
+
+    def test_start_with_comments(self):
+        out = Path(self.tmp.name) / "work" / "revised.json"
+        out.parent.mkdir()
+        code, stdout, _ = self.cli(["revision", "start", str(self.dir), "-o", str(out), "--no-fetch"])
+        self.assertEqual(code, 0)
+        draft = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(draft["entry"]["id"], DOI)
+        self.assertEqual(draft["entry"]["based_on"], V1)
+        self.assertNotIn("correction_reason", draft["entry"])
+        self.assertEqual(validate(draft, revision=True).errors, [])
+        response = json.loads((out.parent / "response.json").read_text(encoding="utf-8"))
+        self.assertEqual(response["schema_version"], rv.RESPONSE_VERSION)
+        self.assertEqual(sorted(e["comment"] for e in response["entries"]),
+                         [f"{V1}/RV1.c1", f"{V1}/RV1.c2", f"{V1}/RV1.c3"])
+        self.assertEqual(response["other_changes"],
+                         [{"path": "entry.based_on", "reason": "the version this revision is made from"}])
+        self.assertIn("a revision of", stdout)
+        self.assertIn("claimset revision check", stdout)
+        self.assertEqual(rules(rv.check_revision(self.record(), draft, response)[0]), [])
+
+    def test_start_without_comments_refuses(self):
+        self.unreviewed()
+        out = Path(self.tmp.name) / "revised.json"
+        code, _, err = self.cli(["revision", "start", str(self.dir), "-o", str(out)])
+        self.assertEqual(code, 1)
+        self.assertFalse(out.exists())
+        self.assertIn("This entry has no unresolved review comments, so a new version is a correction: "
+                      "claimset correct", err)
+
+    def test_respond_and_check_refuse_without_comments(self):
+        v2 = Path(self.tmp.name) / "v2.json"
+        rp = Path(self.tmp.name) / "rp.json"
+        write(v2, self.correction_like())
+        write(rp, self.empty_response())
+        self.unreviewed()
+        code, _, err = self.cli(["revision", "respond", str(self.dir), "--revision", str(v2)])
+        self.assertEqual(code, 1)
+        self.assertIn("so a new version is a correction", err)
+        code, _, err = self.cli(["revision", "check", str(self.dir), "--revision", str(v2), "--response", str(rp)])
+        self.assertEqual(code, 1)
+        self.assertIn("so a new version is a correction", err)
+        write(rp, self.empty_response("0.1"))                  # checked by v0.7's rules: warned, not refused
+        code, out, _ = self.cli(["revision", "check", str(self.dir), "--revision", str(v2), "--response", str(rp)])
+        self.assertEqual(code, 0)
+        self.assertIn("W-R5", out)
+
+    def test_status_says_correction(self):
+        self.unreviewed()
+        code, out, _ = self.cli(["revision", "status", str(self.dir)])
+        self.assertEqual(code, 0)
+        self.assertIn("a new version of this entry is a correction", out)
 
 
 class TestLabAnswersAReview(RecordCase):

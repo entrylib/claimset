@@ -655,9 +655,9 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             if f in head:
                 r.err("24", field_path(f), "assigned by the platform at publication; remove it from the submission")
         if "id" in head and "correction_reason" not in head and not revision:
-            r.err("25", "entry.id", "the platform mints the DOI; remove entry.id (keep it only when submitting "
-                                    "a correction, together with correction_reason, or a revision, with its "
-                                    "response: `claimset revision check`)")
+            r.err("25", "entry.id", "remove entry.id; or, for a new version of a published entry, keep it and add "
+                                    "entry.correction_reason (a correction). A revision, which answers review "
+                                    "comments, is checked with `claimset revision check`.")
         if revision and "correction_reason" in head:
             r.err("25", "entry.correction_reason", "a revision answers reviews with a response; a correction "
                                                    "is submitted on its own (revision spec §5.1)")

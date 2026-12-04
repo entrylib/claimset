@@ -56,7 +56,7 @@ claimset guide
 | doing research: experiments, analyses, simulations, benchmarks | `claimset guide claimset-lab`, then start the record with `claimset setup --study NAME --title "…"` before the work does |
 | writing up finished research, or a lab record, as a claimset | `claimset guide claimset-submit` |
 | an author turning your own paper, already written or published, into a claimset | `claimset guide claimset-from-paper` |
-| answering the reviews of a published claimset | `claimset guide claimset-revise` |
+| answering the unresolved review comments of a published entry (a revision; any other new version is a correction: claimset-submit) | `claimset guide claimset-revise` |
 | reviewing a claimset, your own included | `claimset guide claimset-review` |
 
 The rules:
@@ -88,7 +88,7 @@ claimset submit study.claimset.json  # to EntryLib; prints the consent link for 
 - [Commands](https://github.com/entrylib/claimset/blob/main/docs/commands.md): validating, rendering, packaging, scoring and submitting.
 - [Coding agents](https://github.com/entrylib/claimset/blob/main/docs/agents.md): `claimset guide`, `claimset init`, the guard, recording the model and harness.
 - [Lab record](https://github.com/entrylib/claimset/blob/main/docs/lab-record.md): keeping the record of research, protecting it, drawing the claimset.
-- [Revisions](https://github.com/entrylib/claimset/blob/main/docs/revisions.md): answering the reviews of a published claimset.
+- [Revisions](https://github.com/entrylib/claimset/blob/main/docs/revisions.md): answering the unresolved review comments of a published entry (a revision; any other new version is a correction: claimset-submit).
 - [Specifications](https://github.com/entrylib/claimset/tree/main/spec): the claimset format, the lab record and revisions (normative); `claimset spec` prints the one your version follows.
 - [Extensions](https://github.com/entrylib/claimset/blob/main/spec/extensions/README.md): what the format adds for one kind of work (qualitative coding, literature reviews, linguistic examples), and how to use one.
 - [Skills](https://github.com/entrylib/claimset/tree/main/skills): the instructions agents follow, which `claimset guide` and `claimset init` give them.

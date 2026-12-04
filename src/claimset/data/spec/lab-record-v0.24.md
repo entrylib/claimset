@@ -1,6 +1,6 @@
 # Claimset Lab Record — Specification v0.24 (draft)
 
-Status: working draft · Date: 2026-12-04 · Supersedes v0.23 · Companion to the claimset specification (`spec/claimset-v0.47.md`), its extensions (`spec/extensions/`) and the revision specification (`spec/claimset-revision-v0.7.md`)
+Status: working draft · Date: 2026-12-04 · Supersedes v0.23 · Companion to the claimset specification (`spec/claimset-v0.47.md`), its extensions (`spec/extensions/`) and the revision specification (`spec/claimset-revision-v0.8.md`)
 
 ## Errata
 

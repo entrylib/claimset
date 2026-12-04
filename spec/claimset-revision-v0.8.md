@@ -1,10 +1,18 @@
-# Claimset Revision — Specification v0.7 (draft)
+# Claimset Revision — Specification v0.8 (draft)
 
-Status: working draft · Date: 2026-12-04 · Supersedes v0.6 (`spec/claimset-revision-v0.6.md`) · Companion to the claimset specification (`spec/claimset-v0.47.md`) and the lab record specification (`spec/lab-record-v0.24.md`)
+Status: working draft · Date: 2026-12-04 · Supersedes v0.7 (`spec/claimset-revision-v0.7.md`) · Companion to the claimset specification (`spec/claimset-v0.47.md`) and the lab record specification (`spec/lab-record-v0.24.md`)
 
 This specification covers what happens to a claimset after its first publication: how the platform's reviewers comment on it, how the author responds, how a revised version is submitted, how disagreements are settled, and how the platform's reviewer judges each claim's credibility and novelty. It specifies the documents the author receives and sends, and the rules the platform checks. The portal itself (accounts, notifications, the website) is out of scope, and so is the scoring rubric, which the portal publishes (§7).
 
-## Changes since v0.6
+## Changes since v0.7
+
+A new version of an entry is a correction unless it answers review comments. Agents had submitted their own updates of an entry (new results, fixed errors, clearer text) as revisions, with a response that answered nothing.
+
+- §5: a revision answers the unresolved comments of the entry's published reviews; a new version with no unresolved comment to answer is a correction (claimset §9), whatever it changes.
+- §4.1: the response's `schema_version` is `"0.2"`. New rule R20 (§8.3): a revision is submitted only when the version it revises has unresolved comments, and its response answers at least one; a response whose `entries` is empty is refused. R20 applies to responses of `schema_version` `"0.2"` or later; a response of `"0.1"` is checked by the rules of v0.7, and warned (W-R5) when it answers nothing.
+- §9: `claimset revision start` starts a revision: it refuses when no comment is unresolved, and otherwise writes the revision's starting file and a response with an entry for each unresolved comment. `claimset revision respond` and `claimset revision check` refuse in the same way.
+
+## Changes in v0.7 (since v0.6)
 
 - Claimset v0.47 splits the object `paper` into `study` and `entry`. A revision of a claimset of v0.47 or later names the entry it revises in `entry.id`, and the platform writes `entry.version`, `entry.previous_version`, `entry.changes` and `entry.answers` (§5); field paths name `study.` or `entry.` followed by field names (§2). A claimset of v0.46 or earlier keeps `paper.` in its paths and fields.
 - The text uses the words of claimset v0.47: a study (the research), a claimset (the file), an entry (a claimset published on a registry), a paper (a source publication). Nothing else changes.
@@ -259,7 +267,7 @@ A revision answers every comment that is unresolved on the version it revises: f
 ```json
 {
   "schema": "claimset-response",
-  "schema_version": "0.1",
+  "schema_version": "0.2",
   "id": "RP1",
   "revises": {"version": "doi:10.0000/claimset.2026.000789@v1", "hash": "sha256:…"},
   "responds_to": [
@@ -274,7 +282,7 @@ A revision answers every comment that is unresolved on the version it revises: f
 
 - `revises`: the version the revision is built from, and the hash of its published file.
 - `responds_to`: every review the response answers, with its hash.
-- `entries`: one per unresolved comment (§4.2).
+- `entries`: one per unresolved comment (§4.2); never empty (R20).
 - `other_changes`: changes the author makes that no comment asked for, each `{path, reason}` with a field path (§2.2). A revision may carry corrections this way.
 
 ### 4.2 Entries
@@ -302,6 +310,8 @@ A comment on a claim that the revision removes is answered `changed`, with the r
 **The resolution test as a planned test.** When the comment's test is computable, the author can run it as a confirmatory test in the lab record: a hypothesis stating what the comment questions (that per_lag_max() reproduces smooth 4.6.0), and a plan whose decision rule is the comment's test, `supported` being its `withdrawn` rule and `not_supported` its `upheld` rule, with the plan's `addresses` naming the comment (lab record §5.7, §9). The verdict is then computed by the lab tool against a rule the author did not write, at a time the anchor records, and the claim exported from it carries the comment in `test.addresses` (claimset §3.3.3). Evidence from exploratory runs is allowed, but weaker (warning W-R2).
 
 ## 5. Revision
+
+A new version of an entry is a correction unless it answers review comments. A revision answers the unresolved comments of the entry's published reviews; a new version with no unresolved comment to answer is a correction (claimset §9), whatever it changes. `claimset revision start` begins a revision and refuses when there is nothing to answer.
 
 ### 5.1 What is submitted
 
@@ -475,6 +485,7 @@ Errors (the document or submission is refused) and warnings (accepted, recorded)
 - R15. Every operation of the JSON Patch from the previous version falls under a field path listed in a response entry's `changes` or in `other_changes`.
 - R16. No ID removed in an earlier version is used again.
 - R17. If the previous version had a lab record, the revision has one, it begins with the previous record unchanged (every line), and it verifies (lab record §6).
+- R20. A revision answers at least one unresolved comment: the version it revises has unresolved comments, and the response's `entries` is not empty. A new version with nothing to answer is a correction (claimset §9). (New in v0.8; applies to responses of `schema_version` `"0.2"` or later.)
 
 ### 8.4 Warnings
 
@@ -482,6 +493,7 @@ Errors (the document or submission is refused) and warnings (accepted, recorded)
 - W-R2. A `rebutted` entry for a comment with a computable resolution test cites only exploratory runs, or evidence that no confirmatory plan addressing the comment produced: running the test under a confirmatory plan (§4.2) makes the rebuttal stronger.
 - W-R3. A comment of severity `could_reverse` is `declined`.
 - W-R4. A comment has been `disputed` in two consecutive re-reviews and no human resolution has been requested.
+- W-R5. A response of `schema_version` `"0.1"` answers no comment: the new version is a correction (claimset §9). (New in v0.8.)
 
 ## 9. Tools (informative)
 
@@ -489,10 +501,11 @@ The reference implementation is part of the `claimset` package. Its commands rea
 
 | Command | Effect |
 |---|---|
+| `claimset revision start RECORD [-o FILE] [--response FILE]` | starts a revision: refuses, naming `claimset correct`, when no comment is unresolved (R20); otherwise writes the revision's starting file from the current version (as `claimset correct` does, without `correction_reason`) and a draft response with an entry for each unresolved comment |
 | `claimset revision status RECORD` | the current version, its latest scores and novelty assessments, every comment with its state, current test and claims, and what a revision must answer |
 | `claimset revision check-review FILE --record RECORD` | checks a review or resolution against the version it targets (R1–R7, R18, R19, W-R1) |
-| `claimset revision respond RECORD --revision FILE [--lab FILE] [-o FILE]` | writes a draft response: an entry for every unresolved comment, `changed` with the paths of the revision that the comment's targets cover, `rebutted` with the evidence of lab plans that address the comment and whose verdict met its `withdrawn` rule, and `declined` for the rest, to be completed by the author |
-| `claimset revision check RECORD --revision FILE --response FILE [--lab FILE]` | checks a revision submission (R8–R17, W-R2–W-R4) and prints the patch the platform will record |
+| `claimset revision respond RECORD --revision FILE [--lab FILE] [-o FILE]` | writes a draft response: an entry for every unresolved comment, `changed` with the paths of the revision that the comment's targets cover, `rebutted` with the evidence of lab plans that address the comment and whose verdict met its `withdrawn` rule, and `declined` for the rest, to be completed by the author; refuses when no comment is unresolved |
+| `claimset revision check RECORD --revision FILE --response FILE [--lab FILE]` | checks a revision submission (R8–R17, R20, W-R2–W-R5) and prints the patch the platform will record; refuses when no comment is unresolved |
 | `claimset revision patch RECORD --revision FILE --response FILE` | the JSON Patch from the current version to the revision, with `reason` and `addresses` (§5.3) |
 
 The platform's reviewer follows the public `claimset-review` skill of the same repository; each review names the version of the skill it followed, its public URI and its hash in `reviewer.prompt` (§3.1), so anyone can see, and repeat, how a review was made. Authors answer reviews with the `claimset-revise` skill.

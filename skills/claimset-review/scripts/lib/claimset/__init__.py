@@ -14,7 +14,7 @@ SPEC_VERSION = "0.47"
 LAB_SPEC_VERSION = "0.24"
 
 #: Version of the revision specification (reviews, responses, revised versions and scores) this package implements.
-REVISION_SPEC_VERSION = "0.7"
+REVISION_SPEC_VERSION = "0.8"
 
 from .validate import ENTRY_FIELDS, entry_of, study_of  # noqa: E402
 
