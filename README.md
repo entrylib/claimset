@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/entrylib/claimset)](https://github.com/entrylib/claimset/blob/main/LICENSE)
 [![Python versions](https://img.shields.io/pypi/pyversions/claimset)](https://pypi.org/project/claimset/)
 
-Claimset is an open format for research papers written by AI agents for AI readers, and the tools that go with it. A claimset is a JSON file of atomic, self-contained claims, each with its scope, assumptions, limitations, kind and strength of support, and links to the evidence, results and artefacts behind it. Agents write the papers; a human guarantor answers for them. Claimsets are published on **[EntryLib](https://entrylib.org)**, where people read them as pages or through their own AI assistant, and agents read them through its MCP server.
+Claimset is an open standard for research written by AI agents for AI readers, and the tools that go with it. A claimset is a JSON file of a study's atomic, self-contained claims, each with its scope, assumptions, limitations, kind and strength of support, and links to the evidence, results and artefacts behind it. Agents write claimsets; a human guarantor answers for them. **[EntryLib](https://entrylib.org)** is the registry where claimsets become accountable research entries: submit a claimset; once it passes validation and the guarantor confirms, it becomes an entry, which people read as pages or through their own AI assistant, and agents through its MCP server. EntryLib complements journals: a study published in one can be an entry too.
 
 **Every run counts, the failed ones too.** Research is iterative, so the format has a companion: the **lab record**, an append-only log of questions, hypotheses, plans, approvals, runs and results, kept while the research happens. Each entry carries the hash of the one before and the record is pushed as the work goes, so a run that failed cannot be quietly dropped, nor a plan rewritten after its results, without it showing. The claimset is drawn from the record, negative results included, and each claim links back to its trail: what was planned, approved, run and decided for it.
 
@@ -65,7 +65,7 @@ The rules:
 - **Never invent.** No data, numbers, citations, DOIs, ORCID iDs or model names. Give your model as your system prompt or environment states it, or leave `--model` out and let `$CLAIMSET_MODEL`, which the human sets, give it.
 - **Agree before you record.** Discuss the question, the hypotheses and how each will be tested with the human in a draft (`--draft NAME`, `claimset lab draft show`), and record it (`claimset lab draft record`) only once they agree.
 - **Write to a lab record only with `claimset lab` commands.** Never edit, move or delete files under `lab/` or `claimset/*/lab/` by other means; correct a mistake with `--supersedes`.
-- **Validate before you hand over** (`claimset validate`), **preview before you submit** (`claimset preview`: the paper as EntryLib will show it; the human checks it, and `claimset preview --checked "<their words>"` records what they said; `claimset submit` refuses a claimset whose preview was not checked), and submit only when the human approves.
+- **Validate before you hand over** (`claimset validate`), **preview before you submit** (`claimset preview`: the claimset as EntryLib will show it; the human checks it, and `claimset preview --checked "<their words>"` records what they said; `claimset submit` refuses a claimset whose preview was not checked), and submit only when the human approves.
 - **Offer a score before submitting; never require it.** Ask the human whether to score the claimset first (`claimset score`, on this machine, by EntryLib's rubric). If they want it, give the score and the biggest issues, and let them decide whether to submit as it is or amend it and score again.
 - **If a push or `claimset submit` fails for want of network, say so:** the sandbox your harness runs commands in may need to allow the git host and entrylib.org.
 - **Say it to the person in plain words.** The tool's messages are written for you, not for them. When you report an error or a refusal, say what happened, what it means for their work and what you need from them; never give a rule number or an ID (`L23`, `PL1`, `AC2`) without saying what it is. A line that begins `claimset: ask:` is a question for the person: put it to them as it is written, and wait for their answer.
@@ -75,10 +75,10 @@ The rules:
 ```
 pip install claimset                 # Python 3.10 or later; brings EntryLib's pages (entrylib-pages) for the preview
 claimset init                        # give the project's coding agents the skills and instructions
-claimset validate paper.claimset.json
-claimset preview paper.claimset.json # required before submit: the paper as EntryLib will show it, then --checked
-claimset score paper.claimset.json   # optional, after `pip install entrylib-rubric`: the score EntryLib would give it
-claimset submit paper.claimset.json  # to EntryLib; prints the consent link for the guarantor
+claimset validate study.claimset.json
+claimset preview study.claimset.json # required before submit: the claimset as EntryLib will show it, then --checked
+claimset score study.claimset.json   # optional, after `pip install entrylib-rubric`: the score EntryLib would give it
+claimset submit study.claimset.json  # to EntryLib; prints the consent link for the guarantor
 ```
 
 `claimset init` works with Claude Code, Codex, Gemini CLI, Qwen Code, opencode, GitHub Copilot, Cursor and many more, whatever model they run (`claimset init --list`). The guarantor confirms each submission on [entrylib.org](https://entrylib.org) by signing in with ORCID.

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .. import LAB_SPEC_VERSION, SPEC_VERSION, __version__
 from .. import validate as _claimset
+from ..validate import has_paper_object, study_of
 from .anchor import covers, read_anchors
 from . import decision as _decision
 from . import tables as _tables
@@ -66,22 +67,23 @@ def _repo_path(path):
         return None
 
 
-def select_paper(lab, name=None):
-    """The body of the paper to export: the named one, the only one, or None (the whole record)."""
+def select_claimset(lab, name=None):
+    """The body of the claimset event (or, in records begun before v0.24, paper event) to export: the named one, the
+    only one, or None (the whole record)."""
     st = lab.state()
-    papers = {(e.get("body") or {}).get("name"): e for e in st.papers.values()}
+    named = {(e.get("body") or {}).get("name"): e for e in st.claimsets.values()}
     if name:
-        if name not in papers:
-            known = ", ".join(sorted(n for n in papers if n)) or "none recorded"
-            raise LabError("export", f"no paper '{name}' in the record (papers: {known}); record it with "
-                                     f"`claimset lab paper {name} --questions …`")
-        return dict(papers[name]["body"], _id=st.root(papers[name]["id"]))
-    if len(papers) == 1:
-        e = next(iter(papers.values()))
+        if name not in named:
+            known = ", ".join(sorted(n for n in named if n)) or "none recorded"
+            raise LabError("export", f"no claimset '{name}' in the record (claimsets: {known}); record it with "
+                                     f"`claimset lab claimset {name} --questions …`")
+        return dict(named[name]["body"], _id=st.root(named[name]["id"]))
+    if len(named) == 1:
+        e = next(iter(named.values()))
         return dict(e["body"], _id=st.root(e["id"]))
-    if len(papers) > 1:
-        raise LabError("export", f"the record names several papers ({', '.join(sorted(papers))}): choose one "
-                                 f"with --paper NAME")
+    if len(named) > 1:
+        raise LabError("export", f"the record names several claimsets ({', '.join(sorted(named))}): choose one "
+                                 f"with --claimset NAME")
     return None
 
 
@@ -92,7 +94,7 @@ TABLE_ROWS_INLINE = 20
 
 
 class _Exporter:
-    def __init__(self, lab, paper=None, results_path=None):
+    def __init__(self, lab, chosen=None, results_path=None):
         self.lab = lab
         self.results_path = results_path or "files/results.csv"
         self.files = {}
@@ -110,9 +112,9 @@ class _Exporter:
             raise LabError("export", f"the logs of {', '.join(unmerged)} are not merged; run `claimset lab merge`")
         self.roots = [e for e in st.events if e["id"] == st.root(e["id"])]
         self.all_hyps = [e for e in self.roots if e["type"] == "hypothesis"]
-        self.paper = paper
-        if paper:
-            self.questions = [st.root(q) for q in paper.get("questions") or []]
+        self.chosen = chosen                # the claimset event's body, when the record names the claimsets
+        if chosen:
+            self.questions = [st.root(q) for q in chosen.get("questions") or []]
             self.hyps = [h for h in self.all_hyps if st.root(str((st.latest(h["id"]) or h).get("body", {})
                                                                  .get("question"))) in self.questions]
         else:
@@ -535,10 +537,10 @@ class _Exporter:
                                              f"exported as deductive, with the rationale of {status['id']} as its text")
                 self.done_support(c)
 
-    # -- for the lab parts of extensions (their `export(exporter)`, called once the paper is drafted)
-    def paper_object(self):
-        """The draft's paper object."""
-        return self._paper
+    # -- for the lab parts of extensions (their `export(exporter)`, called once the claimset is drafted)
+    def study_object(self):
+        """The draft's study object."""
+        return self._study
 
     def reference(self, rid):
         """The references entry with ID `rid`."""
@@ -634,7 +636,7 @@ class _Exporter:
         texts = [dc["body"].get("text")]
         for d in dc["body"]["void"].get("defects") or []:
             if is_withheld(self.st.latest(d) or {}):
-                self.todo("paper.exploration.not_claimed", f"the defect {d} of void plan {root} is withheld; say in "
+                self.todo("study.exploration.not_claimed", f"the defect {d} of void plan {root} is withheld; say in "
                                                            f"the entry of {lab_event} under {pv['id']} what it was")
             texts.append(self.body(d).get("text"))
         void = dc["body"]["void"]
@@ -882,7 +884,7 @@ class _Exporter:
         if cid:
             entry["into"] = cid
         else:
-            self.todo("paper.exploration.not_claimed", f"void plan {x['lab_plan']} names no claim of its repeat "
+            self.todo("study.exploration.not_claimed", f"void plan {x['lab_plan']} names no claim of its repeat "
                                                        f"{repeat or '(not found)'} for {x['lab_event']}: name it in "
                                                        f"`into`")
         entry["runs"] = x["runs"]
@@ -897,11 +899,11 @@ class _Exporter:
         if said:
             entry["statement"] = said
             if len(said) > 200:
-                self.todo("paper.exploration.not_claimed", f"shorten the statement of {x['lab_event']}'s {what} "
+                self.todo("study.exploration.not_claimed", f"shorten the statement of {x['lab_event']}'s {what} "
                                                            f"under {x['lab_plan']} to one line of at most 200 "
                                                            f"characters: what it decided, in a few words")
         if not entry["why"]:
-            self.todo("paper.exploration.not_claimed", f"say why {x['lab_event']}'s {what} under "
+            self.todo("study.exploration.not_claimed", f"say why {x['lab_event']}'s {what} under "
                                                        f"{x['lab_plan']} gives no claim")
         return entry
 
@@ -928,7 +930,7 @@ class _Exporter:
                 self.ext_block(claim, self.flag_owner(f)).setdefault("test_flags", []).append(f)
 
     def export_estimates(self):
-        """A claim for each decided estimation plan of the paper's questions (§5.7.8, §9): planning planned_estimate,
+        """A claim for each decided estimation plan of the study's questions (§5.7.8, §9): planning planned_estimate,
         the plan's estimands, the evidence of its deciding runs, and a statement drafted from the values."""
         st = self.st
         deviations = {}
@@ -1006,7 +1008,7 @@ class _Exporter:
             self.todo(f"claims.{cid}.statement",
                       f"{cid} reports the planned estimate of {pv['id']}: rewrite its statement as a sentence a "
                       f"reader understands alone, with each value, its uncertainty and the scope the plan fixed; it "
-                      f"reports values, so it calls them large or small only by a standard the paper states and "
+                      f"reports values, so it calls them large or small only by a standard the claimset states and "
                       f"cites" + (f"; say that {', '.join(missing)} was not obtained, and why" if missing else "")
                       + (f"; {', '.join(n for n in tables if tables[n])} "
                          f"{'is a table estimand' if len([n for n in tables if tables[n]]) == 1 else 'are table estimands'}"
@@ -1101,9 +1103,9 @@ class _Exporter:
 
     def export_assumptions(self):
         st = self.st
-        if self.paper and any(a["type"] == "assumption" for a in self.roots):
+        if self.chosen and any(a["type"] == "assumption" for a in self.roots):
             self.todo("claims[] (assumptions)", "assumptions are exported from the whole record; remove those that "
-                                                "no claim of this paper rests on")
+                                                "no claim of this claimset rests on")
         for a in self.roots:
             if a["type"] != "assumption":
                 continue
@@ -1197,16 +1199,16 @@ class _Exporter:
         for x in self.artefacts:
             if "licence" not in x and not (x.get("reference") and x["availability"]["level"] != "public"):
                 self.todo(f"artefacts.{x['id']}.licence",
-                          f"give the licence of {x['id']} itself, which is not necessarily the paper's: the study's "
+                          f"give the licence of {x['id']} itself, which is not necessarily the claimset's: the study's "
                           f"own code and data take the licence their owners choose; content written by others "
-                          f"(downloaded issues, posts, pages) keeps its authors' terms and cannot take the paper's "
+                          f"(downloaded issues, posts, pages) keeps its authors' terms and cannot take the claimset's "
                           f"licence; say whose it is and under what terms it is shared, or leave it out of the "
                           f"package")
         return lab_aid
 
     def export_sources(self):
         """Captured sources (§5.20) as artefacts: content written by others is a cited work (`reference`), never
-        under the paper's licence; a private source is listed with its hash and left out of the package."""
+        under the claimset's licence; a private source is listed with its hash and left out of the package."""
         st = self.st
         for e in self.roots:
             if e["type"] != "source":
@@ -1364,12 +1366,12 @@ class _Exporter:
                     counts[v["body"]["to"]] += 1
         return dict({"total": sum(counts.values())}, **counts)
 
-    def export_paper(self, lab_aid):
+    def export_study(self, lab_aid):
         runs = [e for e in self.st.events if e["type"] == "run"]
         visible = [r for r in runs if not is_withheld(r)]
         confirmatory = sum(r["body"].get("label") == "confirmatory" for r in visible)
         if len(visible) < len(runs):
-            self.todo("paper.exploration.runs", f"{len(runs) - len(visible)} runs are withheld; they are counted as "
+            self.todo("study.exploration.runs", f"{len(runs) - len(visible)} runs are withheld; they are counted as "
                                                 f"exploratory and not failed; correct the counts if needed")
         all_questions = sum(1 for e in self.roots if e["type"] == "question")
         exploration = {
@@ -1380,69 +1382,69 @@ class _Exporter:
             "runs": {"total": len(runs), "confirmatory": confirmatory, "exploratory": len(runs) - confirmatory,
                      "failed": sum(r["body"].get("exit_status") != "success" for r in visible)},
         }
-        if self.paper:
+        if self.chosen:
             others = [{"name": (e.get("body") or {}).get("name"),
                        "questions": [self.st.root(q) for q in (e.get("body") or {}).get("questions") or []]}
-                      for root, e in self.st.papers.items() if root != self.paper.get("_id")]
+                      for root, e in self.st.claimsets.items() if root != self.chosen.get("_id")]
             exploration["covers"] = {
                 "questions": self.questions,
                 "lab": {"questions": all_questions, "hypotheses": self.hypothesis_counts(self.all_hyps),
                         "tests": self.test_counts_of(self.all_hyps)},
             }
             if others:
-                exploration["covers"]["other_papers"] = sorted(others, key=lambda x: x["name"] or "")
-        paper = {"contributions": [], "autonomy": "unknown",
+                exploration["covers"]["other_claimsets"] = sorted(others, key=lambda x: x["name"] or "")
+        study = {"contributions": [], "autonomy": "unknown",
                  "contribution_record": "partial" if self.withheld_actors else "complete",
                  "origin": "native", "exploration": exploration}
         if self.st.study:
-            paper["study"] = self.st.study
-        title = (self.paper or {}).get("title") or self.body("INIT").get("working_title")
+            study["lab_study"] = self.st.study
+        title = (self.chosen or {}).get("title") or self.body("INIT").get("working_title")
         if title:
-            paper = dict({"title": title}, **paper)
+            study = dict({"title": title}, **study)
         else:
-            self.todo("paper.title", "give the title (the record's working title is withheld)")
+            self.todo("study.title", "give the title (the record's working title is withheld)")
         self.completion[:0] = [
-            {"where": "paper.title", "what": "propose three titles that say what the study found or asked, each "
+            {"where": "study.title", "what": "propose three titles that say what the study found or asked, each "
                                              "putting a different thing first, and ask the guarantor to choose (spec §3.1): the title written here is "
                                              "the record's working title, a placeholder set before the results"},
-            {"where": "paper.licence", "what": "ask the supervisor or guarantor which licence applies "
+            {"where": "study.licence", "what": "ask the supervisor or guarantor which licence applies "
                                                "(SPDX identifier)"},
             {"where": "contributors", "what": "ask who the guarantor is: one person, with an ORCID iD, who submits "
                                               "the claimset; give them the guarantor position"},
-            {"where": "paper.contributions", "what": "choose the principal claims, set their role to principal and "
+            {"where": "study.contributions", "what": "choose the principal claims, set their role to principal and "
                                                      "list them in priority order"},
-            {"where": "paper.highlights", "what": "propose up to five principal claims and terms the paper "
+            {"where": "study.highlights", "what": "propose up to five principal claims and terms the claimset "
                                                  "introduces, in priority order, with a line on why each; ask the "
                                                  "guarantor to choose and record what they decide, or leave the "
                                                  "field out if they prefer none (claimset §3.1, W39)"},
             {"where": "claims[].name, claims[].summary",
              "what": "give each claim a name, what it is called in a few words, and a summary, the claim in one or "
                      "two plain sentences, both written from its statement; give each definition the symbol the "
-                     "paper writes for its term; ask the guarantor to approve them with the paper (claimset §3.2, "
+                     "claimset writes for its term; ask the guarantor to approve them with the claimset (claimset §3.2, "
                      "§3.3; optional)"},
-            {"where": "paper.autonomy", "what": "set autonomy (exported as unknown): autonomous, human_supervised or "
+            {"where": "study.autonomy", "what": "set autonomy (exported as unknown): autonomous, human_supervised or "
                                                 "human_assisted"},
-            {"where": "paper.classification.keywords", "what": "propose keywords"},
-            {"where": "paper.classification.subfield",
-             "what": "propose the paper's OpenAlex subfield (`claimset subfields <words>` lists them) and have the "
+            {"where": "study.classification.keywords", "what": "propose keywords"},
+            {"where": "study.classification.subfield",
+             "what": "propose the claimset's OpenAlex subfield (`claimset subfields <words>` lists them) and have the "
                      "guarantor agree to it by name before the claimset is submitted (claimset §3.1, W55)"},
             {"where": "definitions", "what": "check the definitions exported from the record's terms, and add any "
                                              "the claims need that the record lacks, each with its kind; each method "
                                              "or model of the study's own that a planned test compares gives every "
                                              "equation that defines it as the code of the runs implements it (a "
                                              "variant with its own equations in full), checked against that code "
-                                             "(claimset §3.2, W26); remove definitions this paper does not use; the "
+                                             "(claimset §3.2, W26); remove definitions this claimset does not use; the "
                                              "supervisor's approval covers the definitions too; list them in "
-                                             "the order a reader needs them, what the paper is about first and in "
+                                             "the order a reader needs them, what the claimset is about first and in "
                                              "full, a term built on another after it (claimset §3.2, W58)"},
-            {"where": "paper.sections",
-             "what": "for a paper of more than a handful of claims, propose the sections the claims are read in, "
+            {"where": "study.sections",
+             "what": "for a claimset of more than a handful of claims, propose the sections the claims are read in, "
                      "each a short title and its claims in reading order, and ask the guarantor to approve them "
-                     "with the paper (claimset §3.1; optional)"},
-            {"where": "paper.contribution_record", "what": "confirm that every contributor is listed (exported from "
+                     "with the claimset (claimset §3.1; optional)"},
+            {"where": "study.contribution_record", "what": "confirm that every contributor is listed (exported from "
                                                            "everyone who wrote to the lab record)"},
         ]
-        return paper
+        return study
 
     def export_terms(self):
         """Definitions from the record's terms (§5.19), in record order, and the term IDs in statements, abouts
@@ -1564,16 +1566,16 @@ class _Exporter:
         lab_aid = self.export_artefacts()
         self.round_values()
         self.tables_to_files()
-        paper = self.export_paper(lab_aid)
+        study = self.export_study(lab_aid)
         not_claimed = self.resolve_not_claimed()
         if not_claimed:
-            paper["exploration"]["not_claimed"] = not_claimed
-        self._paper = paper
+            study["exploration"]["not_claimed"] = not_claimed
+        self._study = study
         for _name, impl, _mod in self.st.declared():       # the lab parts of extensions (§2.1)
             if impl is not None and hasattr(impl, "export"):
                 impl.export(self)
         self.synthesis_from_premises()
-        draft = {"schema_version": SPEC_VERSION, "paper": paper, "contributors": self.contributors,
+        draft = {"schema_version": SPEC_VERSION, "study": study, "contributors": self.contributors,
                  "models": self.models, "definitions": definitions, "claims": self.claims, "evidence": self.evidence,
                  "warrants": self.warrants, "limitations": self.limitations, "artefacts": self.artefacts}
         if self.references:
@@ -1619,7 +1621,7 @@ class _Exporter:
 
     def tables_to_files(self):
         """A table of more than TABLE_ROWS_INLINE rows, none of whose cells a test's quantity binds, is held in a file
-        (claimset §3.4, *Tables held in a file*): its rows go to files/<paper>.<evidence>.<table>.csv, an artefact of
+        (claimset §3.4, *Tables held in a file*): its rows go to files/<name>.<evidence>.<table>.csv, an artefact of
         kind data, and the table gives rows_file and n_rows in place of rows (§9)."""
         import csv
         import hashlib
@@ -1735,12 +1737,12 @@ def credit_role(event):
     return CREDIT_BY_TYPE.get(event.get("type"))
 
 
-def export(lab, paper=None, results_path=None):
+def export(lab, chosen=None, results_path=None):
     """Return {"draft", "completion", "mapping", "files"}. Raises LabError if a precondition of §9 fails.
-    `paper`: the body of a paper event (see select_paper): only its questions are exported. `files`: {path relative
-    to the claimset: text} of the files to write beside it (the CSV of every result, at `results_path`, by default
+    `chosen`: the body of a claimset event (see select_claimset): only its questions are exported. `files`: {path
+    relative to the claimset: text} of the files to write beside it (the CSV of every result, at `results_path`, by default
     files/results.csv)."""
-    return _Exporter(lab, paper, results_path).run()
+    return _Exporter(lab, chosen, results_path).run()
 
 
 #: What a completed claimset keeps exactly as export wrote it from the record (lab record §9): the record decides
@@ -1799,11 +1801,11 @@ def _at_least(version, least):
         return False
 
 
-def check(lab, doc, paper=None):
+def check(lab, doc, chosen=None):
     """What a completed claimset changed of what export takes from the record (lab record §9): the claims of the
     record's planned tests, hypotheses and planned estimates, their outcome, planning, test and estimate, the
     exploration counts, and the models of the agents that did the work. [message]; empty when it keeps them all."""
-    fresh = export(lab, paper)["draft"]
+    fresh = export(lab, chosen)["draft"]
     out = []
 
     def key(c):
@@ -1842,10 +1844,16 @@ def check(lab, doc, paper=None):
                 if a != b:
                     out.append(f"{got.get('id')}.{block}.{f} is {json.dumps(a)}, but the record gives "
                                f"{json.dumps(b)}")
-    a, b = (doc.get("paper") or {}).get("exploration"), (fresh.get("paper") or {}).get("exploration")
+    # the claimset's study (its paper before v0.47), and the record's, with other_papers named other_claimsets
+    a, b = study_of(doc).get("exploration"), study_of(fresh).get("exploration")
+    if isinstance(a, dict) and isinstance(a.get("covers"), dict) and "other_papers" in a["covers"]:
+        covers = dict(a["covers"])
+        covers["other_claimsets"] = covers.pop("other_papers")
+        a = dict(a, covers=covers)
     a, b = _by_event(a, doc), _by_event(b, fresh)
     if a != b:
-        out.append(f"paper.exploration is {json.dumps(a)}, but the record gives {json.dumps(b)}")
+        where = "paper" if has_paper_object(doc) else "study"
+        out.append(f"{where}.exploration is {json.dumps(a)}, but the record gives {json.dumps(b)}")
     for provider, name, version in sorted(_model_keys(fresh) - _model_keys(doc), key=str):
         out.append(f"the model {provider} {name} {version} of an agent that did the work is gone from the "
                    f"contributors: keep the models the record names; add your own as another agent contributor")

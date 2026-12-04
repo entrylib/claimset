@@ -38,8 +38,11 @@ FRAMEWORKS = _decision.FRAMEWORKS + ("documentary",)
 
 COLLECTIONS = ("contributors", "models", "definitions", "claims", "evidence", "warrants", "limitations",
                "artefacts", "references", "open_questions")
-# Fields the platform assigns: not part of what the author changes (claimset §2.2)
-PLATFORM_PAPER = ("id", "version", "previous_version", "changes", "date", "status", "status_notice", "answers")
+#: The objects a field path may begin with besides an object's ID (§2.2): `paper` in claimsets of v0.46 and earlier.
+HEAD_OBJECTS = ("study", "entry", "paper")
+# Fields the platform assigns: not part of what the author changes (claimset §2.2). The entry's fields are in
+# `entry`, or in `paper` in claimsets of v0.46 and earlier.
+PLATFORM_ENTRY = ("id", "version", "previous_version", "changes", "date", "status", "status_notice", "answers")
 PLATFORM_CLAIM = ("verifiability", "verifiability_flags")
 
 DOC_ID = {"review": re.compile(r"^RV([1-9]\d*)$"), "response": re.compile(r"^RP([1-9]\d*)$"),
@@ -178,9 +181,10 @@ class Record:
         if sorted(found) != list(range(1, max(found) + 1)):
             raise RevisionError(f"{folder}: versions {sorted(found)} are not consecutive from 1")
         self.versions = {n: Version(n, d) for n, d in sorted(found.items())}
-        self.concept = _as_dict(self.versions[1].claimset.get("paper")).get("id")
+        self.concept = _validate.entry_of(self.versions[1].claimset).get("id")
         if not self.concept:
-            raise RevisionError(f"{folder}/v1/claimset.json is not a published claimset: it has no paper.id")
+            raise RevisionError(f"{folder}/v1/claimset.json is not a published claimset: it has no entry.id "
+                                f"(paper.id in files of v0.46 and earlier)")
 
     @property
     def current(self):
@@ -311,10 +315,11 @@ def rests_on(doc, cid, seen=None):
 
 
 def resolve_path(doc, path):
-    """The value at a field path (§2.2): `C1.statement`, `paper.title`; _MISSING if there is none."""
+    """The value at a field path (§2.2): `C1.statement`, `study.title`, `entry.id` (`paper.title` in claimsets of
+    v0.46 and earlier); _MISSING if there is none."""
     parts = str(path).split(".")
-    if parts[0] == "paper":
-        cur = doc.get("paper")
+    if parts[0] in HEAD_OBJECTS:
+        cur = doc.get(parts[0])
     else:
         found = object_ids(doc).get(parts[0])
         cur = found[1] if found else _MISSING
@@ -322,7 +327,7 @@ def resolve_path(doc, path):
         if not isinstance(cur, dict) or p not in cur:
             return _MISSING
         cur = cur[p]
-    return _MISSING if cur is None and parts[0] == "paper" and len(parts) == 1 else cur
+    return _MISSING if cur is None and parts[0] in HEAD_OBJECTS and len(parts) == 1 else cur
 
 
 def covers(path, field):
@@ -333,15 +338,18 @@ def covers(path, field):
 def _content(doc):
     """A claimset without the fields the platform assigns, as the author writes it."""
     d = copy.deepcopy(doc)
-    paper = _as_dict(d.get("paper"))
-    for f in PLATFORM_PAPER + ("correction_reason",):
-        paper.pop(f, None)
-    cls = paper.get("classification")
-    if isinstance(cls, dict):
-        cls.pop("subfield", None)
-        cls.pop("topics", None)
-        if not cls:
-            paper.pop("classification", None)
+    for key in ("paper", "entry"):                 # the entry's fields: in entry, or in paper before v0.47
+        head = _as_dict(d.get(key))
+        for f in PLATFORM_ENTRY + ("correction_reason",):
+            head.pop(f, None)
+    for key in ("paper", "study"):
+        head = _as_dict(d.get(key))
+        cls = head.get("classification")
+        if isinstance(cls, dict):
+            cls.pop("subfield", None)
+            cls.pop("topics", None)
+            if not cls:
+                head.pop("classification", None)
     for c in _as_list(d.get("claims")):
         if isinstance(c, dict):
             for f in PLATFORM_CLAIM:
@@ -394,8 +402,8 @@ def raw_patch(previous, revision):
                     out.append(({"op": "add", "path": _ptr(key, j), "value": pb[j]}, oid))
             if key not in b:
                 out.append(({"op": "remove", "path": _ptr(key)}, key))
-        elif key == "paper" and isinstance(a.get(key), dict) and isinstance(b.get(key), dict):
-            _diff_dict(a[key], b[key], "/paper", "paper", out)
+        elif key in HEAD_OBJECTS and isinstance(a.get(key), dict) and isinstance(b.get(key), dict):
+            _diff_dict(a[key], b[key], _ptr(key), key, out)
         elif key not in b:
             out.append(({"op": "remove", "path": _ptr(key)}, key))
         elif key not in a:
@@ -430,7 +438,7 @@ def apply_patch(doc, ops):
 
 
 def patch(previous, revision, response):
-    """The patch the platform records in `paper.changes` (revision spec §5.3): each operation with the reason
+    """The patch the platform records in `entry.changes` (revision spec §5.3): each operation with the reason
     and the comments of the response entries and other changes whose paths cover it."""
     out = []
     entries = [e for e in _as_list(_as_dict(response).get("entries")) if isinstance(e, dict)]
@@ -917,11 +925,12 @@ def check_revision(record, revision, response, lab=None):
     vr = _validate.validate(revision, revision=True)
     for e in vr.errors:
         r.err(f"claimset {e['rule']}", e["where"], e["message"])
-    paper = _as_dict(revision.get("paper"))
-    if paper.get("id") != record.concept:
-        r.err("R14", "paper.id", f"a revision names the claimset it revises: {record.concept}")
-    if "correction_reason" in paper:
-        r.err("R14", "paper.correction_reason", "a revision is answered with a response, not a correction reason")
+    entry = _validate.entry_of(revision)
+    key = "paper" if _validate.has_paper_object(revision) else "entry"
+    if entry.get("id") != record.concept:
+        r.err("R14", f"{key}.id", f"a revision names the entry it revises: {record.concept}")
+    if "correction_reason" in entry:
+        r.err("R14", f"{key}.correction_reason", "a revision is answered with a response, not a correction reason")
     response = _as_dict(response)
     if response.get("schema") != "claimset-response":
         r.err("R8", "schema", "must be 'claimset-response'")

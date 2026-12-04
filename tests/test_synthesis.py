@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.migrate import migrate  # noqa: E402
 from claimset.validate import SCHEMA_VERSION, validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 REF = {"id": "B90", "target": "10.1198/jasa.2011.r10138", "id_type": "doi"}
@@ -71,7 +72,7 @@ class TestRule98(unittest.TestCase):
 
     def test_a_file_of_v0_42_keeps_its_rules(self):
         d = copy.deepcopy(NATIVE)
-        d["schema_version"] = "0.42"
+        old_shape(d, "0.42")
         finding(d)
         self.assertIn("1", rules(validate(d)))                   # synthesis is not a value of v0.42
 
@@ -79,7 +80,7 @@ class TestRule98(unittest.TestCase):
 class TestMigrate(unittest.TestCase):
     def test_an_extension_of_its_own_evidence_is_listed(self):
         d = copy.deepcopy(NATIVE)
-        d["schema_version"] = "0.42"
+        old_shape(d, "0.42")
         c = finding(d, novelty="extension")
         c["relations"] = [{"type": "extends", "reference": "B90", "note": "Gneiting (2011) shows it."}]
         out, done, todo = migrate(d)

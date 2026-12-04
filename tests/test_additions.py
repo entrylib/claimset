@@ -37,24 +37,24 @@ def defn(d, did):
 class TestCollaborations(unittest.TestCase):
     def test_rule_85(self):
         d = doc()
-        d["paper"]["collaborations"] = [{"name": "ATLAS Collaboration", "identifiers": ["ror:000000000"]}]
+        d["study"]["collaborations"] = [{"name": "ATLAS Collaboration", "identifiers": ["ror:000000000"]}]
         self.assertEqual(validate(d).errors, [])
         self.assertIn("on behalf of ATLAS Collaboration ror:000000000", render(d))
         for bad in ([], [{"identifiers": ["ror:x"]}], [{"name": "A", "members": 3000}], [{"name": "A", "identifiers": []}],
                     [{"name": "A", "identifiers": ["not an id"]}], "ATLAS"):
-            d["paper"]["collaborations"] = bad
+            d["study"]["collaborations"] = bad
             self.assertEqual(rules(validate(d)), ["85"], bad)
 
 
 class TestFunding(unittest.TestCase):
     def test_kind_and_role(self):
         d = doc()
-        d["paper"]["declarations"]["funding"] = [
+        d["study"]["declarations"]["funding"] = [
             {"funder": "A supermarket chain", "kind": "in_kind", "role": "Supplied food vouchers; no other role."}]
         self.assertEqual(validate(d).errors, [])
         self.assertIn("A supermarket chain in kind (role: Supplied food vouchers; no other role.)", render(d))
         for bad in ({"funder": "F", "kind": "money"}, {"funder": "F", "role": ""}, {"funder": "F", "amount": 10}):
-            d["paper"]["declarations"]["funding"] = [bad]
+            d["study"]["declarations"]["funding"] = [bad]
             self.assertEqual(rules(validate(d)), ["69"], bad)
 
 

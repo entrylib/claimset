@@ -19,7 +19,7 @@ DECLARED = "The author develops the smooth package that this paper evaluates."
 
 def w46(statement, declaration=DECLARED):
     d = copy.deepcopy(DOC)
-    d["paper"]["declarations"] = {"funding": [], "competing_interests": declaration}
+    d["study"]["declarations"] = {"funding": [], "competing_interests": declaration}
     d["limitations"][0]["statement"] = statement
     return [w for w in validate(d).warnings if w["rule"] == "W46"]
 

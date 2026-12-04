@@ -1,6 +1,6 @@
 {
-  "schema_version": "0.46",
-  "paper": {
+  "schema_version": "0.47",
+  "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
     "classification": {
@@ -16,7 +16,10 @@
     "contributions": [
       "C2"
     ],
-    "highlights": ["C2", "D2"],
+    "highlights": [
+      "C2",
+      "D2"
+    ],
     "autonomy": "human_supervised",
     "contribution_record": "complete",
     "origin": "native"
@@ -97,7 +100,7 @@
       "id": "D2",
       "term": "method M",
       "kind": "method",
-      "definition": "The forecasting method studied in this paper, as implemented in version 1.0 of the code."
+      "definition": "The forecasting method studied here, as implemented in version 1.0 of the code."
     },
     {
       "id": "D3",

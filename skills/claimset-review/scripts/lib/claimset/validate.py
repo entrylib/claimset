@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.46"
+SCHEMA_VERSION = "0.47"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -66,6 +66,69 @@ def schema_version_tuple(v):
     """(major, minor) of a specification version such as "0.37", or None if `v` is not one."""
     m = SCHEMA_VERSION_RE.match(v) if isinstance(v, str) else None
     return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+#: The fields of `entry` (§3.1, from v0.47): what makes a claimset an entry of a registry. Every other field of the
+#: object `paper` of files of v0.46 and earlier is a field of `study`, `paper.study` being `study.lab_study`.
+ENTRY_FIELDS = ("id", "version", "previous_version", "changes", "answers", "correction_reason", "based_on", "status",
+                "status_notice", "date")
+#: The first version with `study` and `entry` in place of `paper` (§3.1).
+SPLIT_VERSION = (0, 47)
+
+
+def has_paper_object(doc):
+    """Whether a claimset follows a version before v0.47, which keeps `study` and `entry` in one object, `paper`.
+    A file whose version is unknown is read by its layout: `paper` without `study`."""
+    if not isinstance(doc, dict):
+        return False
+    v = schema_version_tuple(doc.get("schema_version"))
+    if v is not None:
+        return v < SPLIT_VERSION
+    return "paper" in doc and "study" not in doc
+
+
+def _paper_layout(doc):
+    """Whether a claimset is laid out as before v0.47, with `study` and `entry` in one object, `paper`: decided by
+    the layout, not the declared version, so that a file in the new layout that keeps an older `schema_version` (a
+    claim bundle of an older file) is read as it is laid out. Which layout a version requires is the validator's."""
+    return isinstance(doc.get("paper"), dict) and not isinstance(doc.get("study"), dict)
+
+
+def study_of(doc):
+    """What a claimset says of its study (§3.1), for a file of any version: `study` (from v0.47), or the fields of
+    `paper` that are not the entry's, with `study` as `lab_study` (v0.46 and earlier). Read by the file's layout,
+    whatever version it declares. {} when there is none. The
+    objects inside are the file's own, not copies; nested keys are as the file writes them (an old file's
+    `exploration.covers` has `other_papers`)."""
+    if not isinstance(doc, dict):
+        return {}
+    if not _paper_layout(doc):
+        s = doc.get("study")
+        return s if isinstance(s, dict) else {}
+    p = doc.get("paper")
+    out = {("lab_study" if k == "study" else k): v for k, v in p.items() if k not in ENTRY_FIELDS}
+    return out
+
+
+def entry_of(doc):
+    """What makes a claimset an entry (§3.1), for a file of any version: `entry` (from v0.47), or the entry's fields
+    of `paper` (v0.46 and earlier). Read by the file's layout, whatever version it declares. {} when there is none (a first submission)."""
+    if not isinstance(doc, dict):
+        return {}
+    if not _paper_layout(doc):
+        e = doc.get("entry")
+        return e if isinstance(e, dict) else {}
+    return {k: v for k, v in doc["paper"].items() if k in ENTRY_FIELDS}
+
+
+def other_claimsets(exploration):
+    """The other claimsets drawn from the same lab (§3.1.1, `covers`): `other_claimsets`, or `other_papers` in files
+    of v0.46 and earlier."""
+    covers = exploration.get("covers") if isinstance(exploration, dict) else None
+    if not isinstance(covers, dict):
+        return []
+    found = covers.get("other_claimsets", covers.get("other_papers"))
+    return found if isinstance(found, list) else []
 
 ENUM = {
     "status": {"active", "corrected", "retracted", "withdrawn", "expression_of_concern"},
@@ -232,7 +295,7 @@ def check_enum(r, rule, where, value, enum_name, required=False):
         r.err(rule, where, f"'{value}' is not one of {sorted(ENUM[enum_name])}")
 
 
-PLATFORM_PAPER_FIELDS = ("version", "previous_version", "changes", "date", "status", "status_notice", "answers")
+PLATFORM_ENTRY_FIELDS = ("version", "previous_version", "changes", "date", "status", "status_notice", "answers")
 
 # Global IDs of review comments and responses (revision spec §2.2; rule 59)
 COMMENT_ID_RE = re.compile(r"^\S+@v[1-9]\d*/RV[1-9]\d*\.c[1-9]\d*$")
@@ -277,10 +340,10 @@ def local_targets(doc, id_type="claimset_local"):
 
 
 def check_identifiers(r, doc):
-    """Rule 76: paper.id and every target with id_type claimset have the form of a claimset identifier (§7)."""
-    pid = as_dict(doc.get("paper")).get("id")
+    """Rule 76: entry.id and every target with id_type claimset have the form of a claimset identifier (§7)."""
+    pid = as_dict(doc.get("entry")).get("id")
     if pid is not None and not (isinstance(pid, str) and CLAIMSET_ID_RE.match(pid)):
-        r.err("76", "paper.id", "a claimset identifier: doi:<prefix>/claimset.<year>.<number> or "
+        r.err("76", "entry.id", "a claimset identifier: doi:<prefix>/claimset.<year>.<number> or "
                                 "entrylib:<year>.<number>, e.g. entrylib:2026.000123 (§7)")
     for where, target in local_targets(doc, "claimset"):
         if not (isinstance(target, str) and CLAIMSET_TARGET_RE.match(target)):
@@ -289,12 +352,12 @@ def check_identifiers(r, doc):
 
 
 def check_local(r, doc, published, local_root):
-    """Rule 57: references to another paper of the same repository (claimset/<study>/<name>.claimset.json)."""
+    """Rule 57: references to another claimset of the same repository (claimset/<study>/<name>.claimset.json)."""
     for where, target in local_targets(doc):
         m = LOCAL_RE.match(target) if isinstance(target, str) else None
         if not m:
-            r.err("57", where, "a local claimset reference is '<study>/<paper>.claimset.json' or "
-                               "'<study>/<paper>.claimset.json#C3', relative to the repository's claimset/ folder")
+            r.err("57", where, "a local claimset reference is '<study>/<name>.claimset.json' or "
+                               "'<study>/<name>.claimset.json#C3', relative to the repository's claimset/ folder")
             continue
         if published:
             r.err("57", where, "published files cite published claimsets by their global claim IDs "
@@ -314,7 +377,7 @@ def check_local(r, doc, published, local_root):
 
 
 def source_name(converted_from):
-    """The name of a converted paper's files, made from its source's identifier (§2.4), or None."""
+    """The name of a converted claimset's files, made from its source's identifier (§2.4), or None."""
     cf = as_dict(converted_from)
     kind, sid = cf.get("id_type"), cf.get("source_id")
     if not (isinstance(kind, str) and kind and isinstance(sid, str) and sid.strip()):
@@ -336,7 +399,7 @@ def claimset_folder(path):
 
 
 def check_covers(r, exp):
-    """Rule 55: a paper that reports some of its lab's questions says which, with the lab's totals."""
+    """Rule 55: a claimset that reports some of its lab's questions says which, with the lab's totals."""
     cov = exp.get("covers")
     if cov is None:
         return
@@ -346,36 +409,36 @@ def check_covers(r, exp):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
     qs = cov.get("questions")
     if not (isinstance(qs, list) and qs and all(isinstance(q, str) and q for q in qs)):
-        r.err("55", "paper.exploration.covers.questions", "must be a non-empty list of lab question IDs")
+        r.err("55", "study.exploration.covers.questions", "must be a non-empty list of lab question IDs")
         qs = []
     elif exp.get("questions") != len(qs):
-        r.err("55", "paper.exploration.questions", "must equal the number of questions in covers.questions")
+        r.err("55", "study.exploration.questions", "must equal the number of questions in covers.questions")
     lab = as_dict(cov.get("lab"))
     if not nonneg(lab.get("questions")):
-        r.err("55", "paper.exploration.covers.lab.questions", "must be a non-negative integer")
+        r.err("55", "study.exploration.covers.lab.questions", "must be a non-negative integer")
     for part, keys in (("hypotheses", ("total", "supported", "not_supported", "inconclusive", "revised",
                                        "abandoned", "open")),
                        ("tests", ("total", "supported", "not_supported", "inconclusive"))):
         mine, total = as_dict(exp.get(part)), as_dict(lab.get(part))
         for k in keys:
             if not nonneg(total.get(k)):
-                r.err("55", f"paper.exploration.covers.lab.{part}.{k}", "must be a non-negative integer")
+                r.err("55", f"study.exploration.covers.lab.{part}.{k}", "must be a non-negative integer")
             elif nonneg(mine.get(k)) and mine[k] > total[k]:
-                r.err("55", f"paper.exploration.{part}.{k}", f"cannot exceed the lab's count ({total[k]})")
+                r.err("55", f"study.exploration.{part}.{k}", f"cannot exceed the lab's count ({total[k]})")
     if nonneg(lab.get("questions")) and len(qs) > lab["questions"]:
-        r.err("55", "paper.exploration.covers.questions", "cannot exceed the lab's count of questions")
+        r.err("55", "study.exploration.covers.questions", "cannot exceed the lab's count of questions")
     seen = set(qs)
-    for i, o in enumerate(as_list(cov.get("other_papers"))):
+    for i, o in enumerate(as_list(cov.get("other_claimsets"))):
         o = as_dict(o)
         if not (isinstance(o.get("name"), str) and NAME_RE.match(o["name"])):
-            r.err("55", f"paper.exploration.covers.other_papers[{i}].name", "must be a paper name")
+            r.err("55", f"study.exploration.covers.other_claimsets[{i}].name", "must be a claimset name")
         oq = o.get("questions")
         if not (isinstance(oq, list) and oq and all(isinstance(q, str) for q in oq)):
-            r.err("55", f"paper.exploration.covers.other_papers[{i}].questions", "must be a non-empty list")
+            r.err("55", f"study.exploration.covers.other_claimsets[{i}].questions", "must be a non-empty list")
             continue
         if seen & set(oq):
-            r.err("55", f"paper.exploration.covers.other_papers[{i}].questions",
-                  f"{', '.join(sorted(seen & set(oq)))} reported in more than one paper")
+            r.err("55", f"study.exploration.covers.other_claimsets[{i}].questions",
+                  f"{', '.join(sorted(seen & set(oq)))} reported in more than one claimset")
         seen |= set(oq)
 
 
@@ -456,24 +519,51 @@ def validate(doc, published=False, local_root=None, revision=False, file_name=No
 BASED_ON_RE = re.compile(r"^(?P<id>.+)@v(?P<n>[1-9]\d*)$")
 
 
-def check_based_on(r, paper, published):
-    """Rule 107: `paper.based_on`, the version a correction or revision was made from (§9)."""
-    if "based_on" not in paper:
+def field_path(f):
+    """Where a field of the study or the entry is reported: study.<f> or entry.<f> (§3.1)."""
+    return f"entry.{f}" if f in ENTRY_FIELDS else f"study.{'lab_study' if f == 'study' else f}"
+
+
+def check_study_and_entry(r, doc):
+    """Rule 113 (from v0.47, §3.1): the file has a top-level `study`, an object, and no `paper`; `entry`, when
+    present, is an object of the entry's fields only, and `study` holds none of them."""
+    if "paper" in doc:
+        r.err("113", "paper", "from v0.47 the object paper is split in two: what the claimset says of the study in "
+                              "study, and the entry's identifier, version, status, date and history in entry (§3.1). "
+                              "`claimset migrate` moves a file to the current version")
+    study, entry = doc.get("study"), doc.get("entry")
+    if "study" in doc and not isinstance(study, dict):
+        r.err("113", "study", "must be an object: what the claimset says of its study (§3.1)")
+    if "entry" in doc and not isinstance(entry, dict):
+        r.err("113", "entry", "must be an object: the entry's identifier, version, status, date and history (§3.1)")
+    for f in as_dict(study):
+        if f in ENTRY_FIELDS:
+            r.err("113", f"study.{f}", f"a field of the entry: put it in entry (entry.{f}, §3.1)")
+    for f in as_dict(entry):
+        if f not in ENTRY_FIELDS:
+            where = "entry.study" if f == "study" else f"entry.{f}"
+            r.err("113", where, f"not a field of the entry, which holds only {', '.join(ENTRY_FIELDS)}; "
+                                f"{f} belongs in study (§3.1)")
+
+
+def check_based_on(r, head, published):
+    """Rule 107: `entry.based_on`, the version a correction or revision was made from (§9)."""
+    if "based_on" not in head:
         return
-    value = paper.get("based_on")
+    value = head.get("based_on")
     m = BASED_ON_RE.match(value) if isinstance(value, str) else None
-    if not m or m["id"] != paper.get("id"):
-        r.err("107", "paper.based_on", f"must be the file's own paper.id followed by @v and a version number "
-                                       f"({paper.get('id')!s}@v<n>), the version this correction or revision was made from")
+    if not m or m["id"] != head.get("id"):
+        r.err("107", "entry.based_on", f"must be the file's own entry.id followed by @v and a version number "
+                                       f"({head.get('id')!s}@v<n>), the version this correction or revision was made from")
         return
-    version = paper.get("version")
+    version = head.get("version")
     if published and isinstance(version, int) and not isinstance(version, bool) and int(m["n"]) >= version:
-        r.err("107", "paper.based_on", f"names version {m['n']}, not one before this version ({version})")
+        r.err("107", "entry.based_on", f"names version {m['n']}, not one before this version ({version})")
 
 def _validate(doc, published=False, local_root=None, revision=False, file_name=None, files_root=None):
     """Check a claimset. `local_root`: the repository's claimset/ folder, when the file lies in one, so that
-    local references to other papers can be resolved (rule 57); `file_name`: the file's name there (warning 31). `revision`: the file is a revision submission,
-    which names the claimset it revises in paper.id (rule 25; revision spec §5.1). `files_root`: the folder against
+    local references to other claimsets can be resolved (rule 57); `file_name`: the file's name there (warning 31). `revision`: the file is a revision submission,
+    which names the claimset it revises in entry.id (rule 25; revision spec §5.1). `files_root`: the folder against
     which the artefacts' relative URIs resolve (a package's data/, or the claimset file's folder), so that tables
     held in a file are read (§3.4, rule 106)."""
     r = Report()
@@ -511,10 +601,12 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
     for where, msg in problems:
         r.err("106", where, msg)
     check_table_files(r, doc, published)
-    for key in ("paper", "contributors", "models", "claims"):
+    for key in ("study", "contributors", "models", "claims"):
         if key not in doc:
             r.err("19", key, "missing required top-level section")
-    paper = as_dict(doc.get("paper"))
+    check_study_and_entry(r, doc)
+    # The study's and the entry's fields are checked together, each reported under its own object (§3.1).
+    head = {**as_dict(doc.get("study")), **as_dict(doc.get("entry"))}
     coll = {k: as_list(doc.get(k)) for k in PREFIX}
 
     # ---------- IDs ----------
@@ -547,107 +639,107 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         return by_id(oid, kind)
 
     claims = {_h(c["id"]): c for c in coll["claims"] if isinstance(c, dict) and "id" in c}
-    origin = paper.get("origin")
+    origin = head.get("origin")
     converted = origin == "converted"
 
-    # ---------- Paper ----------
+    # ---------- Study and entry ----------
     for f in ("title", "licence", "contributions", "contribution_record", "origin"):
-        if f not in paper:
-            r.err("19", f"paper.{f}", "missing required field")
+        if f not in head:
+            r.err("19", field_path(f), "missing required field")
     if published:
         for f in ("id", "version", "status", "date", "classification"):
-            if f not in paper:
-                r.err("27", f"paper.{f}", "platform-assigned field missing from published file")
+            if f not in head:
+                r.err("27", field_path(f), "platform-assigned field missing from published file")
     else:
-        for f in PLATFORM_PAPER_FIELDS:
-            if f in paper:
-                r.err("24", f"paper.{f}", "assigned by the platform at publication; remove it from the submission")
-        if "id" in paper and "correction_reason" not in paper and not revision:
-            r.err("25", "paper.id", "the platform mints the DOI; remove paper.id (keep it only when submitting "
+        for f in PLATFORM_ENTRY_FIELDS:
+            if f in head:
+                r.err("24", field_path(f), "assigned by the platform at publication; remove it from the submission")
+        if "id" in head and "correction_reason" not in head and not revision:
+            r.err("25", "entry.id", "the platform mints the DOI; remove entry.id (keep it only when submitting "
                                     "a correction, together with correction_reason, or a revision, with its "
                                     "response: `claimset revision check`)")
-        if revision and "correction_reason" in paper:
-            r.err("25", "paper.correction_reason", "a revision answers reviews with a response; a correction "
+        if revision and "correction_reason" in head:
+            r.err("25", "entry.correction_reason", "a revision answers reviews with a response; a correction "
                                                    "is submitted on its own (revision spec §5.1)")
-        if revision and not paper.get("id"):
-            r.err("25", "paper.id", "a revision names the claimset it revises")
-        if "correction_reason" in paper and "id" not in paper:
-            r.err("26", "paper.correction_reason", "a correction must name the existing claimset in paper.id")
-        if paper.get("id") and ("correction_reason" in paper or revision) and "based_on" not in paper:
-            r.warn("W62", "paper.based_on", "a correction or revision without based_on: give the global ID of the version "
+        if revision and not head.get("id"):
+            r.err("25", "entry.id", "a revision names the claimset it revises")
+        if "correction_reason" in head and "id" not in head:
+            r.err("26", "entry.correction_reason", "a correction must name the existing claimset in entry.id")
+        if head.get("id") and ("correction_reason" in head or revision) and "based_on" not in head:
+            r.warn("W62", "entry.based_on", "a correction or revision without based_on: give the global ID of the version "
                                             "it was made from, the current one (`claimset correct` writes it), so that it "
                                             "does not undo the versions published after it (§9)")
-    check_based_on(r, paper, published)
-    check_enum(r, "1", "paper.status", paper.get("status"), "status")
-    check_enum(r, "1", "paper.origin", origin, "origin")
-    check_enum(r, "1", "paper.contribution_record", paper.get("contribution_record"), "contribution_record")
-    if "autonomy" in paper:
-        check_enum(r, "1", "paper.autonomy", paper.get("autonomy"), "autonomy")
-    if "date" in paper and not DATE_RE.match(str(paper.get("date"))):
-        r.err("1", "paper.date", "must be an ISO date YYYY-MM-DD")
-    version = paper.get("version")
-    if "version" in paper and (not isinstance(version, int) or version < 1):
-        r.err("28", "paper.version", "must be an integer >= 1")
+    check_based_on(r, head, published)
+    check_enum(r, "1", "entry.status", head.get("status"), "status")
+    check_enum(r, "1", "study.origin", origin, "origin")
+    check_enum(r, "1", "study.contribution_record", head.get("contribution_record"), "contribution_record")
+    if "autonomy" in head:
+        check_enum(r, "1", "study.autonomy", head.get("autonomy"), "autonomy")
+    if "date" in head and not DATE_RE.match(str(head.get("date"))):
+        r.err("1", "entry.date", "must be an ISO date YYYY-MM-DD")
+    version = head.get("version")
+    if "version" in head and (not isinstance(version, int) or version < 1):
+        r.err("28", "entry.version", "must be an integer >= 1")
     if isinstance(version, int) and version > 1:
-        if not paper.get("previous_version") or not paper.get("changes"):
-            r.err("28", "paper", "version > 1 requires previous_version and changes")
-        for i, ch in enumerate(as_list(paper.get("changes"))):
+        if not head.get("previous_version") or not head.get("changes"):
+            r.err("28", "entry", "version > 1 requires previous_version and changes")
+        for i, ch in enumerate(as_list(head.get("changes"))):
             if not isinstance(ch, dict) or "op" not in ch or "path" not in ch or "reason" not in ch:
-                r.err("28", f"paper.changes[{i}]", "each change needs op, path and reason")
+                r.err("28", f"entry.changes[{i}]", "each change needs op, path and reason")
             for a in as_list(as_dict(ch).get("addresses")):
                 if not (isinstance(a, str) and COMMENT_ID_RE.match(a)):
-                    r.err("59", f"paper.changes[{i}].addresses", f"'{a}' is not a review comment's global ID "
+                    r.err("59", f"entry.changes[{i}].addresses", f"'{a}' is not a review comment's global ID "
                                                                  f"(<claimset>@v<n>/RV<k>.c<m>)")
-    if "answers" in paper:
-        m = RESPONSE_ID_RE.match(str(paper.get("answers")))
-        if not m or m.group(1) != paper.get("id") or str(paper.get("version")) != m.group(2):
-            r.err("59", "paper.answers", "must be the global ID of this version's response, "
-                                         "<paper.id>@v<version>/RP<k>")
-    if paper.get("status") not in (None, "active"):
-        notice = as_dict(paper.get("status_notice"))
+    if "answers" in head:
+        m = RESPONSE_ID_RE.match(str(head.get("answers")))
+        if not m or m.group(1) != head.get("id") or str(head.get("version")) != m.group(2):
+            r.err("59", "entry.answers", "must be the global ID of this version's response, "
+                                         "<entry.id>@v<version>/RP<k>")
+    if head.get("status") not in (None, "active"):
+        notice = as_dict(head.get("status_notice"))
         missing = [f for f in ("date", "reason_code", "statement", "issued_by") if f not in notice]
         if missing:
-            r.err("29", "paper.status_notice", f"required when status is not active; missing {missing}")
-    cls = as_dict(paper.get("classification"))
+            r.err("29", "entry.status_notice", f"required when status is not active; missing {missing}")
+    cls = as_dict(head.get("classification"))
     if published and not cls.get("subfield"):
-        r.err("27", "paper.classification.subfield", "platform-assigned OpenAlex subfield missing")
+        r.err("27", "study.classification.subfield", "platform-assigned OpenAlex subfield missing")
     if not published and not cls.get("keywords"):
-        r.warn("W5", "paper.classification.keywords", "recommended: keywords help the platform classify the paper")
+        r.warn("W5", "study.classification.keywords", "recommended: keywords help the platform classify the claimset")
     if not published:
         # The subfield is proposed with the submission and confirmed by the guarantor (§3.1): a classifier's choice,
-        # which nobody sees before publication, has put papers in fields far from their own.
+        # which nobody sees before publication, has put claimsets in fields far from their own.
         sub = cls.get("subfield")
         if sub is None or sub == "":
-            r.warn("W55", "paper.classification.subfield",
+            r.warn("W55", "study.classification.subfield",
                    "no subfield proposed: a platform's classifier then chooses it, unseen, and may choose a field far "
-                   "from the paper's. Choose the paper's OpenAlex subfield (`claimset subfields <words>` lists them), "
+                   "from the study's. Choose the study's OpenAlex subfield (`claimset subfields <words>` lists them), "
                    "show its name to the guarantor, and give its ID once they agree, such as "
                    "\"openalex:subfields/2613\" (Statistics and Probability; §3.1)")
         elif _subfields().norm(sub) is None:
-            r.warn("W56", "paper.classification.subfield",
+            r.warn("W56", "study.classification.subfield",
                    f"{sub!r} is not the ID of an OpenAlex subfield (openalex:subfields/<four digits>, one that "
                    f"`claimset subfields` lists): a platform cannot use it, and its classifier chooses instead (§3.1)")
         else:
             r.subfield = (_subfields().norm(sub), _subfields().name(sub))
     topics = as_list(cls.get("topics"))
     if len(topics) > 3:
-        r.err("1", "paper.classification.topics", "at most 3 topics")
+        r.err("1", "study.classification.topics", "at most 3 topics")
 
-    contributions = as_list(paper.get("contributions"))
+    contributions = as_list(head.get("contributions"))
     for cid in contributions:
-        c = ref("5", f"paper.contributions:{cid}", cid, "claims")
+        c = ref("5", f"study.contributions:{cid}", cid, "claims")
         if c is not None and c.get("role") != "principal":
-            r.err("5", f"paper.contributions:{cid}", "contributions may list only principal claims")
+            r.err("5", f"study.contributions:{cid}", "contributions may list only principal claims")
     for cid, c in claims.items():
         if c.get("role") == "principal" and cid not in contributions:
-            r.err("5", f"claims:{cid}", "principal claim missing from paper.contributions")
+            r.err("5", f"claims:{cid}", "principal claim missing from study.contributions")
 
     # ---------- Corrections in the conversion record (rule 49) ----------
-    corrections = as_dict(paper.get("converted_from")).get("corrections")
+    corrections = as_dict(head.get("converted_from")).get("corrections")
     if corrections is not None:
-        cw = "paper.converted_from.corrections"
+        cw = "study.converted_from.corrections"
         if not converted:
-            r.err("49", cw, "corrections appear only in converted papers")
+            r.err("49", cw, "corrections appear only in converted claimsets")
         elif not isinstance(corrections, list):
             r.err("49", cw, "must be a list")
         else:
@@ -717,7 +809,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             if nxt in claims and nxt not in reached:
                 reached.add(nxt)
                 stack.append(nxt)
-    # W23: a claim the paper neither shows nor uses
+    # W23: a claim the claimset neither shows nor uses
     used = {x for c in claims.values() for x in rests_on(c)}
     for cid, c in claims.items():
         if c.get("role") == "principal" or cid in used or c.get("type") == "formal" or is_assumption(c):
@@ -745,16 +837,16 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         did, text = dfn.get("id"), dfn.get("definition")
         if _h(did) in marked_formal and not dfn.get("source") and isinstance(text, str) and "$" not in text \
                 and "```" not in text:
-            r.warn("W26", f"definitions:{did}", "a term of the paper's own that a formal claim names, with no "
-                                              "mathematics: if it is the paper's method or model, give its "
-                                              "defining equations as the paper writes them")
-    # W25: a secondary result on which nothing rests (§3.3, Secondary claims in converted papers)
+            r.warn("W26", f"definitions:{did}", "a term of the study's own that a formal claim names, with no "
+                                              "mathematics: if it is the study's method or model, give its "
+                                              "defining equations as the claimset writes them")
+    # W25: a secondary result on which nothing rests (§3.3, Secondary claims in converted claimsets)
     named = set(used)
     for w in coll["warrants"]:
         named |= {x for x in as_list(as_dict(w).get("premises")) if isinstance(x, str)}
     for q in coll["open_questions"]:
         named |= {x for x in as_list(as_dict(q).get("claims")) if isinstance(x, str)}
-    for cid, c in claims.items():                   # relations within the paper, either end (§3.7)
+    for cid, c in claims.items():                   # relations within the claimset, either end (§3.7)
         for rel in as_list(c.get("relations")):
             rel = as_dict(rel)
             if rel.get("id_type") == "local" and isinstance(rel.get("target"), str):
@@ -765,7 +857,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         if any(_h(as_dict(s).get("kind")) in RESULT_SUPPORT for s in as_list(c.get("support"))):
             r.warn("W25", f"claims:{cid}", "a secondary result on which no claim, warrant or open question rests, and that "
                                            "stands in no relation to another claim: keep it "
-                                           "only if it states a loss, limit or null result of the paper's own method; "
+                                           "only if it states a loss, limit or null result of the study's own method; "
                                            "otherwise the result table of its evidence holds it")
     for cid, c in claims.items():
         if c.get("role") == "supporting" and cid not in reached:
@@ -779,7 +871,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
 
     # ---------- Corrections marked inferred (rule 52) ----------
     if converted:
-        for i, corr in enumerate(as_list(as_dict(paper.get("converted_from")).get("corrections"))):
+        for i, corr in enumerate(as_list(as_dict(head.get("converted_from")).get("corrections"))):
             fld = as_dict(corr).get("field")
             if not isinstance(fld, str) or "." not in fld:
                 continue
@@ -787,7 +879,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             target = by_id(oid, "claims")
             if target is not None and target.get("provenance") != "inferred" \
                     and as_dict(target.get("field_provenance")).get(path) != "inferred":
-                r.err("52", f"paper.converted_from.corrections[{i}]",
+                r.err("52", f"study.converted_from.corrections[{i}]",
                       f"{fld} is listed as corrected but its provenance is not inferred (add field_provenance)")
 
     # ---------- Definitions ----------
@@ -808,7 +900,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                           "must be a non-empty string or {target, id_type} with id_type from the list for cited support")
 
     check_frame(r, coll, claims, by_id)
-    check_v032(r, paper, coll, claims, by_id, ids, converted, published)
+    check_v032(r, head, coll, claims, by_id, ids, converted, published)
 
     # ---------- Artefacts ----------
     for a in coll["artefacts"]:
@@ -826,7 +918,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         if "archive_uri" in a and not (isinstance(a["archive_uri"], str) and a["archive_uri"].strip()):
             r.err("1", f"{w}.archive_uri", "must be a persistent identifier or archive URI (a SWHID, DOI or archived URL)")
         if "availability" not in a:
-            r.err("75", w, "every artefact has an availability; not_stated when the paper does not say")
+            r.err("75", w, "every artefact has an availability; not_stated when the claimset does not say")
         check_availability(r, w, a.get("availability"))
         cited = a.get("reference") and not is_relative_uri(a.get("uri"))     # another work's, described there
         if not a.get("licence") and not cited:
@@ -903,7 +995,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             r.err("61", w, "evidence other than formal has a setup: the parts of the study (what is studied, on what "
                            "cases, by what procedure, through what lens) as definitions (§3.4)")
         if "availability" not in e:
-            r.err("75", w, "every evidence object has an availability; not_stated when the paper does not say")
+            r.err("75", w, "every evidence object has an availability; not_stated when the claimset does not say")
         check_availability(r, w, e.get("availability"))
         for i, dm in enumerate(as_list(e.get("models"))):
             dw = f"{w}.models[{i}]"
@@ -989,7 +1081,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                 if c is not None and not is_assumption(c):
                     r.err("3", f"{w}.assumptions", f"{aid} is not an assumption claim")
 
-    # ---------- Kinds of interval and uncertainty in native papers (warning 35) ----------
+    # ---------- Kinds of interval and uncertainty in native claimsets (warning 35) ----------
     if origin == "native":
         for e in coll["evidence"]:
             e = as_dict(e)
@@ -1033,10 +1125,10 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             else:
                 ref("11", f"{w}.mitigation_evidence", li["mitigation_evidence"], "evidence")
         text_checks(r, f"{w}.statement", li.get("statement"), ids)
-        if restates_interest(li.get("statement"), as_dict(as_dict(doc.get("paper")).get("declarations"))
+        if restates_interest(li.get("statement"), as_dict(as_dict(doc.get("study")).get("declarations"))
                              .get("competing_interests")):
-            r.warn("W46", f"{w}.statement", "this limitation restates the competing interest the paper declares: "
-                                            "the declaration is shown with the paper and costs no claim. Record a "
+            r.warn("W46", f"{w}.statement", "this limitation restates the competing interest the claimset declares: "
+                                            "the declaration is shown with the claimset and costs no claim. Record a "
                                             "limitation only for how the interest bears on the claims it names, and "
                                             "what guarded against it (§3.9)")
 
@@ -1083,15 +1175,15 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
     lab = {"level": None, "withheld": set()}
     # only claims exported from a lab record (a hypothesis with lab_event) need the exploration summary (v0.39)
     hyp_claims = [c for c in claims.values() if as_dict(c.get("hypothesis")).get("lab_event")]
-    exp = paper.get("exploration")
+    exp = head.get("exploration")
     if hyp_claims and not exp:
-        r.err("44", "paper.exploration", "required when claims carry a hypothesis from a lab record")
+        r.err("44", "study.exploration", "required when claims carry a hypothesis from a lab record")
     if exp is not None:
         exp = as_dict(exp)
-        la = ref("44", "paper.exploration.lab_record", exp.get("lab_record"), "artefacts")
+        la = ref("44", "study.exploration.lab_record", exp.get("lab_record"), "artefacts")
         if la is not None:
             if la.get("kind") != "lab_record":
-                r.err("44", "paper.exploration.lab_record", "must point to an artefact of kind lab_record")
+                r.err("44", "study.exploration.lab_record", "must point to an artefact of kind lab_record")
             lab["level"] = as_dict(la.get("availability")).get("level")
             lab["withheld"] = {_h(as_dict(x).get("event")) for x in as_list(la.get("withheld_events"))}
             for i, x in enumerate(as_list(la.get("withheld_events"))):
@@ -1106,23 +1198,23 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         hkeys = ("supported", "not_supported", "inconclusive", "revised", "abandoned", "open")
         for k in ("total",) + hkeys:
             if not nonneg(hy.get(k)):
-                r.err("45", f"paper.exploration.hypotheses.{k}", "must be a non-negative integer")
+                r.err("45", f"study.exploration.hypotheses.{k}", "must be a non-negative integer")
         ts = exp.get("tests")
         tkeys = ("supported", "not_supported", "inconclusive")
         if ts is not None:
             ts = as_dict(ts)
             for k in ("total",) + tkeys:
                 if not nonneg(ts.get(k)):
-                    r.err("45", f"paper.exploration.tests.{k}", "must be a non-negative integer")
+                    r.err("45", f"study.exploration.tests.{k}", "must be a non-negative integer")
             if all(nonneg(ts.get(k)) for k in ("total",) + tkeys) and ts["total"] != sum(ts[k] for k in tkeys):
-                r.err("45", "paper.exploration.tests.total", "must equal the sum of the verdict counts")
+                r.err("45", "study.exploration.tests.total", "must equal the sum of the verdict counts")
         for k in ("total", "confirmatory", "exploratory", "failed"):
             if not nonneg(rn.get(k)):
-                r.err("45", f"paper.exploration.runs.{k}", "must be a non-negative integer")
+                r.err("45", f"study.exploration.runs.{k}", "must be a non-negative integer")
         if all(nonneg(hy.get(k)) for k in ("total",) + hkeys) and hy["total"] != sum(hy[k] for k in hkeys):
-            r.err("45", "paper.exploration.hypotheses.total", "must equal the sum of the other hypothesis counts")
-        for where, counts in (("paper.exploration.hypotheses", hy),
-                              ("paper.exploration.covers.lab.hypotheses",
+            r.err("45", "study.exploration.hypotheses.total", "must equal the sum of the other hypothesis counts")
+        for where, counts in (("study.exploration.hypotheses", hy),
+                              ("study.exploration.covers.lab.hypotheses",
                                as_dict(as_dict(as_dict(exp.get("covers")).get("lab")).get("hypotheses")))):
             if "from_exploration" in counts:
                 fe, tot = counts["from_exploration"], counts.get("total")
@@ -1130,30 +1222,30 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                     r.err("58", f"{where}.from_exploration", "must be an integer from 0 to the total of hypotheses")
         if all(nonneg(rn.get(k)) for k in ("total", "confirmatory", "exploratory", "failed")):
             if rn["total"] != rn["confirmatory"] + rn["exploratory"]:
-                r.err("45", "paper.exploration.runs.total", "must equal confirmatory + exploratory")
+                r.err("45", "study.exploration.runs.total", "must equal confirmatory + exploratory")
             if rn["failed"] > rn["total"]:
-                r.err("45", "paper.exploration.runs.failed", "cannot exceed total")
+                r.err("45", "study.exploration.runs.failed", "cannot exceed total")
         for oc in ("supported", "not_supported", "inconclusive"):
             n = len({_h(as_dict(c["hypothesis"]).get("lab_event")) for c in hyp_claims
                      if as_dict(c["hypothesis"]).get("outcome") == oc and not c.get("test")})
             if nonneg(hy.get(oc)) and n > hy[oc]:
-                r.err("46", "paper.exploration.hypotheses", f"{n} distinct hypotheses reported as {oc} outside "
+                r.err("46", "study.exploration.hypotheses", f"{n} distinct hypotheses reported as {oc} outside "
                                                             f"planned tests, but the count is {hy[oc]}")
             nt = sum(1 for c in hyp_claims if c.get("test") and as_dict(c["hypothesis"]).get("outcome") == oc)
             limit = as_dict(ts).get(oc) if ts is not None else None
             if nt and not nonneg(limit):
-                r.err("46", "paper.exploration.tests", f"{nt} planned tests reported as {oc}, but exploration has no tests counts")
+                r.err("46", "study.exploration.tests", f"{nt} planned tests reported as {oc}, but exploration has no tests counts")
             elif nt and nt > limit:
-                r.err("46", "paper.exploration.tests", f"{nt} planned tests reported as {oc}, but the count is {limit}")
+                r.err("46", "study.exploration.tests", f"{nt} planned tests reported as {oc}, but the count is {limit}")
 
         # rule 99 (amended on 2026-11-17): the formal verdicts that give no claim (§3.1.1)
         nc = exp.get("not_claimed")
         if nc is not None:
             if not isinstance(nc, list):
-                r.err("99", "paper.exploration.not_claimed", "must be a list of objects")
+                r.err("99", "study.exploration.not_claimed", "must be a list of objects")
                 nc = []
             for i, x in enumerate(nc):
-                w = f"paper.exploration.not_claimed[{i}]"
+                w = f"study.exploration.not_claimed[{i}]"
                 if not isinstance(x, dict):
                     r.err("99", w, "must be an object {lab_event, lab_plan, outcome, because, into, runs, why, "
                                    "statement}")
@@ -1187,22 +1279,22 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                     r.warn("W59", w, "no statement: say in a few words what this verdict decided (at most 200 "
                                      "characters), so that a reader sees more than a lab ID (§3.1.1)")
 
-    # ---------- Studies and papers in a repository (rules 55-57) ----------
-    if paper.get("study") is not None and not (isinstance(paper["study"], str) and NAME_RE.match(paper["study"])):
-        r.err("56", "paper.study", "must be the study's name: lower-case letters, digits and hyphens, starting "
+    # ---------- Studies and claimsets in a repository (rules 55-57) ----------
+    if head.get("lab_study") is not None and not (isinstance(head["lab_study"], str) and NAME_RE.match(head["lab_study"])):
+        r.err("56", "study.lab_study", "must be the study's name: lower-case letters, digits and hyphens, starting "
                                    "with a letter")
-    if isinstance(paper.get("exploration"), dict):
-        check_covers(r, paper["exploration"])
+    if isinstance(head.get("exploration"), dict):
+        check_covers(r, head["exploration"])
     check_local(r, doc, published, local_root)
     check_identifiers(r, doc)
-    if local_root is not None and file_name and paper.get("origin") == "converted":
-        name = source_name(paper.get("converted_from"))
+    if local_root is not None and file_name and head.get("origin") == "converted":
+        name = source_name(head.get("converted_from"))
         if name and file_name != f"{name}.claimset.json":
-            r.warn("W31", "paper.converted_from", f"a converted paper in a claimset/ folder is named from its source: "
+            r.warn("W31", "study.converted_from", f"a converted claimset in a claimset/ folder is named from its source: "
                                                   f"{name}.claimset.json, not {file_name} (§2.4)")
 
     # ---------- Contributors ----------
-    validate_contributors(r, coll["contributors"], paper, ref, converted)
+    validate_contributors(r, coll["contributors"], head, ref, converted)
 
     # ---------- Computed verifiability (rule 13) ----------
     for cid, c in claims.items():
@@ -1682,7 +1774,7 @@ def _numbers_text_of(text):
 
 
 def restates_interest(statement, declaration):
-    """Warning 46: a limitation that restates the paper's competing-interest declaration: it names a competing or
+    """Warning 46: a limitation that restates the claimset's competing-interest declaration: it names a competing or
     conflicting interest, or half its words (of four letters or more, at least three) are the declaration's."""
     text, decl = _text(statement).lower(), _text(declaration).lower()
     if not decl.strip() or decl.strip().startswith("none"):
@@ -3035,7 +3127,7 @@ def check_test_bindings(r, claims, evidence_by_id, strict):
                    f"the rules give {computed} on the bound values ({shown}), not {outcome}")
 
 
-def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
+def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     """Rules 66 (terms of observations), 68, 69, 70 (published files), 71 (cycles), 72 (cycles), 73, 74;
     warnings 29 and 30 (spec v0.32)."""
     defs = {_h(as_dict(d).get("id")): as_dict(d) for d in coll["definitions"]}
@@ -3102,7 +3194,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
                     if not (isinstance(x, str) and x in defs and defs[x].get("kind") in TARGET_KINDS):
                         r.err("88", f"{dw}.targets", f"{x} is not a definition of kind "
                                                      f"{', '.join(sorted(TARGET_KINDS))}: an intervention targets a "
-                                                     f"thing or process the paper defines")
+                                                     f"thing or process the claimset defines")
         if "measures" in d:
             ml = d["measures"]
             if d.get("kind") != "variable":
@@ -3113,7 +3205,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
                 for x in ml:
                     if not (isinstance(x, str) and x in defs and defs[x].get("kind") == "concept"):
                         r.err("83", f"{dw}.measures", f"{x} is not a definition of kind concept: a variable measures "
-                                                      f"a construct the paper defines as a concept")
+                                                      f"a construct the claimset defines as a concept")
         if "assumptions" in d:
             al = d["assumptions"]
             if not isinstance(al, list) or not al:
@@ -3206,7 +3298,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
                                                       "its underlying data: record its values as observations")
         if a.get("function") == "specimen" and _h(a.get("id")) not in read_from:
             r.warn("W30", f"artefacts:{a.get('id')}", "a specimen from which no observation is read: record what "
-                                                      "the paper reads from it, with read_from")
+                                                      "the claimset reads from it, with read_from")
     if published:
         for a in coll["artefacts"]:
             a = as_dict(a)
@@ -3214,7 +3306,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
                 r.err("70", f"artefacts:{a.get('id')}.uri", "a published file names no relative paths: the platform "
                                                             "assigns the location of each packaged file")
 
-    # ----- relations within the paper: explains forms no cycle (rule 71) -----
+    # ----- relations within the claimset: explains forms no cycle (rule 71) -----
     explains = {cid: [rel.get("target") for rel in (as_dict(x) for x in as_list(c.get("relations")))
                       if rel.get("id_type") == "local" and rel.get("type") == "explains"]
                 for cid, c in claims.items()}
@@ -3232,7 +3324,7 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
         return False
     for cid in claims:
         if cyc(explains, cid):
-            r.err("71", f"claims:{cid}.relations", "explains forms a cycle among the paper's claims")
+            r.err("71", f"claims:{cid}.relations", "explains forms a cycle among the claimset's claims")
     derived = {_h(as_dict(e).get("id")): [as_dict(x).get("evidence") for x in as_list(as_dict(e).get("derived_from"))]
                for e in coll["evidence"]}
     for eid in derived:
@@ -3240,10 +3332,10 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
             r.err("72", f"evidence:{eid}.derived_from", "derived_from forms a cycle")
 
     # ----- collaborations (rule 85) -----
-    if "collaborations" in paper:
-        cl = paper["collaborations"]
+    if "collaborations" in head:
+        cl = head["collaborations"]
         if not isinstance(cl, list) or not cl:
-            r.err("85", "paper.collaborations", "a non-empty list of {name, identifiers}")
+            r.err("85", "study.collaborations", "a non-empty list of {name, identifiers}")
         else:
             for i, x in enumerate(cl):
                 x = x if isinstance(x, dict) else {}
@@ -3251,49 +3343,49 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
                       and ("identifiers" not in x or isinstance(x["identifiers"], list) and x["identifiers"]
                            and all(isinstance(y, str) and CURIE_RE.match(y) for y in x["identifiers"])))
                 if not ok:
-                    r.err("85", f"paper.collaborations[{i}]", "{name, identifiers}: the collaboration's name and, "
+                    r.err("85", f"study.collaborations[{i}]", "{name, identifiers}: the collaboration's name and, "
                                                              "optionally, compact identifiers (ror:…, wikidata:Q…)")
 
     # ----- declarations (rule 69, warning 29) -----
-    decl = paper.get("declarations")
+    decl = head.get("declarations")
     if decl is not None:
         if not isinstance(decl, dict):
-            r.err("69", "paper.declarations", "an object {funding, competing_interests, ethics, consent}")
+            r.err("69", "study.declarations", "an object {funding, competing_interests, ethics, consent}")
         else:
             extra = set(decl) - {"funding", "competing_interests", "ethics", "consent"}
             if extra:
-                r.err("69", "paper.declarations", f"only funding, competing_interests, ethics and consent, not "
+                r.err("69", "study.declarations", f"only funding, competing_interests, ethics and consent, not "
                                                   f"{sorted(extra)}")
             if "funding" in decl:
                 if not isinstance(decl["funding"], list):
-                    r.err("69", "paper.declarations.funding", "a list (empty when there is no funding)")
+                    r.err("69", "study.declarations.funding", "a list (empty when there is no funding)")
                 for i, f in enumerate(as_list(decl.get("funding"))):
                     f = as_dict(f)
                     if not isinstance(f.get("funder"), str) or not f["funder"].strip():
-                        r.err("69", f"paper.declarations.funding[{i}]", "missing funder")
+                        r.err("69", f"study.declarations.funding[{i}]", "missing funder")
                     x = f
                     extra = sorted(set(x) - {"funder", "funder_id", "award", "kind", "role"})
                     if extra:
-                        r.err("69", f"paper.declarations.funding[{i}]", f"only funder, funder_id, award, kind and "
+                        r.err("69", f"study.declarations.funding[{i}]", f"only funder, funder_id, award, kind and "
                                                                        f"role; not {', '.join(extra)}")
-                    check_enum(r, "69", f"paper.declarations.funding[{i}].kind", x.get("kind"), "funding_kind")
+                    check_enum(r, "69", f"study.declarations.funding[{i}].kind", x.get("kind"), "funding_kind")
                     if "role" in x and not (isinstance(x["role"], str) and x["role"].strip()):
-                        r.err("69", f"paper.declarations.funding[{i}].role", "non-empty text: what the funder did, "
+                        r.err("69", f"study.declarations.funding[{i}].role", "non-empty text: what the funder did, "
                                                                             "or did not do, in the work")
             if "ethics" in decl:
                 if not isinstance(decl["ethics"], list):
-                    r.err("69", "paper.declarations.ethics", "a list (empty when no ethics review was needed)")
+                    r.err("69", "study.declarations.ethics", "a list (empty when no ethics review was needed)")
                 for i, x in enumerate(as_list(decl.get("ethics"))):
                     x = as_dict(x)
                     if not isinstance(x.get("body"), str) or not x["body"].strip():
-                        r.err("69", f"paper.declarations.ethics[{i}]", "missing body")
-                    check_enum(r, "69", f"paper.declarations.ethics[{i}].decision", x.get("decision"),
+                        r.err("69", f"study.declarations.ethics[{i}]", "missing body")
+                    check_enum(r, "69", f"study.declarations.ethics[{i}].decision", x.get("decision"),
                                "ethics_decision", required=True)
             for f in ("competing_interests", "consent"):
                 if f in decl and not (isinstance(decl[f], str) and decl[f].strip()):
-                    r.err("69", f"paper.declarations.{f}", "non-empty text")
+                    r.err("69", f"study.declarations.{f}", "non-empty text")
     if not converted and (not isinstance(decl, dict) or "funding" not in decl or "competing_interests" not in decl):
-        r.warn("W29", "paper.declarations", "declare funding and competing interests, as the guarantor states them "
+        r.warn("W29", "study.declarations", "declare funding and competing interests, as the guarantor states them "
                                             "(an empty funding list and \"None declared.\" are declarations)")
 
     # ----- what a computed test's quantities bind, and the outcome its rules give (rules 91, 92; warnings 41, 42) -----
@@ -3309,24 +3401,24 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
 
     # ----- an inline formula too long for a line (warning 44; §8 rule 6) -----
     check_inline_formulae(r, coll)
-    check_formula_delimiters(r, paper, coll)
-    check_control_characters(r, paper, coll)
-    check_math_outside_formulae(r, paper, coll)
-    check_code_as_text(r, paper, coll)
-    check_citation_markers(r, paper, coll)
-    check_formula_in_markers(r, paper, coll)
+    check_formula_delimiters(r, head, coll)
+    check_control_characters(r, head, coll)
+    check_math_outside_formulae(r, head, coll)
+    check_code_as_text(r, head, coll)
+    check_citation_markers(r, head, coll)
+    check_formula_in_markers(r, head, coll)
 
     # ----- numbers written as recorded (warning 50; §8 rule 10) -----
     check_number_format(r, claims)
 
     # ----- summary (rule 94, warning 45; §3.1) -----
-    check_summary(r, paper)
+    check_summary(r, head)
 
     # ----- what a reader finds their way by: names, summaries, symbols, the results of a relation
     #       (rules 101 to 104, warnings 52 and 53; §3.2, §3.3, §3.7) -----
     check_reading(r, claims, coll["definitions"], by_id)
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
-    check_short_labels(r, coll["definitions"], coll.get("evidence") or [], paper_text({"paper": paper, **coll}))
+    check_short_labels(r, coll["definitions"], coll.get("evidence") or [], claimset_text({"study": head, **coll}))
     # ----- every table and data figure interpreted by a claim (warning 70; §3.4, from v0.45 as amended 2026-11-30) -----
     check_interpreted(r, claims, coll.get("evidence") or [], coll.get("artefacts") or [])
     # ----- a planned estimate still in the words export drafted (warning 71; §3.3.3, from v0.45 as amended 2026-11-30) -----
@@ -3337,18 +3429,18 @@ def check_v032(r, paper, coll, claims, by_id, ids, converted, published):
             r.warn("W71", f"claims:{cid}.statement", "still the draft claimset lab export wrote: rewrite it as a "
                                                      "sentence a reader understands alone, saying what the values "
                                                      "show (§3.3.3)")
-    check_published_as(r, paper, coll.get("artefacts") or [])
-    check_published_corrections(r, paper, coll)
-    check_contributor_order(r, paper, coll.get("contributors") or [])
+    check_published_as(r, head, coll.get("artefacts") or [])
+    check_published_corrections(r, head, coll)
+    check_contributor_order(r, head, coll.get("contributors") or [])
     check_references_present(r, coll.get("references"))
 
     # ----- highlights (rule 90, warning 39; §3.1) -----
-    check_highlights(r, paper, claims, coll["definitions"])
-    check_sections(r, paper, claims)
+    check_highlights(r, head, claims, coll["definitions"])
+    check_sections(r, head, claims)
     check_definition_tables(r, coll["definitions"], ids)
     check_definition_order(r, coll["definitions"])
-    if not converted and not published and "highlights" not in paper:
-        r.warn("W39", "paper.highlights", "ask the guarantor which principal claims and which of the paper's own "
+    if not converted and not published and "highlights" not in head:
+        r.warn("W39", "study.highlights", "ask the guarantor which principal claims and which of the study's own "
                                           "terms a reader should take first, at most five, in order of priority "
                                           "(§3.1); leave the field out only if the guarantor prefers none")
 
@@ -3457,11 +3549,11 @@ def stray_dollar(text):
     return "a dollar sign without its pair" if "$" in t else None
 
 
-def prose_texts(paper, coll):
+def prose_texts(head, coll):
     """(where, text) for each text of a claimset a reader reads as prose: those a formula may be written in, the
     summary, the claims' names and the definitions' symbols (warnings 63 and 68)."""
     texts = list(formula_texts(coll))
-    texts.append(("paper.summary", as_dict(paper).get("summary")))
+    texts.append(("study.summary", as_dict(head).get("summary")))
     for c in coll.get("claims") or []:
         texts.append((f"claims:{as_dict(c).get('id')}.name", as_dict(c).get("name")))
     for d in coll.get("definitions") or []:
@@ -3485,11 +3577,11 @@ LATEX_LIKE_ESCAPES = {
 }
 
 
-def check_control_characters(r, paper, coll):
+def check_control_characters(r, head, coll):
     """Warning 68 (§8 rule 6): a text holds no control character but a line break. Before letters one is usually a
     LaTeX command written into JSON with one backslash (`\\frac` read as a form feed and "rac"), which parses without
     an error and shows the formula broken."""
-    for where, text in prose_texts(paper, coll):
+    for where, text in prose_texts(head, coll):
         if not isinstance(text, str):
             continue
         m = CONTROL_CHAR.search(text)
@@ -3509,10 +3601,10 @@ def check_control_characters(r, paper, coll):
                                  "(§8 rule 6)")
 
 
-def check_formula_delimiters(r, paper, coll):
+def check_formula_delimiters(r, head, coll):
     """Warning 63 (§8 rule 6): every `$` opens or closes a formula. `$$$x$$$` or an unpaired `$` is set as text by
     every reader that sets mathematics, and silently."""
-    for where, text in prose_texts(paper, coll):
+    for where, text in prose_texts(head, coll):
         if isinstance(text, str) and "$" in text:
             why = stray_dollar(text)
             if why:
@@ -3545,12 +3637,12 @@ def math_as_text(text):
     return " ".join(t[max(0, m.start() - 20):m.end() + 20].split())
 
 
-def math_texts(paper, coll):
+def math_texts(head, coll):
     """(where, text) for each text warning 64 reads: those of warning 63, and the claims' summaries, slots, scopes and
     check notes, the cells of definitions' tables and the corrections to the published paper."""
     yield from formula_texts(coll)
-    paper = as_dict(paper)
-    yield "paper.summary", paper.get("summary")
+    head = as_dict(head)
+    yield "study.summary", head.get("summary")
     for c in coll.get("claims") or []:
         c = as_dict(c)
         w = f"claims:{c.get('id')}"
@@ -3564,10 +3656,10 @@ def math_texts(paper, coll):
         d = as_dict(d)
         for i, t in enumerate(as_list(d.get("tables"))):
             yield from strings_in(as_dict(t).get("rows"), f"definitions:{d.get('id')}.tables[{i}].rows")
-    published = as_dict(paper.get("published_as"))
+    published = as_dict(head.get("published_as"))
     for i, k in enumerate(as_list(published.get("corrections"))):
         for f in ("printed", "recorded", "reason"):
-            yield f"paper.published_as.corrections[{i}].{f}", as_dict(k).get(f)
+            yield f"study.published_as.corrections[{i}].{f}", as_dict(k).get(f)
 
 
 def strings_in(x, where):
@@ -3582,10 +3674,10 @@ def strings_in(x, where):
             yield from strings_in(v, f"{where}[{i}]")
 
 
-def check_math_outside_formulae(r, paper, coll):
+def check_math_outside_formulae(r, head, coll):
     """Warning 64 (§8 rule 6): mathematics is written in LaTeX between dollar signs. Written as text (`σ_1²`, `a1>=1`,
     `h \\to \\infty`), it is shown raw by every reader that sets mathematics, and silently."""
-    for where, text in math_texts(paper, coll):
+    for where, text in math_texts(head, coll):
         if isinstance(text, str) and not (".steps[" in where and bare_formula(text)):
             found = math_as_text(text)
             if found:
@@ -3630,17 +3722,17 @@ def code_as_text(text):
     return " ".join(t[max(0, m.start() - 20):m.end() + 20].split())
 
 
-def marker_texts(paper, coll):
+def marker_texts(head, coll):
     """(where, text) for each text warnings 65 and 66 read: those of warning 64, and the artefacts' descriptions."""
-    yield from math_texts(paper, coll)
+    yield from math_texts(head, coll)
     for a in coll.get("artefacts") or []:
         yield f"artefacts:{as_dict(a).get('id')}.description", as_dict(a).get("description")
 
 
-def check_citation_markers(r, paper, coll):
+def check_citation_markers(r, head, coll):
     """Warning 66 (§8 rule 14): a citation marker names a reference of the file, which a page links it to."""
     refs = {i for b in coll.get("references") or [] if isinstance(i := as_dict(b).get("id"), str)}
-    for where, text in marker_texts(paper, coll):
+    for where, text in marker_texts(head, coll):
         if isinstance(text, str):
             for m in CITE_RE.finditer(text):
                 if m.group(1) not in refs:
@@ -3652,10 +3744,10 @@ def check_citation_markers(r, paper, coll):
 FORMULA_IN_MARK = re.compile(r"\[\[[DB]\d+:[^\]]*\$[^\]]*\]\]")
 
 
-def check_formula_in_markers(r, paper, coll):
+def check_formula_in_markers(r, head, coll):
     """Warning 67 (§8 rule 5): the text of a marker is plain. A formula in it, `[[D46:$I_n$]]`, is set by no reader
     that sets the marker as a link; write the words, the formula after the marker: `the [[D46:identity matrix]] $I_n$`."""
-    for where, text in marker_texts(paper, coll):
+    for where, text in marker_texts(head, coll):
         if isinstance(text, str):
             m = FORMULA_IN_MARK.search(text)
             if m:
@@ -3663,10 +3755,10 @@ def check_formula_in_markers(r, paper, coll):
                                      "after it, as `the [[D46:identity matrix]] $I_n$` (§8 rule 5)")
 
 
-def check_code_as_text(r, paper, coll):
+def check_code_as_text(r, head, coll):
     """Warning 65 (§8 rule 12): code is written in backticks, or in a fenced block. Written as prose (`whose Arima()
     function`, `smooth::adam`), a page shows it as words."""
-    for where, text in marker_texts(paper, coll):
+    for where, text in marker_texts(head, coll):
         if isinstance(text, str):
             found = code_as_text(text)
             if found:
@@ -3701,13 +3793,13 @@ PUBLISHED_URI = re.compile(r"^(?:doi:|https?://(?:dx\.)?doi\.org/|10\.\d{4,9}/|a
 CORRECTION_KINDS = ("misprint", "correction")
 
 
-def check_published_corrections(r, paper, coll):
-    """Rule 100 (v0.44): `paper.published_as.corrections` lists where the claimset departs from the published paper
+def check_published_corrections(r, head, coll):
+    """Rule 100 (v0.44): `study.published_as.corrections` lists where the claimset departs from the published paper
     (§3.1, Corrections to the published paper)."""
-    pub = paper.get("published_as")
+    pub = head.get("published_as")
     if not isinstance(pub, dict) or "corrections" not in pub:
         return
-    w = "paper.published_as.corrections"
+    w = "study.published_as.corrections"
     corrections = pub["corrections"]
     if not isinstance(corrections, list):
         r.err("100", w, "a list of {kind, field, where, printed, recorded, reason, found_by} (§3.1)")
@@ -3731,30 +3823,30 @@ def check_published_corrections(r, paper, coll):
             r.err("100", f"{at}.found_by", "the ID of a contributor")
 
 
-def check_published_as(r, paper, artefacts):
-    """Rule 97: `paper.published_as`, in native papers only, names a published paper by a known identifier type.
-    Warning 49: a native paper whose manuscript artefact is a published paper does not give `published_as`."""
-    pub = paper.get("published_as")
+def check_published_as(r, head, artefacts):
+    """Rule 97: `study.published_as`, in native claimsets only, names a published paper by a known identifier type.
+    Warning 49: a native claimset whose manuscript artefact is a published paper does not give `published_as`."""
+    pub = head.get("published_as")
     if pub is not None:
-        if paper.get("origin") != "native":
-            r.err("97", "paper.published_as", "only native papers give published_as; a conversion by a third party "
+        if head.get("origin") != "native":
+            r.err("97", "study.published_as", "only native claimsets give published_as; a conversion by a third party "
                                                "gives converted_from (§3.1)")
         elif not isinstance(pub, dict):
-            r.err("97", "paper.published_as", "an object {id_type, id, version} (§3.1)")
+            r.err("97", "study.published_as", "an object {id_type, id, version} (§3.1)")
         else:
             if pub.get("id_type") not in PUBLISHED_ID_TYPES:
-                r.err("97", "paper.published_as.id_type", f"one of {', '.join(PUBLISHED_ID_TYPES)} (§3.1)")
+                r.err("97", "study.published_as.id_type", f"one of {', '.join(PUBLISHED_ID_TYPES)} (§3.1)")
             if not isinstance(pub.get("id"), str) or not pub["id"].strip():
-                r.err("97", "paper.published_as.id", "the paper's identifier, as text (§3.1)")
+                r.err("97", "study.published_as.id", "the paper's identifier, as text (§3.1)")
             if "version" in pub and not isinstance(pub["version"], str):
-                r.err("97", "paper.published_as.version", "the version converted, as text (§3.1)")
+                r.err("97", "study.published_as.version", "the version converted, as text (§3.1)")
         return
-    if paper.get("origin") != "native":
+    if head.get("origin") != "native":
         return
     for a in artefacts:
         if (isinstance(a, dict) and a.get("kind") == "manuscript" and isinstance(a.get("uri"), str)
                 and PUBLISHED_URI.match(a["uri"].strip())):
-            r.warn("W49", f"artefacts:{a.get('id')}", "this manuscript is a published paper: give paper.published_as "
+            r.warn("W49", f"artefacts:{a.get('id')}", "this manuscript is a published paper: give study.published_as "
                                                       "{id_type, id} with its identifier, so that readers and "
                                                       "platforms can tell a conversion by its authors from a draft "
                                                       "(§3.1)")
@@ -3762,21 +3854,21 @@ def check_published_as(r, paper, artefacts):
 
 
 def check_references_present(r, references):
-    """Warning 54 (v0.44, amended on 2026-11-17): the paper cites no work: `references` is missing or empty (§3.13).
+    """Warning 54 (v0.44, amended on 2026-11-17): the claimset cites no work: `references` is missing or empty (§3.13).
     Relations to other claimsets do not count: a claimset is cited by its claims' global IDs in relations, not listed
     in `references`, and the works it rests on are what place a finding in its field."""
     if isinstance(references, list) and references:
         return
-    r.warn("W54", "references", "the paper cites no work: cite the works its findings build on, test or depart from, "
+    r.warn("W54", "references", "the claimset cites no work: cite the works its findings build on, test or depart from, "
                                 "each pointed to by the support entry, relation or definition that uses it; when it "
                                 "tests or extends a claimset, start from the works that claimset cites (§3.13)")
 
 
-def check_contributor_order(r, paper, contributors):
+def check_contributor_order(r, head, contributors):
     """Warning 51 (v0.44): a claimset its authors converted from their published paper (`published_as`) lists an
     agent before one of that paper's authors (§3.11, Order). Whether the authors follow the byline can be checked
     only against the byline, which the validator does not have."""
-    if paper.get("origin") != "native" or not isinstance(paper.get("published_as"), dict):
+    if head.get("origin") != "native" or not isinstance(head.get("published_as"), dict):
         return
     people = [c for c in contributors if isinstance(c, dict)]
     authors = [i for i, c in enumerate(people) if c.get("type") == "human"
@@ -3792,7 +3884,7 @@ def check_contributor_order(r, paper, contributors):
             return
 
 
-#: Warning 45 (§3.1): the most words a paper's summary has (150 until the amendment of 2026-11-17).
+#: Warning 45 (§3.1): the most words a claimset's summary has (150 until the amendment of 2026-11-17).
 MAX_SUMMARY_WORDS = 250
 #: Rule 101 (§3.3): the most characters a claim's name has.
 MAX_NAME_CHARS = 100
@@ -3813,21 +3905,21 @@ def check_number_format(r, claims):
                                                      f"are recorded ({re.sub(r'[, ]', '', found[0])}; §8 rule 10)")
 
 
-def check_summary(r, paper):
-    """Rule 94: `paper.summary`, when present, is a string with text. Warning 45: more than 250 words. Warning 60
+def check_summary(r, head):
+    """Rule 94: `study.summary`, when present, is a string with text. Warning 45: more than 250 words. Warning 60
     (v0.44 as amended on 2026-11-20): no summary."""
-    if "summary" not in paper:
-        r.warn("W60", "paper.summary", "no summary: give the paper in a few sentences of plain language, at most "
+    if "summary" not in head:
+        r.warn("W60", "study.summary", "no summary: give the study in a few sentences of plain language, at most "
                                        f"{MAX_SUMMARY_WORDS} words, for a reader outside its field (§3.1)")
         return
-    text = paper["summary"]
+    text = head["summary"]
     if not isinstance(text, str) or not text.strip():
-        r.err("94", "paper.summary", "a text: the paper in a few sentences of plain language, for a reader outside "
+        r.err("94", "study.summary", "a text: the study in a few sentences of plain language, for a reader outside "
                                      "its field (§3.1)")
         return
     words = len(text.split())
     if words > MAX_SUMMARY_WORDS:
-        r.warn("W45", "paper.summary", f"{words} words: keep the summary to {MAX_SUMMARY_WORDS} words or fewer; "
+        r.warn("W45", "study.summary", f"{words} words: keep the summary to {MAX_SUMMARY_WORDS} words or fewer; "
                                        "a reader outside the field reads it whole, and the claims carry the detail")
 
 
@@ -3835,7 +3927,7 @@ def check_reading(r, claims, definitions, by_id):
     """What a reader finds their way by (v0.44 as amended on 2026-11-17). Rule 101: a claim's `name` is a non-empty
     string on one line of at most 100 characters, and no two claims share one. Rule 102: a claim's `summary` is a
     string with text; warning 52: more than 50 words. Rule 103: a definition's `symbol` is one inline formula;
-    warning 53: two definitions give the same symbol. Rule 104: `results` in a relation, only within the paper,
+    warning 53: two definitions give the same symbol. Rule 104: `results` in a relation, only within the claimset,
     resolve in evidence the claim's own support points to."""
     named, unnamed = {}, []
     for cid, c in claims.items():
@@ -3879,7 +3971,7 @@ def check_reading(r, claims, definitions, by_id):
                 continue
             rw = f"{w}.relations[{i}].results"
             if rel.get("id_type") != "local":
-                r.err("104", rw, "only a relation to another claim of this paper (id_type local) names results: the "
+                r.err("104", rw, "only a relation to another claim of this claimset (id_type local) names results: the "
                                  "observations of this claim that bear on that claim (§3.7)")
                 continue
             results = rel["results"]
@@ -3904,7 +3996,7 @@ def check_reading(r, claims, definitions, by_id):
         w = f"definitions:{_h(d.get('id'))}.symbol"
         sym = d["symbol"]
         if not isinstance(sym, str) or not SYMBOL_RE.match(sym.strip()) or sym.strip().startswith("$$"):
-            r.err("103", w, "one inline formula and nothing else, as the paper writes the term: \"$s(y,f)$\" (§3.2)")
+            r.err("103", w, "one inline formula and nothing else, as the claimset writes the term: \"$s(y,f)$\" (§3.2)")
             continue
         key = re.sub(r"\s+", "", sym)
         if key in seen:
@@ -3960,8 +4052,8 @@ SHORT_WORDS = (("moving average", "MA"), ("standard deviation", "SD"), ("confide
                ("coefficients", "coefs"), ("coefficient", "coef."), ("information", "info."))
 
 
-def paper_text(doc):
-    """Every text of a claimset, joined: where shortening a term looks for an abbreviation the paper uses."""
+def claimset_text(doc):
+    """Every text of a claimset, joined: where shortening a term looks for an abbreviation the claimset uses."""
     out = []
 
     def walk(x):
@@ -3980,8 +4072,8 @@ def paper_text(doc):
 def shorten_term(term, text=""):
     """A term of more than 30 characters shortened by the rules of §3.2 (*Shortening a term*), each step applied to
     what the step before left, or None when none brings it to 30 characters. `text`: the claimset's text
-    (paper_text), where an abbreviation the paper uses is looked for. Never cuts a term short, never invents an
-    abbreviation the paper does not use."""
+    (claimset_text), where an abbreviation the claimset uses is looked for. Never cuts a term short, never invents an
+    abbreviation the claimset does not use."""
     if not isinstance(term, str):
         return None
     t = " ".join(term.split())
@@ -3993,7 +4085,7 @@ def shorten_term(term, text=""):
     words = [w for w in re.sub(r"\([^)]*\)", " ", t).split() if w.lower() not in SHORT_SMALL_WORDS]
     initials = "".join(w[0] for w in words).upper()
     if len(initials) >= 2 and re.search(rf"(?<![\w-]){re.escape(initials)}(?![\w-])", text or ""):
-        return initials                                                     # 2. an abbreviation the paper uses
+        return initials                                                     # 2. an abbreviation the claimset uses
     t = re.sub(r"\s*\([^()]*\)$", "", re.sub(r"^(the|a|an)\s+", "", t, flags=re.I))   # 3. article, parenthesis
     if len(t) <= MAX_SHORT_CHARS:
         return t
@@ -4045,21 +4137,21 @@ def check_short_labels(r, definitions, evidence, text=""):
 MAX_SECTION_TITLE_CHARS = 80
 
 
-def check_sections(r, paper, claims):
-    """The sections the claims are read in (§3.1; v0.44 as amended on 2026-11-18). Rule 105: `paper.sections`, when
+def check_sections(r, head, claims):
+    """The sections the claims are read in (§3.1; v0.44 as amended on 2026-11-18). Rule 105: `study.sections`, when
     present, is a non-empty list of `{title, claims}`: a title on one line of at most 80 characters, different from
     every other; a non-empty list of IDs of claims of the file that are not assumptions; no claim in two sections.
     Warning 57: a claim that is not an assumption is in no section."""
-    if "sections" not in paper:
+    if "sections" not in head:
         return
-    sections = paper["sections"]
+    sections = head["sections"]
     if not isinstance(sections, list) or not sections:
-        r.err("105", "paper.sections", "a non-empty list of sections, each {title, claims}, in the order they are "
-                                       "read; leave the field out for a paper without sections (§3.1)")
+        r.err("105", "study.sections", "a non-empty list of sections, each {title, claims}, in the order they are "
+                                       "read; leave the field out for a claimset without sections (§3.1)")
         return
     titles, placed = {}, {}
     for i, sec in enumerate(sections):
-        w = f"paper.sections[{i}]"
+        w = f"study.sections[{i}]"
         if not isinstance(sec, dict):
             r.err("105", w, "a section is an object {title, claims}")
             continue
@@ -4087,7 +4179,7 @@ def check_sections(r, paper, claims):
             if c is None:
                 r.err("105", f"{w}.claims", f"{cid!r} is not a claim of this file")
             elif is_assumption(c):
-                r.err("105", f"{w}.claims", f"{cid} is an assumption: sections hold the paper's claims; its "
+                r.err("105", f"{w}.claims", f"{cid} is an assumption: sections hold the claimset's claims; its "
                                             f"assumptions are read with the claims that rest on them")
             elif cid in placed:
                 r.err("105", f"{w}.claims", f"{cid} is already in section {placed[cid]}: a claim is read once")
@@ -4095,8 +4187,8 @@ def check_sections(r, paper, claims):
                 placed[cid] = i + 1
     left = [cid for cid, c in claims.items() if cid not in placed and not is_assumption(c)]
     if left and placed:
-        r.warn("W57", "paper.sections", f"{', '.join(left)} {'is' if len(left) == 1 else 'are'} in no section: a "
-                                        f"reader of the paper by sections does not meet "
+        r.warn("W57", "study.sections", f"{', '.join(left)} {'is' if len(left) == 1 else 'are'} in no section: a "
+                                        f"reader of the claimset by sections does not meet "
                                         f"{'it' if len(left) == 1 else 'them'} under a heading; place each claim in "
                                         f"the section it belongs to (§3.1)")
 
@@ -4106,7 +4198,7 @@ DEFINITION_TABLE_FIELDS = ("description", "columns", "rows")
 
 
 def check_definition_tables(r, definitions, ids):
-    """The tables by which a paper specifies a term (§3.2; v0.44 as amended on 2026-11-23). Rule 108: a definition's
+    """The tables by which a claimset specifies a term (§3.2; v0.44 as amended on 2026-11-23). Rule 108: a definition's
     `tables`, when present, is a non-empty list of `{description, columns, rows}`: a description with text, a
     non-empty list of column headings with text, and a non-empty list of rows, each a list of strings, one per column.
     Their text is checked as a definition's is (term markers, rule 1)."""
@@ -4120,7 +4212,7 @@ def check_definition_tables(r, definitions, ids):
         tables = d["tables"]
         if not isinstance(tables, list) or not tables:
             r.err("108", dw, "a non-empty list of tables, each {description, columns, rows}; leave the field out for "
-                             "a term the paper specifies by no table (§3.2)")
+                             "a term the claimset specifies by no table (§3.2)")
             continue
         for i, t in enumerate(tables):
             w = f"{dw}[{i}]"
@@ -4160,7 +4252,7 @@ def check_definition_tables(r, definitions, ids):
 
 def check_definition_order(r, definitions):
     """Warning 58 (§3.2; v0.44 as amended on 2026-11-18): a definition names, by `[[D4:term]]`, a definition that is
-    listed after it. Definitions are listed in the order a reader needs them: what the paper is about first, defined
+    listed after it. Definitions are listed in the order a reader needs them: what the claimset is about first, defined
     in full, and a term built on another after it."""
     at = {as_dict(d).get("id"): i for i, d in enumerate(definitions) if isinstance(as_dict(d).get("id"), str)}
     for i, d in enumerate(definitions):
@@ -4171,28 +4263,28 @@ def check_definition_order(r, definitions):
         if later:
             r.warn("W58", f"definitions:{d['id']}.definition",
                    f"names {', '.join(later)}, defined after it: list definitions in the order a reader needs them, "
-                   f"what the paper is about first and in full, a term built on another after it (§3.2)")
+                   f"what the claimset is about first and in full, a term built on another after it (§3.2)")
 
 
-#: Rule 90 (§3.1): the most highlights a paper has.
+#: Rule 90 (§3.1): the most highlights a claimset has.
 MAX_HIGHLIGHTS = 5
 
 
-def check_highlights(r, paper, claims, definitions):
-    """Rule 90: `paper.highlights` is a list of one to five distinct IDs, each a claim listed in
-    `paper.contributions` or a definition the paper introduces (no `source`)."""
-    if "highlights" not in paper:
+def check_highlights(r, head, claims, definitions):
+    """Rule 90: `study.highlights` is a list of one to five distinct IDs, each a claim listed in
+    `study.contributions` or a definition the study introduces (no `source`)."""
+    if "highlights" not in head:
         return
-    hl = paper["highlights"]
+    hl = head["highlights"]
     if not isinstance(hl, list) or not hl or len(hl) > MAX_HIGHLIGHTS:
-        r.err("90", "paper.highlights", f"a list of 1 to {MAX_HIGHLIGHTS} IDs of principal claims and of the "
-                                        f"paper's own terms, in order of priority")
+        r.err("90", "study.highlights", f"a list of 1 to {MAX_HIGHLIGHTS} IDs of principal claims and of the "
+                                        f"study's own terms, in order of priority")
         return
-    contributions = as_list(paper.get("contributions"))
+    contributions = as_list(head.get("contributions"))
     defs = {_h(as_dict(d).get("id")): as_dict(d) for d in definitions}
     seen = set()
     for i, x in enumerate(hl):
-        where = f"paper.highlights[{i}]"
+        where = f"study.highlights[{i}]"
         if not isinstance(x, str) or not x:
             r.err("90", where, "the ID of a principal claim or of a definition")
             continue
@@ -4202,10 +4294,10 @@ def check_highlights(r, paper, claims, definitions):
         if x in claims:
             if x not in contributions:
                 r.err("90", where, f"{x} is not a contribution: only principal claims are highlighted (make it "
-                                   f"principal and list it in paper.contributions, or highlight another claim)")
+                                   f"principal and list it in study.contributions, or highlight another claim)")
         elif x in defs:
             if defs[x].get("source") is not None:
-                r.err("90", where, f"{x} is a borrowed term (it has a source): only terms the paper introduces "
+                r.err("90", where, f"{x} is a borrowed term (it has a source): only terms the study introduces "
                                    f"are highlighted")
         else:
             r.err("90", where, f"{x} is neither a claim nor a definition of this claimset")
@@ -4463,7 +4555,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
     text_checks(r, f"{w}.statement", c.get("statement"), ids)
     check_enum(r, "1", f"{w}.type", c.get("type"), "claim_type", required=True)
     if c.get("role") == "background" or c.get("novelty") == "restatement":
-        r.err("4", w, "claims are the paper's own (removed in v0.16: background, restatement); "
+        r.err("4", w, "claims are the study's own (removed in v0.16: background, restatement); "
                       "cite prior work as support, relate to it, or define borrowed terms (spec §3.3.4)")
     else:
         check_enum(r, "1", f"{w}.role", c.get("role"), "role", required=True)
@@ -4476,7 +4568,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         else:
             check_enum(r, "1", f"{w}.novelty", c.get("novelty"), "novelty", required=True)
             if c.get("novelty") == "not_applicable" and c.get("role") == "principal":
-                r.err("84", f"{w}.novelty", "a principal claim is a finding of the paper: say whether it is new "
+                r.err("84", f"{w}.novelty", "a principal claim is a finding of the claimset: say whether it is new "
                                             "(no_prior_found, replication, extension, refutation or synthesis); not_applicable is "
                                             "for secondary and supporting claims that are not findings (a control, a "
                                             "routine check)")
@@ -4540,7 +4632,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
                 r.err("10", sw, "expert_judgement requires holder")
         elif k == "unstated":
             if not converted:
-                r.err("22", sw, "unstated support is allowed only in converted papers")
+                r.err("22", sw, "unstated support is allowed only in converted claimsets")
 
     if "assumption" in kinds:
         if len(support) != 1:
@@ -4602,9 +4694,9 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         if rel.get("id_type") == "local":
             tgt = rel.get("target")
             if tgt == cid or ids.get(tgt, (None,))[0] != "claims":
-                r.err("71", f"{rw}.target", f"'{tgt}' is not another claim of this paper")
+                r.err("71", f"{rw}.target", f"'{tgt}' is not another claim of this claimset")
             if rel.get("type") not in LOCAL_RELATION_TYPES:
-                r.err("71", f"{rw}.type", f"within the paper a relation is one of {', '.join(sorted(LOCAL_RELATION_TYPES))}")
+                r.err("71", f"{rw}.type", f"within the claimset a relation is one of {', '.join(sorted(LOCAL_RELATION_TYPES))}")
             if rel.get("type") == "explains" and tgt in as_list(c.get("depends_on")):
                 r.err("71", rw, f"explains {tgt} and lists it in depends_on: an explanation is not a premise of the "
                                 f"result it explains, nor the result of the explanation")
@@ -4624,7 +4716,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
 
     if c.get("type") == "formal":
         if not c.get("verification") and ({"formal_proof", "argument"} & set(kinds)):
-            r.err("35", w, "formal claims proved or argued in the paper require verification")
+            r.err("35", w, "formal claims proved or argued in the claimset require verification")
         if c.get("assessments"):
             r.err("35", w, "formal claims carry verification, not strength assessments; remove assessments")
     hyp = c.get("hypothesis")
@@ -4633,7 +4725,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         if "lab_event" in hyp and not (isinstance(hyp["lab_event"], str) and hyp["lab_event"].strip()):
             r.err("42", f"{w}.hypothesis.lab_event", "the hypothesis event of the lab record the claim is exported "
                                                      "from; leave it out for a hypothesis registered elsewhere or "
-                                                     "stated in the paper")
+                                                     "stated in the claimset")
         check_enum(r, "42", f"{w}.hypothesis.outcome", hyp.get("outcome"), "outcome", required=True)
         if not c.get("planning"):
             r.err("42", f"{w}.planning", "required when the claim carries a hypothesis")
@@ -4724,7 +4816,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
     echoed = table_echo(c, support, by_id, r.numbers)
     if len(echoed) >= 3:
         r.warn("W24", f"{w}.statement", f"repeats {len(echoed)} values of the tables it cites ({', '.join(echoed)}): "
-                                        f"state the pattern the paper concludes and cite the table or rows, repeating a "
+                                        f"state the pattern the study concludes and cite the table or rows, repeating a "
                                         f"value only when the conclusion turns on it; a claim that only retells a table "
                                         f"is removed and the table cited where it is used (§3.4)")
     with_results = sorted({str(s.get("evidence")) for s in support if s.get("evidence") and as_list(s.get("results"))})
@@ -4748,15 +4840,15 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
     for p in provs[1:]:
         check_enum(r, "1", f"{w}.field_provenance", p, "provenance")
     if not converted and any(p in ("extracted", "inferred") for p in provs):
-        r.err("9", w, "extracted/inferred provenance only in converted papers")
+        r.err("9", w, "extracted/inferred provenance only in converted claimsets")
     if converted and not as_list(c.get("source_spans")):
-        r.err("9", w, "converted papers require source_spans on every claim")
+        r.err("9", w, "converted claimsets require source_spans on every claim")
 
     for i, a in enumerate(as_list(c.get("assessments"))):
         a = as_dict(a)
         aw = f"{w}.assessments[{i}]"
         if a.get("by") == "converter" or (converted and a.get("by") == "reviewer"):
-            r.err("53", f"{aw}.by", "a converted paper records only strengths its source states (by: author, with "
+            r.err("53", f"{aw}.by", "a converted claimset records only strengths its source states (by: author, with "
                                     "source_span); judgements of the conversion are platform assessments")
         else:
             check_enum(r, "1", f"{aw}.by", a.get("by"), "by", required=True)
@@ -4764,7 +4856,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         if a.get("by") == "reviewer":
             check_enum(r, "1", f"{aw}.reviewer_type", a.get("reviewer_type"), "reviewer_type", required=True)
         if converted and a.get("by") == "author" and not a.get("source_span"):
-            r.err("23", aw, "in converted papers, by: author assessments require source_span")
+            r.err("23", aw, "in converted claimsets, by: author assessments require source_span")
 
 
 def compute_verifiability(c, by_id, read_from=frozenset()):
@@ -4835,7 +4927,7 @@ def compute_verifiability(c, by_id, read_from=frozenset()):
     return "open", flags, notes
 
 
-def validate_contributors(r, contributors, paper, ref, converted):
+def validate_contributors(r, contributors, head, ref, converted):
     positions_all = []
     for p in contributors:
         if not isinstance(p, dict):
@@ -4855,9 +4947,9 @@ def validate_contributors(r, contributors, paper, ref, converted):
             r.warn("W1", f"{w}.credit_roles", "recommended field missing")
 
         if t == "organisation" and set(pos) - {"conversion_guarantor"}:
-            r.err("14", f"{w}.positions", "an organisation is only ever a converted paper's conversion_guarantor "
+            r.err("14", f"{w}.positions", "an organisation is only ever a converted claimset's conversion_guarantor "
                                          "(v0.36): the guarantor is one person with an ORCID iD; record a funder in "
-                                         "paper.declarations and an institution as a person's affiliation")
+                                         "study.declarations and an institution as a person's affiliation")
         if t in ("human", "organisation") and not p.get("name"):
             r.err("19", f"{w}.name", "required for humans and organisations")
         if t == "agent" and not p.get("name"):
@@ -4883,7 +4975,7 @@ def validate_contributors(r, contributors, paper, ref, converted):
         if "supervisor" in pos and t != "human":
             r.err("15", w, "supervisor is held only by humans")
         if "coauthor" in pos and t != "human":
-            r.err("15", w, "coauthor is held only by humans: a co-author of the research and its paper")
+            r.err("15", w, "coauthor is held only by humans: a co-author of the research and its claimset")
 
         label = p.get("label")
         if label is not None:                               # rule 93 (v0.41): a short text, on agents only
@@ -4932,54 +5024,54 @@ def validate_contributors(r, contributors, paper, ref, converted):
     def has(position):
         return [p for x, p in positions_all if x == position]
 
-    origin = paper.get("origin")
+    origin = head.get("origin")
     if origin == "native":
         if not has("author"):
-            r.err("16", "contributors", "native papers need at least one author (an agent)")
+            r.err("16", "contributors", "native claimsets need at least one author (an agent)")
         if len(has("guarantor")) != 1:
-            r.err("16", "contributors", "a native paper has exactly one guarantor, the person who submits it "
+            r.err("16", "contributors", "a native claimset has exactly one guarantor, the person who submits it "
                                         f"(found {len(has('guarantor'))}); list other people as supervisors or "
                                         "contributors")
         if has("conversion_guarantor"):
-            r.err("16", "contributors", "conversion_guarantor appears only in converted papers")
-        if "autonomy" not in paper:
-            r.err("16", "paper.autonomy", "required for native papers")
+            r.err("16", "contributors", "conversion_guarantor appears only in converted claimsets")
+        if "autonomy" not in head:
+            r.err("16", "study.autonomy", "required for native claimsets")
     elif origin == "converted":
         if len(has("converter")) != 1:
-            r.err("17", "contributors", "converted papers need exactly one converter")
+            r.err("17", "contributors", "converted claimsets need exactly one converter")
         if len(has("conversion_guarantor")) != 1:
-            r.err("17", "contributors", "converted papers need exactly one conversion_guarantor")
-        if "autonomy" in paper:
-            r.err("17", "paper.autonomy", "not used for converted papers")
-        cf = as_dict(paper.get("converted_from"))
+            r.err("17", "contributors", "converted claimsets need exactly one conversion_guarantor")
+        if "autonomy" in head:
+            r.err("17", "study.autonomy", "not used for converted claimsets")
+        cf = as_dict(head.get("converted_from"))
         for f in ("source_id", "id_type", "source_version", "source_licence", "source_authors",
                   "source_status_at_conversion", "converter", "date"):
             if f not in cf:
-                r.err("17", f"paper.converted_from.{f}", "missing required field")
+                r.err("17", f"study.converted_from.{f}", "missing required field")
         if len(has("guarantor")) > 1:
-            r.err("17", "contributors", "a converted paper has at most one guarantor, a source author who claimed it")
+            r.err("17", "contributors", "a converted claimset has at most one guarantor, a source author who claimed it")
         source_orcids = {_h(as_dict(a).get("orcid")) for a in as_list(cf.get("source_authors"))} - {None}
         for g in has("guarantor"):
             if g.get("orcid") not in source_orcids:
-                r.err("17", f"contributors:{g.get('id')}", "in converted papers a guarantor must be a source author (by ORCID)")
-        if cf.get("source_id") and cf.get("source_id") == paper.get("id"):
-            r.err("30", "paper.id", "must differ from converted_from.source_id")
-        src, lic = cf.get("source_licence"), paper.get("licence")
+                r.err("17", f"contributors:{g.get('id')}", "in converted claimsets a guarantor must be a source author (by ORCID)")
+        if cf.get("source_id") and cf.get("source_id") == head.get("id"):
+            r.err("30", "entry.id", "must differ from converted_from.source_id")
+        src, lic = cf.get("source_licence"), head.get("licence")
         if src and src not in CONVERSION_LICENCES:
-            r.err("31", "paper.converted_from.source_licence",
+            r.err("31", "study.converted_from.source_licence",
                   f"{src} does not permit conversion (it must permit derivatives; see spec §3.1)")
         elif src and lic and lic not in CONVERSION_LICENCES[src]:
-            r.err("31", "paper.licence", f"{lic} is not allowed for a claimset of a {src} source; "
+            r.err("31", "study.licence", f"{lic} is not allowed for a claimset of a {src} source; "
                                          f"use one of {', '.join(sorted(CONVERSION_LICENCES[src]))}")
 
-    cr = paper.get("contribution_record")
+    cr = head.get("contribution_record")
     if cr in ("partial", "unknown"):
-        r.warn("W3", "paper.contribution_record", f"contribution record is {cr}")
+        r.warn("W3", "study.contribution_record", f"contribution record is {cr}")
     humans = [p for p in contributors if isinstance(p, dict) and p.get("type") == "human"]
-    if paper.get("autonomy") == "human_supervised" and not has("supervisor"):
-        r.warn("W4", "paper.autonomy", "human_supervised but no supervisor listed")
-    if paper.get("autonomy") == "human_assisted" and not any("contributor" in as_list(h.get("positions")) for h in humans):
-        r.warn("W4", "paper.autonomy", "human_assisted but no human contributor listed")
+    if head.get("autonomy") == "human_supervised" and not has("supervisor"):
+        r.warn("W4", "study.autonomy", "human_supervised but no supervisor listed")
+    if head.get("autonomy") == "human_assisted" and not any("contributor" in as_list(h.get("positions")) for h in humans):
+        r.warn("W4", "study.autonomy", "human_assisted but no human contributor listed")
 
 
 def main(argv):
@@ -5080,14 +5172,14 @@ EXT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 EXT_COLLECTIONS = {"contributors": "contributor", "models": "model", "definitions": "definition", "claims": "claim",
                "evidence": "evidence", "warrants": "warrant", "limitations": "limitation", "artefacts": "artefact",
                "references": "reference", "open_questions": "open_question"}
-EXT_OBJECT_TYPES = {"paper", "result", "table", *EXT_COLLECTIONS.values()}
+EXT_OBJECT_TYPES = {"study", "result", "table", *EXT_COLLECTIONS.values()}
 
 
 def ext_objects(doc):
     """Every object that may carry `ext`: [(where, object type, object)]."""
     out = []
-    if isinstance(doc.get("paper"), dict):
-        out.append(("paper", "paper", doc["paper"]))
+    if isinstance(doc.get("study"), dict):
+        out.append(("study", "study", doc["study"]))
     for coll, typ in EXT_COLLECTIONS.items():
         for i, x in enumerate(doc.get(coll) if isinstance(doc.get(coll), list) else []):
             if isinstance(x, dict):
@@ -5165,19 +5257,43 @@ def check_extensions(r, doc):
             if not isinstance(block, dict):
                 r.err("80", w, "an extension's block is an object")
                 continue
+            if mod is not None and typ == "study" and "study" not in mod.OBJECTS and "paper" in mod.OBJECTS:
+                typ = "paper"                       # an extension written before v0.47 calls the study the paper
             if mod is not None and typ not in mod.OBJECTS:
                 r.err("80", w, f"the extension {name} has no block on a {typ.replace('_', ' ')}; it allows "
                                f"{', '.join(sorted(t.replace('_', ' ') for t in mod.OBJECTS))}")
                 continue
             blocks[name].append((w, typ, obj, block))
     for path in _stray_ext(doc):
-        r.err("80", path, "ext is allowed only on the paper, the objects of the top-level lists, and results and "
+        r.err("80", path, "ext is allowed only on the claimset, the objects of the top-level lists, and results and "
                           "tables of evidence (§2.7)")
     for name, mod in known.items():
         if not blocks[name]:
             r.warn("W33", f"extensions.{name}", f"the extension {name} is declared and no object has a block of it")
         if mod is not None and blocks[name]:
-            mod.check(blocks[name], doc, r)
+            mod.check(blocks[name], doc, _StudyPaths(r) if "study" not in mod.OBJECTS else r)
+
+
+class _StudyPaths:
+    """The report as an extension written before v0.47 sees it: where it names the paper (`paper.ext…`), the file of
+    v0.47 has the study (`study.ext…`, §2.7). A released extension's module is never edited."""
+
+    def __init__(self, r):
+        self._r = r
+
+    @staticmethod
+    def _where(where):
+        return "study" + where[len("paper"):] if isinstance(where, str) and (where == "paper" or where.startswith(
+            ("paper.", "paper:"))) else where
+
+    def err(self, rule, where, msg):
+        self._r.err(rule, self._where(where), msg)
+
+    def warn(self, rule, where, msg):
+        self._r.warn(rule, self._where(where), msg)
+
+    def __getattr__(self, name):
+        return getattr(self._r, name)
 
 
 if __name__ == "__main__":

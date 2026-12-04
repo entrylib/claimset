@@ -27,6 +27,9 @@ Only what is mechanical is changed:
   than 30 characters and have no symbol, are listed: give each a `short` label (new) for the reading view's key;
 - v0.46: nothing changes but the version; the principal claims without `planning` are listed: each states how it
   was planned (rule 110, new): `confirmatory`, `confirmatory_with_deviations`, `planned_estimate` or `exploratory`;
+- v0.47: the object `paper` is split into `study` and `entry` (§3.1): the entry's identifier, version, history,
+  status and date go into `entry`, everything else into `study`; `paper.study` becomes `study.lab_study`, and
+  `exploration.covers.other_papers` becomes `other_claimsets`;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -41,8 +44,8 @@ highlights (warning 39).
 
 import re
 
-from .validate import (MAX_SHORT_CHARS, OLD_SETUP_ROLES, SCHEMA_VERSION, _named_definitions, as_dict, as_list,
-                       paper_text, shorten_term,
+from .validate import (ENTRY_FIELDS, MAX_SHORT_CHARS, OLD_SETUP_ROLES, SCHEMA_VERSION, _named_definitions, as_dict,
+                       as_list, claimset_text, entry_of, field_path, shorten_term, study_of,
                        bind_quantity, bindable, inherited_assumptions)
 
 
@@ -50,17 +53,44 @@ def _is_assumption(claim):
     return any(isinstance(s, dict) and s.get("kind") == "assumption" for s in claim.get("support") or [])
 
 
+def split_paper(doc, done):
+    """v0.47 (§3.1): the object `paper` becomes `study` and `entry`, in place of it, keeping the file's order."""
+    if not isinstance(doc.get("paper"), dict) or "study" in doc:
+        return doc
+    p = doc["paper"]                       # read as a paper whatever version the file declares
+    study = {("lab_study" if k == "study" else k): v for k, v in p.items() if k not in ENTRY_FIELDS}
+    entry = {k: v for k, v in p.items() if k in ENTRY_FIELDS}
+    exploration = study.get("exploration")
+    covers = exploration.get("covers") if isinstance(exploration, dict) else None
+    if isinstance(covers, dict) and "other_papers" in covers:
+        covers["other_claimsets"] = covers.pop("other_papers")
+        done.append("study.exploration.covers: other_papers -> other_claimsets")
+    out = {}
+    for k, v in doc.items():
+        if k == "paper":
+            out["study"] = study
+            if entry:
+                out["entry"] = entry
+        else:
+            out[k] = v
+    moved = [f for f in doc["paper"] if f in ENTRY_FIELDS]
+    done.append("paper -> study" + (f" and entry ({', '.join(moved)})" if moved else "")
+                + ("; paper.study -> study.lab_study" if "study" in doc["paper"] else ""))
+    return out
+
+
 def migrate(doc):
     """(migrated copy, list of changes made, list of things left to do)."""
     import copy
     out = copy.deepcopy(doc)
     done, todo = [], []
+    out = split_paper(out, done)                    # read as the file's own version, before it is raised
     if out.get("schema_version") != SCHEMA_VERSION:
         done.append(f"schema_version {out.get('schema_version')} -> {SCHEMA_VERSION}")
         out["schema_version"] = SCHEMA_VERSION
     evidence = {e.get("id"): e for e in out.get("evidence") or [] if isinstance(e, dict)}
     defs = {d.get("id"): d for d in out.get("definitions") or [] if isinstance(d, dict) and isinstance(d.get("id"), str)}
-    text = paper_text(out)
+    text = claimset_text(out)
     for k in _named_definitions(list(evidence.values()), set(defs)):
         d = defs[k]
         if isinstance(d.get("term"), str) and len(d["term"].strip()) > MAX_SHORT_CHARS and not d.get("symbol") \
@@ -135,7 +165,7 @@ def migrate(doc):
     for coll in ("evidence", "artefacts"):
         for x in out.get(coll) or []:
             if isinstance(x, dict) and "availability" not in x:
-                todo.append(f"{x.get('id')}: give its availability; not_stated when the paper does not say (rule 75)")
+                todo.append(f"{x.get('id')}: give its availability; not_stated when the claimset does not say (rule 75)")
             if coll == "evidence" and isinstance(x, dict) and x.get("profile") != "formal" and not x.get("setup"):
                 todo.append(f"{x.get('id')}: give its setup, the parts of the study by role (rule 61)")
     guarantors = []
@@ -143,7 +173,7 @@ def migrate(doc):
         if isinstance(c, dict) and c.get("type") == "organisation" and \
                 set(c.get("positions") or []) - {"conversion_guarantor"}:
             todo.append(f"{c.get('id')}: an organisation is only ever a conversion guarantor (v0.36); the guarantor "
-                        f"is one person with an ORCID iD; record a funder in paper.declarations or an institution as "
+                        f"is one person with an ORCID iD; record a funder in study.declarations or an institution as "
                         f"a person's affiliation (rule 14)")
         if isinstance(c, dict) and "guarantor" in (c.get("positions") or []):
             guarantors.append(c.get("id"))
@@ -235,9 +265,9 @@ def migrate(doc):
         if isinstance(a, dict) and a.get("kind") == "figure" and "function" not in a:
             todo.append(f"{a.get('id')}: give the figure its function, data_plot, specimen or diagram, and for a "
                         f"data plot the observations it shows (rule 67)")
-    paper = out.get("paper") if isinstance(out.get("paper"), dict) else {}
-    if paper.get("origin") == "native" and "declarations" not in paper:
-        todo.append("paper.declarations: ask the guarantor for funding and competing interests, and record ethics "
+    study = study_of(out)
+    if study.get("origin") == "native" and "declarations" not in study:
+        todo.append("study.declarations: ask the guarantor for funding and competing interests, and record ethics "
                     "and consent where people took part (warning 29)")
     evidence = {as_dict(e).get("id"): as_dict(e) for e in out.get("evidence") or []}
     for c in out.get("claims") or []:
@@ -254,8 +284,8 @@ def migrate(doc):
                 todo.append(f"{c.get('id')}.test.quantities.{name}: binds {len(hits)} observations of "
                             f"{', '.join(e.get('id', '?') for e in evs) or 'no evidence'}; name the result entry or "
                             f"table cell its value was computed from, by its variable and conditions (rule 91)")
-    if paper.get("origin") == "native" and "highlights" not in paper:
-        todo.append("paper.highlights: ask the guarantor which principal claims and own terms a reader should take "
+    if study.get("origin") == "native" and "highlights" not in study:
+        todo.append("study.highlights: ask the guarantor which principal claims and own terms a reader should take "
                     "first, at most five (§3.1, warning 39)")
     return out, done, todo
 
@@ -276,12 +306,19 @@ CITES_RULE = re.compile(r"\b(?:rule|warning) \d+\b")
 def _validation(doc):
     """The report of a submission (or of a correction or revision, when it names the claimset it changes)."""
     from .validate import validate
-    paper = as_dict(doc.get("paper"))
-    return validate(doc, revision=bool(paper.get("id")) and not paper.get("correction_reason"))
+    entry = entry_of(doc)
+    return validate(doc, revision=bool(entry.get("id")) and not entry.get("correction_reason"))
 
 
 def _key(finding):
-    return finding.get("rule"), finding.get("where")
+    """A finding by rule and place, a place in `paper` (v0.46 and earlier) named where v0.47 puts it, so that a
+    warning the file had is not reported as new because its field moved."""
+    where = finding.get("where")
+    if isinstance(where, str) and (where == "paper" or where.startswith(("paper.", "paper["))):
+        head = re.match(r"paper\.([a-z_]+)", where)
+        where = field_path(head.group(1)) + where[len(head.group(0)):] if head else "study" + where[len("paper"):]
+        where = where.replace("other_papers", "other_claimsets")
+    return finding.get("rule"), where
 
 
 def report(original, migrated, todo=()):

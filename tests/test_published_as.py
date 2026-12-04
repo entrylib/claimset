@@ -20,7 +20,7 @@ MANUSCRIPT = {"id": "A99", "kind": "manuscript", "uri": "https://doi.org/10.1016
 def doc(published_as=None, manuscript=None):
     d = copy.deepcopy(NATIVE)
     if published_as is not None:
-        d["paper"]["published_as"] = published_as
+        d["study"]["published_as"] = published_as
     if manuscript:
         d["artefacts"].append(manuscript)
     return d

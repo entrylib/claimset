@@ -97,13 +97,13 @@ def _cmd_studies(args):
 
 
 def _cmd_tag(args):
-    """Mark a version of a paper with a git tag claimset/<study>/<paper>/v<n> (the version as committed)."""
+    """Mark a version of a claimset with a git tag claimset/<study>/<name>/v<n> (the version as committed)."""
     import subprocess
-    from .lab.layout import parse_paper_path
+    from .lab.layout import parse_claimset_path
 
-    parsed = parse_paper_path(args.file)
+    parsed = parse_claimset_path(args.file)
     if parsed is None:
-        print(f"ERROR: {args.file} is not a paper of a study: claimset/<study>/<paper>.claimset.json",
+        print(f"ERROR: {args.file} is not a claimset of a study: claimset/<study>/<name>.claimset.json",
               file=sys.stderr)
         return 1
     folder, study, name = parsed
@@ -190,7 +190,7 @@ def _cmd_renumber(args):
         print(f"ERROR: cannot read {args.file}: {exc}", file=sys.stderr)
         return 1
     if _renumber.published(doc):
-        print(f"ERROR: {args.file} names a published claimset (paper.id or paper.version): its IDs never change "
+        print(f"ERROR: {args.file} names a published claimset (entry.id or entry.version): its IDs never change "
               f"(spec §9, Order and IDs). Place new claims where they belong in the file instead.", file=sys.stderr)
         return 1
     out, mapping = _renumber.renumber(doc)
@@ -210,13 +210,14 @@ def _cmd_migrate(args):
     except (OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: cannot read {args.file}: {exc}", file=sys.stderr)
         return 1
-    paper = doc.get("paper") if isinstance(doc.get("paper"), dict) else {}
-    assigned = [f"paper.{f}" for f in _validate.PLATFORM_PAPER_FIELDS if f in paper]
+    key = "paper" if _validate.has_paper_object(doc) else "entry"
+    entry = _validate.entry_of(doc)
+    assigned = [f"{key}.{f}" for f in _validate.PLATFORM_ENTRY_FIELDS if f in entry]
     if assigned:
-        # A published file never changes; a correction or revision submission names the claimset in paper.id
+        # A published file never changes; a correction or revision submission names the entry in entry.id
         # without the platform's fields (spec §9) and is migrated like any submission.
         print(f"ERROR: {args.file} is a published claimset ({', '.join(assigned)}): published versions never "
-              f"change. Migrate a copy without the fields the platform assigns, keeping paper.id, and submit it as "
+              f"change. Migrate a copy without the fields the platform assigns, keeping {key}.id, and submit it as "
               f"a correction or revision (spec §9).", file=sys.stderr)
         return 1
     out, done, todo = _migrate.migrate(doc)
@@ -257,22 +258,27 @@ def _cmd_migrate(args):
 
 def start_correction(doc):
     """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns,
-    the previous correction's reason and the computed verifiability removed, paper.id kept, and paper.based_on set to
-    the version it is made from. Returns (submission, based_on)."""
+    the previous correction's reason and the computed verifiability removed, entry.id kept, and entry.based_on set to
+    the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
+    version). Returns (submission, based_on)."""
     out = json.loads(json.dumps(doc))
-    paper = out.get("paper") if isinstance(out.get("paper"), dict) else {}
-    if not paper.get("id") or not isinstance(paper.get("version"), int):
-        raise ValueError("not a published claimset: it needs paper.id and paper.version")
-    based_on = f"{paper['id']}@v{paper['version']}"
-    for f in _validate.PLATFORM_PAPER_FIELDS + ("correction_reason",):
-        paper.pop(f, None)
-    if isinstance(paper.get("classification"), dict):
-        paper["classification"].pop("topics", None)             # platform-assigned (§3.1)
+    if _validate.has_paper_object(out):
+        entry = study = out.get("paper") if isinstance(out.get("paper"), dict) else {}
+    else:
+        entry = out.get("entry") if isinstance(out.get("entry"), dict) else {}
+        study = out.get("study") if isinstance(out.get("study"), dict) else {}
+    if not entry.get("id") or not isinstance(entry.get("version"), int):
+        raise ValueError("not a published claimset: it needs entry.id and entry.version")
+    based_on = f"{entry['id']}@v{entry['version']}"
+    for f in _validate.PLATFORM_ENTRY_FIELDS + ("correction_reason",):
+        entry.pop(f, None)
+    if isinstance(study.get("classification"), dict):
+        study["classification"].pop("topics", None)             # platform-assigned (§3.1)
     for c in out.get("claims") or []:
         if isinstance(c, dict):
             c.pop("verifiability", None)                        # computed by the platform (§5)
             c.pop("verifiability_flags", None)
-    paper["based_on"] = based_on
+    entry["based_on"] = based_on
     return out, based_on
 
 
@@ -329,7 +335,7 @@ def _cmd_correct(args):
     with open(args.output, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    print(f"{args.output}: a correction or revision of {based_on} (paper.based_on).")
+    print(f"{args.output}: a correction or revision of {based_on} (entry.based_on).")
     for x in done:
         print(f"changed: {x}")
     if done:
@@ -359,7 +365,7 @@ def _cmd_correct(args):
             print(f"  {aid}: {path}  fetched")
         print("Submit the correction with its package (`claimset package`), which holds these files.")
     print("Make sure it is the current version: a correction made from an older one would undo the versions after it, and "
-          "the platform refuses it. Then make the changes, add paper.correction_reason (a correction) or write the "
+          "the platform refuses it. Then make the changes, add entry.correction_reason (a correction) or write the "
           "response (a revision), and validate.")
     return 1 if failed else 0
 
@@ -383,7 +389,7 @@ def _cmd_package(args):
 def _cmd_submit(args):
     from . import submit as _submit
     try:
-        out = _submit.submit(args.source, args.portal, new_paper=args.new_paper)
+        out = _submit.submit(args.source, args.portal, new_entry=args.new_entry)
     except _submit.SubmitError as exc:
         print(json.dumps({"error": str(exc), **exc.body}, indent=1) if args.json else _submit.describe_error(exc),
               file=sys.stdout if args.json else sys.stderr)
@@ -452,8 +458,8 @@ def _cmd_status(args):
 def build_parser():
     p = argparse.ArgumentParser(
         prog="claimset",
-        description="Tools for Claimset research papers written by and for LLMs, published on EntryLib "
-                    "(https://entrylib.org).",
+        description="Tools for claimsets, the open format for research written by and for LLMs. EntryLib "
+                    "(https://entrylib.org) is the registry where claimsets become entries.",
         epilog="Start here: `claimset guide` says what to do, by situation, and the rules every agent follows.",
     )
     p.add_argument(
@@ -468,14 +474,14 @@ def build_parser():
     v.add_argument("--published", action="store_true",
                    help="check a published file instead of a submission")
     v.add_argument("--revision", action="store_true",
-                   help="the file is a revision submission, naming the claimset it revises in paper.id")
+                   help="the file is a revision submission, naming the entry it revises in entry.id")
     v.add_argument("--json", action="store_true", help="machine-readable report")
     v.set_defaults(func=_cmd_validate)
 
     sf = sub.add_parser("subfields", help="list the OpenAlex subfields a submission may propose (spec §3.1)",
                         description="Print the OpenAlex subfields, one per line as `<ID>  <name>`: all of them, or "
                                     "those whose name holds every word given. The ID goes in "
-                                    "paper.classification.subfield once the guarantor agrees to the name.")
+                                    "study.classification.subfield once the guarantor agrees to the name.")
     sf.add_argument("words", nargs="*", help="words the subfield's name holds, in any case (e.g. statistics)")
     sf.set_defaults(func=_cmd_subfields)
 
@@ -530,12 +536,12 @@ def build_parser():
     _lean.add_arguments(ln)
     ln.set_defaults(func=lambda a: _lean.run(a))
 
-    pv = sub.add_parser("preview", help="required before submitting, and checked: the paper as EntryLib will show "
-                                        "it (its paper view and its record in one page, without the scores), drawn on this "
+    pv = sub.add_parser("preview", help="required before submitting, and checked: the claimset as EntryLib will show "
+                                        "it (its write-up and its record in one page, without the scores), drawn on this "
                                         "machine by entrylib-pages")
     pv.add_argument("file", help="a claimset JSON file, or a submission package (zip or folder)")
     pv.add_argument("--no-open", action="store_true", help="write the page without opening it in a browser")
-    pv.add_argument("--checked", metavar="WORDS", help="record that the person who answers for the paper has checked "
+    pv.add_argument("--checked", metavar="WORDS", help="record that the person who answers for the claimset has checked "
                                                        "the preview drawn of it as it is now, with what they said "
                                                        "(required before submitting; draws nothing)")
     pv.add_argument("--json", action="store_true", help="the page's path as JSON")
@@ -546,8 +552,8 @@ def build_parser():
     sb.add_argument("source", help="a submission package (zip or folder, from `claimset package`), a claimset JSON "
                                    "file, or an https URL where one is deposited")
     sb.add_argument("--portal", help="the platform (default: $CLAIMSET_PORTAL, else https://entrylib.org)")
-    sb.add_argument("--new-paper", action="store_true",
-                    help="a different paper with the same title as one of the guarantor's claimsets, not a duplicate")
+    sb.add_argument("--new-entry", action="store_true",
+                    help="a new entry with the same title as one of the guarantor's entries, not a duplicate of it")
     sb.add_argument("--json", action="store_true", help="the platform's answer as JSON")
     sb.set_defaults(func=_cmd_submit)
 
@@ -560,8 +566,8 @@ def build_parser():
     st.set_defaults(func=_cmd_status)
 
     cr = sub.add_parser("correct", help="start a correction or revision from a published claimset: remove the fields "
-                                        "the platform assigns, keep paper.id and record the version it is made from "
-                                        "in paper.based_on")
+                                        "the platform assigns, keep entry.id and record the version it is made from "
+                                        "in entry.based_on")
     cr.add_argument("file", help="the published claimset JSON file (the current version)")
     cr.add_argument("-o", "--output", required=True, help="write the correction's starting file here")
     cr.add_argument("--no-fetch", action="store_true",
@@ -599,9 +605,9 @@ def build_parser():
     sd.add_argument("--json", action="store_true")
     sd.set_defaults(func=_cmd_studies)
 
-    tg = sub.add_parser("tag", help="mark the committed version of a paper with a git tag "
-                                    "(claimset/<study>/<paper>/v<n>)")
-    tg.add_argument("file", help="claimset/<study>/<paper>.claimset.json")
+    tg = sub.add_parser("tag", help="mark the committed version of a claimset with a git tag "
+                                    "(claimset/<study>/<name>/v<n>)")
+    tg.add_argument("file", help="claimset/<study>/<name>.claimset.json")
     tg.add_argument("-m", "--message", help="tag message")
     tg.set_defaults(func=_cmd_tag)
 

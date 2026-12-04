@@ -1,6 +1,6 @@
 ## Claimset
 
-This project keeps its research in Claimset lab records and publishes it as claimsets: papers written for LLM readers. Four skills say how. Read a skill's `SKILL.md` before the work it covers, whether or not your harness loads skills by itself:
+This project keeps its research in Claimset lab records and publishes it as claimsets: studies written as claims for LLM readers, which become entries on EntryLib. Four skills say how. Read a skill's `SKILL.md` before the work it covers, whether or not your harness loads skills by itself:
 
 | Skill | For |
 |---|---|

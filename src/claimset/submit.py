@@ -1,6 +1,6 @@
 """Submitting to a Claimset platform (EntryLib) and following the submission.
 
-    submit(source, portal, new_paper=False) -> the portal's response (a dict), or SubmitError
+    submit(source, portal, new_entry=False) -> the portal's response (a dict), or SubmitError
     status(submission_id, portal)           -> the submission's state, or SubmitError
     save_record(out, folder)                -> the response kept in .claimset/submissions/<id>.json
     load_record(submission_id, folder)      -> a kept response, or None; the latest with no id
@@ -107,7 +107,7 @@ def _package_file(path):
     if rep is None or rep.errors:
         out.unlink(missing_ok=True)
         raise SubmitError(f"the package of {path} has {len(rep.errors) if rep else 'unreadable'} error(s): "
-                          f"check it with `claimset package {path} -o paper.zip`",
+                          f"check it with `claimset package {path} -o claimset.zip`",
                           {"errors": rep.errors if rep else []})
     return out
 
@@ -124,11 +124,12 @@ def check(path):
     return rep
 
 
-def submit(source, portal=None, new_paper=False):
+def submit(source, portal=None, new_entry=False):
     """Submit `source` (a path, or an https URL of a deposited package or claimset file). Returns the portal's
-    answer: the submission's id, state, status_url and `consent` links."""
+    answer: the submission's id, state, status_url and `consent` links. `new_entry`: the claimset is a new entry
+    although its title is that of one of the guarantor's entries (the platform otherwise takes it for a duplicate)."""
     base = portal_url(portal)
-    query = "?new_paper=true" if new_paper else ""
+    query = "?new_entry=true" if new_entry else ""
     if isinstance(source, str) and source.startswith(("https://", "http://")):
         if not source.startswith("https://"):
             raise SubmitError("the portal fetches https URLs only")
@@ -138,18 +139,18 @@ def submit(source, portal=None, new_paper=False):
     if not path.exists():
         raise SubmitError(f"no such file: {path}")
     check(path)
-    from . import preview as _preview                     # the paper is seen as it will be shown, before it goes
+    from . import preview as _preview                     # the claimset is seen as it will be shown, before it goes
     try:
         doc = _preview.read(path)[0]
     except _preview.PreviewError as exc:
         raise SubmitError(str(exc)) from None
     if not _preview.previewed(doc):
-        raise SubmitError(f"preview it first: `claimset preview {path}` draws the paper as EntryLib will show it; "
+        raise SubmitError(f"preview it first: `claimset preview {path}` draws the claimset as EntryLib will show it; "
                           f"check it with the person who answers for it, then submit (a claimset changed since its "
                           f"preview needs a new one)")
     if not _preview.checked(doc):
         raise SubmitError(f"the preview of {path} has not been checked: show its pages to the person who answers for "
-                          f"the paper, and when they have checked them, record what they said "
+                          f"the claimset, and when they have checked them, record what they said "
                           f"(`claimset preview {path} --checked \"<their words>\"`); then submit")
     packaged = None if path.is_dir() or zipfile.is_zipfile(path) else _package_file(path)
     tmp = _zip_folder(path) if path.is_dir() else packaged

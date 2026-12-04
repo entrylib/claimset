@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.validate import validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 
@@ -82,7 +83,7 @@ class TestInterpreted(unittest.TestCase):
 
     def test_files_of_v0_44_are_not_warned(self):
         d = lab()
-        d["schema_version"] = "0.44"
+        old_shape(d, "0.44")
         for x in d["definitions"]:
             x.pop("short", None)
         claim(d, "C2")["support"][0]["results"] = ["E1.R1"]
@@ -129,7 +130,7 @@ class TestTitleByGuarantor(unittest.TestCase):
             lab = Lab.create(Path(tmp) / "lab", "A working title")
             out = export(lab)
             doc, completion = out["draft"], out["completion"]
-            self.assertEqual(doc["paper"]["title"], "A working title")
-            self.assertEqual(completion[0]["where"], "paper.title")
+            self.assertEqual(doc["study"]["title"], "A working title")
+            self.assertEqual(completion[0]["where"], "study.title")
             self.assertIn("three titles", completion[0]["what"])
             self.assertIn("guarantor", completion[0]["what"])

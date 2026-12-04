@@ -10,6 +10,7 @@ in a folder. The claimset itself holds no address.
 
 import re
 
+from .validate import entry_of, study_of
 from .render import (_artefact, _claim, _corrections, _declarations, _definition, _evidence, _key, _keyed,
                      _is_assumption, _join, _limitation, _open_question, _s, _warrant, inherited_assumptions, key_labels)
 
@@ -28,13 +29,13 @@ def file_name(oid):
     return None
 
 
-class _Paper:
+class _Claimset:
     """The claimset, indexed for the views."""
 
     def __init__(self, doc, base="", whole=None):
         self.doc, self.base = doc, base or ""
         self.whole = whole or f"{self.base}claimset.txt"
-        self.paper = doc.get("paper") if isinstance(doc.get("paper"), dict) else {}
+        self.study, self.entry = study_of(doc), entry_of(doc)
         self.claims = {c["id"]: c for c in doc.get("claims") or [] if isinstance(c, dict) and isinstance(c.get("id"), str)}
         self.defs = {d["id"]: d for d in doc.get("definitions") or [] if isinstance(d, dict) and isinstance(d.get("id"), str)}
         self.evid = {e["id"]: e for e in doc.get("evidence") or [] if isinstance(e, dict) and isinstance(e.get("id"), str)}
@@ -44,7 +45,7 @@ class _Paper:
         self.arts = {a["id"]: a for a in doc.get("artefacts") or [] if isinstance(a, dict) and isinstance(a.get("id"), str)}
         self.questions = {x["id"]: x for x in doc.get("open_questions") or [] if isinstance(x, dict)
                           and isinstance(x.get("id"), str)}
-        self.corrections, self.against = _corrections(self.paper)
+        self.corrections, self.against = _corrections(self.study)
         self.labels = key_labels(doc)
 
     def url(self, oid):
@@ -52,14 +53,14 @@ class _Paper:
         return f"{self.base}{name}" if name else None
 
     def title_line(self, kind, oid=None):
-        version = f"@v{self.paper['version']}" if self.paper.get("version") else ""
+        version = f"@v{self.entry['version']}" if self.entry.get("version") else ""
         what = f"{kind} {oid} of" if oid else kind
-        return " ".join(x for x in (what, f"{self.paper.get('id', '')}{version}".strip(), self.paper.get("title")) if x)
+        return " ".join(x for x in (what, f"{self.entry.get('id', '')}{version}".strip(), self.study.get("title")) if x)
 
     def files_line(self):
         b = self.base
         return (f"FILES{' at ' + b if b else ''}: claim or assumption Cn in Cn.txt, evidence En in En.txt, definition Dn in Dn.txt, "
-                f"references Bn in references.txt, overview.txt; the whole paper: {self.whole}")
+                f"references Bn in references.txt, overview.txt; the whole reading view: {self.whole}")
 
     def corrected(self, oid):
         return [f"  corrected from {self.against} ({_join([c.get('kind'), c.get('where')])}): printed {c.get('printed')}"
@@ -126,8 +127,8 @@ def overview(doc, base="", whole=None, score=None, claim_scores=None):
     (one line each: ID and name; principal claims marked *), its assumptions, the terms it defines, how much else it
     holds, and how to read on. `score` is a line the publisher adds after the title, and `claim_scores` {claim ID:
     text} what it adds beside each claim's ID, in parentheses (scores are a publisher's, not in the file)."""
-    P = _Paper(doc, base, whole)
-    p = P.paper
+    P = _Claimset(doc, base, whole)
+    p = P.study
     head = [P.title_line("OVERVIEW")]
     if score:
         head.append(score)
@@ -193,7 +194,7 @@ def overview(doc, base="", whole=None, score=None, claim_scores=None):
     out += ["", "READ ON (each file names the files of what it cites)"]
     out += [f"  {k}: {P.url(k)}" for k in principal]
     out += [f"  {k}: {P.url(k)}" for k in P.evid]
-    out.append(f"  the whole paper: {P.whole}")
+    out.append(f"  the whole reading view: {P.whole}")
     out.append(HANDOFF)
     return re.sub(r"\n{3,}", "\n\n", _finish(P, out))
 
@@ -292,7 +293,7 @@ def claim_view(doc, claim_id, base="", whole=None):
     cites, in full; its assumptions, the definitions its texts name and the evidence it cites (each table by title with
     the rows cited, each result cited), by name, each in its own file. Raises KeyError for a claim the claimset does
     not have."""
-    P = _Paper(doc, base, whole)
+    P = _Claimset(doc, base, whole)
     c = P.claims[claim_id]
     inherited = inherited_assumptions(c, P.defs, P.evid)
     out = [P.title_line("ASSUMPTION" if _is_assumption(c) else "CLAIM", claim_id), P.files_line(), ""]
@@ -358,7 +359,7 @@ def _reference(b):
 def evidence_view(doc, evidence_id, base="", whole=None):
     """One evidence object whole: its design, results and tables, the files it names, the terms it names (by name,
     each in its own file), the references it cites, and the claims that rest on it."""
-    P = _Paper(doc, base, whole)
+    P = _Claimset(doc, base, whole)
     e = P.evid[evidence_id]
     out = ([P.title_line("EVIDENCE", evidence_id), P.files_line(), ""] + _evidence(e, key_labels(doc))
            + P.corrected(evidence_id))
@@ -380,7 +381,7 @@ def evidence_view(doc, evidence_id, base="", whole=None):
 
 def definition_view(doc, definition_id, base="", whole=None):
     """One definition, with the reference it is taken from and the claims that name it."""
-    P = _Paper(doc, base, whole)
+    P = _Claimset(doc, base, whole)
     d = P.defs[definition_id]
     out = [P.title_line("DEFINITION", definition_id), P.files_line(), ""] + _definition(d) + P.corrected(definition_id)
     src = d.get("source")
@@ -396,7 +397,7 @@ def definition_view(doc, definition_id, base="", whole=None):
 
 def references_view(doc, base="", whole=None):
     """The references, each with the claims that cite it."""
-    P = _Paper(doc, base, whole)
+    P = _Claimset(doc, base, whole)
     out = [P.title_line("REFERENCES"), P.files_line(), ""]
     for b, ref in P.refs.items():
         citing = [k for k, c in P.claims.items()
@@ -408,7 +409,7 @@ def references_view(doc, base="", whole=None):
 
 def files(doc, base="", whole=None, score=None, claim_scores=None):
     """Every split view of a claimset, as {file name: text}."""
-    P = _Paper(doc, base, whole)
+    P = _Claimset(doc, base, whole)
     out = {"overview.txt": overview(doc, base, whole, score, claim_scores)}
     for k in P.claims:
         out[f"{k}.txt"] = claim_view(doc, k, base, whole)

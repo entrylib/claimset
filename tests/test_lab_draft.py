@@ -201,7 +201,7 @@ class TestFormalExport(ExportCase):
                          ("X improves Y, without the factor 200.", self.final, self.pl2))
 
     def test_the_other_formal_verdicts_are_listed_with_the_claim_they_went_into(self):
-        exp = self.out["draft"]["paper"]["exploration"]
+        exp = self.out["draft"]["study"]["exploration"]
         cid = self.claim(self.out, self.final)["id"]
         got = [(x["lab_event"], x["lab_plan"], x["outcome"], x["because"], x.get("into")) for x in exp["not_claimed"]]
         self.assertEqual(got, [(self.h, self.pl1, "supported", "reworded", cid),
@@ -219,7 +219,7 @@ class TestFormalExport(ExportCase):
         self.assertNotIn("not claimed", next(x for x in lines if x.startswith("exploration ")))
         start = lines.index("not claimed (3 formal verdicts that give no claim):")
         listed = lines[start + 1:start + 4]                  # one line each, its wording first (amended 2026-11-20)
-        nc = d["paper"]["exploration"]["not_claimed"]
+        nc = d["study"]["exploration"]["not_claimed"]
         self.assertTrue(all(isinstance(x.get("statement"), str) and x["statement"] for x in nc))
         self.assertEqual(listed, [
             f"  - {nc[0]['statement']} (supported; reworded into {cid}; lab {self.h} under {self.pl1})",
@@ -232,19 +232,19 @@ class TestFormalExport(ExportCase):
         for c in doc["claims"]:
             if c["id"] == old:
                 c["id"] = "C99"
-        for x in doc["paper"]["exploration"]["not_claimed"]:
+        for x in doc["study"]["exploration"]["not_claimed"]:
             if x.get("into") == old:
                 x["into"] = "C99"
         self.assertFalse([m for m in export_check(self.lab, doc) if "exploration" in m])
-        doc["paper"]["exploration"]["not_claimed"].pop()
+        doc["study"]["exploration"]["not_claimed"].pop()
         self.assertTrue([m for m in export_check(self.lab, doc) if "exploration" in m])
 
     def test_a_shortened_statement_still_matches_the_record(self):
         doc = copy.deepcopy(self.out["draft"])
-        for x in doc["paper"]["exploration"]["not_claimed"]:
+        for x in doc["study"]["exploration"]["not_claimed"]:
             x["statement"] = "In a few words"                  # completing the claimset shortens it (2026-11-20)
         self.assertFalse([m for m in export_check(self.lab, doc) if "exploration" in m])
-        doc["paper"]["exploration"]["not_claimed"][0]["outcome"] = "not_supported"
+        doc["study"]["exploration"]["not_claimed"][0]["outcome"] = "not_supported"
         self.assertTrue([m for m in export_check(self.lab, doc) if "exploration" in m])
 
     def test_other_frameworks_keep_one_claim_per_test(self):
@@ -274,7 +274,7 @@ class TestRule99(unittest.TestCase):
         d = self.base()
         cid = next(c["id"] for c in d["claims"] if c.get("hypothesis"))
         entry = {k: (cid if v == "<claim>" else v) for k, v in entry.items()}
-        d["paper"]["exploration"]["not_claimed"] = [entry]
+        d["study"]["exploration"]["not_claimed"] = [entry]
         return [e for e in _validate(d).errors if e["rule"] == "99"]
 
     def test_a_well_formed_entry_passes(self):

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from claimset import cli
 from claimset.validate import SCHEMA_VERSION, validate
+from shapes import old_shape
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -30,9 +31,9 @@ def claim(doc, cid):
 def converted_base():
     """A minimal valid converted claimset, built from the native example."""
     d = load("submission-native.json")
-    d["paper"].pop("autonomy")
-    d["paper"]["origin"] = "converted"
-    d["paper"]["converted_from"] = {
+    d["study"].pop("autonomy")
+    d["study"]["origin"] = "converted"
+    d["study"]["converted_from"] = {
         "source_id": "arXiv:2601.00000", "id_type": "arxiv", "source_version": "v2",
         "source_licence": "CC-BY-4.0",
         "source_authors": [{"name": "B. Scholar", "orcid": "0000-0000-0000-0001"}],
@@ -115,7 +116,7 @@ class TestRulesEveryFile(Base):
             self.assertRule(d, "4")
 
     def test_05_contribution_not_principal(self):
-        self.d["paper"]["contributions"].append("C1")
+        self.d["study"]["contributions"].append("C1")
         self.assertRule(self.d, "5")
 
     def test_06_interpretive_without_warrant(self):
@@ -176,7 +177,7 @@ class TestRulesEveryFile(Base):
 
     def test_17_converted_missing_source(self):
         d = converted_base()
-        del d["paper"]["converted_from"]["source_licence"]
+        del d["study"]["converted_from"]["source_licence"]
         self.assertRule(d, "17")
 
     def test_18_agent_without_model(self):
@@ -184,7 +185,7 @@ class TestRulesEveryFile(Base):
         self.assertRule(self.d, "18")
 
     def test_19_missing_title(self):
-        del self.d["paper"]["title"]
+        del self.d["study"]["title"]
         self.assertRule(self.d, "19")
 
     def test_20_sole_with_two_models(self):
@@ -213,74 +214,74 @@ class TestRulesEveryFile(Base):
 class TestSubmissionAndPublished(Base):
     def test_24_platform_field_in_submission(self):
         d = load("submission-native.json")
-        d["paper"]["date"] = "2026-10-15"
+        d.setdefault("entry", {})["date"] = "2026-10-15"
         self.assertRule(d, "24")
 
     def test_25_id_without_correction(self):
         d = load("submission-native.json")
-        d["paper"]["id"] = "entrylib:2026.000123"
+        d.setdefault("entry", {})["id"] = "entrylib:2026.000123"
         self.assertRule(d, "25")
 
     def test_25_correction_is_valid(self):
         d = load("submission-native.json")
-        d["paper"]["id"] = "entrylib:2026.000123"
-        d["paper"]["correction_reason"] = "The interval in E1 was misreported and is corrected."
+        d.setdefault("entry", {})["id"] = "entrylib:2026.000123"
+        d.setdefault("entry", {})["correction_reason"] = "The interval in E1 was misreported and is corrected."
         self.assertValid(d)
 
     def test_26_correction_without_id(self):
         d = load("submission-native.json")
-        d["paper"]["correction_reason"] = "Something was corrected."
+        d.setdefault("entry", {})["correction_reason"] = "Something was corrected."
         self.assertRule(d, "26")
 
     def test_27_published_missing_id(self):
         d = load("published-native.json")
-        del d["paper"]["id"]
+        del d.setdefault("entry", {})["id"]
         self.assertRule(d, "27", published=True)
 
     def test_28_version_without_previous(self):
         d = load("published-native.json")
-        d["paper"]["version"] = 2
+        d.setdefault("entry", {})["version"] = 2
         self.assertRule(d, "28", published=True)
 
     def test_29_status_without_notice(self):
         d = load("published-native.json")
-        d["paper"]["status"] = "retracted"
+        d.setdefault("entry", {})["status"] = "retracted"
         self.assertRule(d, "29", published=True)
 
     def test_30_converted_same_id_as_source(self):
         d = converted_base()
-        d["paper"]["id"] = "arXiv:2601.00000"
-        d["paper"]["correction_reason"] = "x"
+        d.setdefault("entry", {})["id"] = "arXiv:2601.00000"
+        d.setdefault("entry", {})["correction_reason"] = "x"
         self.assertRule(d, "30")
 
     def test_31_source_licence_forbids_conversion(self):
         for src in ("CC-BY-ND-4.0", "CC-BY-NC-ND-4.0", "LicenseRef-all-rights-reserved"):
             d = converted_base()
-            d["paper"]["converted_from"]["source_licence"] = src
+            d["study"]["converted_from"]["source_licence"] = src
             self.assertRule(d, "31")
 
     def test_31_non_commercial_source_allowed_and_kept(self):
         for src, lic in (("CC-BY-NC-4.0", "CC-BY-NC-4.0"), ("CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"),
                          ("CC-BY-NC-3.0", "CC-BY-NC-3.0"), ("CC-BY-NC-SA-4.0", "CC-BY-NC-SA-4.0")):
             d = converted_base()
-            d["paper"]["converted_from"]["source_licence"] = src
-            d["paper"]["licence"] = lic
+            d["study"]["converted_from"]["source_licence"] = src
+            d["study"]["licence"] = lic
             self.assertNotIn("31", self.rules(d), f"{src} -> {lic}")
 
     def test_31_non_commercial_condition_cannot_be_dropped(self):
         for src, lic in (("CC-BY-NC-4.0", "CC-BY-4.0"), ("CC-BY-NC-4.0", "CC0-1.0"),
                          ("CC-BY-NC-SA-4.0", "CC-BY-NC-4.0"), ("CC-BY-SA-4.0", "CC-BY-4.0")):
             d = converted_base()
-            d["paper"]["converted_from"]["source_licence"] = src
-            d["paper"]["licence"] = lic
+            d["study"]["converted_from"]["source_licence"] = src
+            d["study"]["licence"] = lic
             self.assertRule(d, "31")
 
     def test_31_permissive_source(self):
         for src, lic in (("CC-BY-4.0", "CC-BY-4.0"), ("CC-BY-3.0", "CC-BY-4.0"), ("CC0-1.0", "CC0-1.0"),
                          ("CC-BY-SA-3.0", "CC-BY-SA-4.0")):
             d = converted_base()
-            d["paper"]["converted_from"]["source_licence"] = src
-            d["paper"]["licence"] = lic
+            d["study"]["converted_from"]["source_licence"] = src
+            d["study"]["licence"] = lic
             self.assertNotIn("31", self.rules(d), f"{src} -> {lic}")
 
 
@@ -406,15 +407,15 @@ class TestLabRules(Base):
         self.assertRule(self.d, "43")
 
     def test_44_hypothesis_without_exploration(self):
-        del self.d["paper"]["exploration"]
+        del self.d["study"]["exploration"]
         self.assertRule(self.d, "44")
 
     def test_45_counts_do_not_add_up(self):
-        self.d["paper"]["exploration"]["hypotheses"]["total"] = 99
+        self.d["study"]["exploration"]["hypotheses"]["total"] = 99
         self.assertRule(self.d, "45")
 
     def test_46_more_outcomes_than_tests(self):
-        t = self.d["paper"]["exploration"]["tests"]
+        t = self.d["study"]["exploration"]["tests"]
         t["not_supported"] = 0
         t["total"] = t["supported"] + t["inconclusive"]
         self.assertRule(self.d, "46")
@@ -424,13 +425,13 @@ class TestLabRules(Base):
         for k in ("test", "planned_at", "planned_at_anchor"):
             del c4[k]
         c4["planning"] = "exploratory"
-        h = self.d["paper"]["exploration"]["hypotheses"]
+        h = self.d["study"]["exploration"]["hypotheses"]
         h["not_supported"] = 0
         h["total"] = sum(v for k, v in h.items() if k != "total")
         self.assertRule(self.d, "46")
 
     def test_45_tests_total(self):
-        self.d["paper"]["exploration"]["tests"]["total"] = 7
+        self.d["study"]["exploration"]["tests"]["total"] = 7
         self.assertRule(self.d, "45")
 
     def test_47_confirmatory_without_test(self):
@@ -640,7 +641,7 @@ class TestRulesV015(Base):
 
     def test_49_valid_corrections(self):
         d = converted_base()
-        d["paper"]["converted_from"]["corrections"] = [
+        d["study"]["converted_from"]["corrections"] = [
             {"field": "C1.statement", "where": "p2.3", "printed": "AIC = 2k + 2l", "recorded": "AIC = 2k - 2l",
              "reason": "the sign of the log-likelihood is inverted in Equation (1)"}]
         errors, _ = self.rules(d)
@@ -650,11 +651,11 @@ class TestRulesV015(Base):
         good = {"field": "C1.statement", "where": "p2.3", "printed": "a", "recorded": "b", "reason": "r"}
         for bad in ([dict(good, reason="")], [dict(good, field="C99.statement")], [{"field": "C1"}], "x"):
             d = converted_base()
-            d["paper"]["converted_from"]["corrections"] = bad
+            d["study"]["converted_from"]["corrections"] = bad
             self.assertRule(d, "49")
 
     def test_49_corrections_only_in_converted_papers(self):
-        self.d["paper"]["converted_from"] = {"corrections": []}
+        self.d["study"]["converted_from"] = {"corrections": []}
         self.assertRule(self.d, "49")
 
     def test_50_definition_source(self):
@@ -713,7 +714,7 @@ class TestRulesV016(Base):
 
     def test_52_listed_correction_must_be_marked_inferred(self):
         d = converted_base()
-        d["paper"]["converted_from"]["corrections"] = [
+        d["study"]["converted_from"]["corrections"] = [
             {"field": "C2.statement", "where": "p2.3", "printed": "a", "recorded": "b", "reason": "r"}]
         self.assertRule(d, "52")
         claim(d, "C2")["field_provenance"] = {"statement": "inferred"}
@@ -1407,7 +1408,7 @@ class TestRulesV032(Base):
 
     # ----- rule 69 and warning 29: declarations -----
     def test_69_declarations(self):
-        self.d["paper"]["declarations"] = {
+        self.d["study"]["declarations"] = {
             "funding": [{"funder": "UKRI", "funder_id": "ror:001aqnf71", "award": "EP/X000000/1"}],
             "competing_interests": "None declared.",
             "ethics": [{"body": "Lancaster University FASS REC", "reference": "FL23-001", "decision": "approved"}],
@@ -1416,14 +1417,14 @@ class TestRulesV032(Base):
         for bad in ({"funding": [{"award": "x"}]}, {"ethics": [{"body": "x", "decision": "maybe"}]},
                     {"competing_interests": ""}, {"conflicts": "none"}):
             d = copy.deepcopy(self.d)
-            d["paper"]["declarations"].update(bad)
+            d["study"]["declarations"].update(bad)
             self.assertIn("69", self.errors(d), bad)
 
     def test_w29_native_without_declarations(self):
         self.assertNotIn("W29", self.warnings())
-        self.d["paper"].pop("declarations")
+        self.d["study"].pop("declarations")
         self.assertIn("W29", self.warnings())
-        self.assertNotIn("W29", self.warnings(converted_base()) if "declarations" not in converted_base()["paper"]
+        self.assertNotIn("W29", self.warnings(converted_base()) if "declarations" not in converted_base()["study"]
                          else set())
 
     # ----- rule 70: packages -----
@@ -1636,7 +1637,7 @@ class TestRulesV033(Base):
         definition(self.d, "D2")["assumptions"] = ["C3"]
         self.assertIn("inherits C3", render(self.d))
         definition(self.d, "D2").pop("assumptions")
-        self.d["schema_version"] = "0.32"
+        old_shape(self.d, "0.32")
         _, done, todo = migrate(self.d)
         self.assertIn(f"schema_version 0.32 -> {SCHEMA_VERSION}", done)
         self.assertTrue(any(t.startswith("C2: no longer inherits C3") for t in todo))
@@ -1755,7 +1756,7 @@ class TestMigrate(Base):
     def test_renames_roles_and_lists_what_is_left(self):
         from claimset.migrate import migrate
         d = load("submission-native.json")
-        d["schema_version"] = "0.29"
+        old_shape(d, "0.29")
         e1 = next(e for e in d["evidence"] if e["id"] == "E1")
         e1["setup"] = {"compared": ["D2", "D3"], "data": ["D4"], "design": ["D5"], "measures": ["D1"]}
         definition(d, "D2").pop("kind")
@@ -1765,7 +1766,7 @@ class TestMigrate(Base):
                          {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]})
         from claimset.validate import SCHEMA_VERSION
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)
-        self.assertEqual(len(done), 5)
+        self.assertEqual(len(done), 6)                            # with paper -> study (v0.47)
         self.assertTrue(any(t.startswith("D2") for t in todo))
         self.assertTrue(any(t.startswith("C2") and "rule 64" in t for t in todo))
         self.assertEqual(d["schema_version"], "0.29")          # the input is not changed
@@ -1773,7 +1774,7 @@ class TestMigrate(Base):
     def test_v032_renames_and_lists(self):
         from claimset.migrate import migrate
         d = load("submission-from-lab.json")
-        d["schema_version"] = "0.31"
+        old_shape(d, "0.31")
         definition(d, "D1")["kind"] = "measure"
         ev = d["evidence"][0]
         ev["results"][0] = {("quantity" if k == "variable" else k): v for k, v in ev["results"][0].items()}
@@ -1784,7 +1785,7 @@ class TestMigrate(Base):
         self.assertIn("variable", out["evidence"][0]["results"][0])
         self.assertNotIn("quantity", out["evidence"][0]["results"][0])
         self.assertTrue(any(t.startswith("A9") for t in todo))
-        self.assertTrue(any(t.startswith("paper.declarations") for t in todo))
+        self.assertTrue(any(t.startswith("study.declarations") for t in todo))
 
     def test_cli_refuses_published_file(self):
         import tempfile
@@ -1798,15 +1799,15 @@ class TestMigrate(Base):
         Path(fh.name).unlink()
 
     def test_cli_migrates_a_correction(self):
-        """A correction names the published claimset in paper.id without the platform's fields: it is migrated
-        (issue #145)."""
+        """A correction names the published claimset in paper.id (entry.id from v0.47) without the platform's fields:
+        it is migrated (issue #145)."""
         import tempfile
-        from claimset.validate import PLATFORM_PAPER_FIELDS, SCHEMA_VERSION
+        from claimset.validate import PLATFORM_ENTRY_FIELDS, SCHEMA_VERSION
         d = load("published-native.json")
-        for f in PLATFORM_PAPER_FIELDS:
-            d["paper"].pop(f, None)
-        d["paper"]["correction_reason"] = "Corrects a value read from the wrong table row."
-        d["schema_version"] = "0.42"
+        for f in PLATFORM_ENTRY_FIELDS:
+            d["entry"].pop(f, None)
+        d["entry"]["correction_reason"] = "Corrects a value read from the wrong table row."
+        old_shape(d, "0.42")
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "correction.json", Path(tmp) / "migrated.json"
             src.write_text(json.dumps(d), encoding="utf-8")
@@ -1814,7 +1815,7 @@ class TestMigrate(Base):
                 cli.main(["migrate", str(src), "-o", str(out)])
             migrated = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(migrated["schema_version"], SCHEMA_VERSION)
-        self.assertEqual(migrated["paper"]["id"], d["paper"]["id"])
+        self.assertEqual(migrated["entry"]["id"], d["paper"]["id"])
 
 
 class TestRulesV031(Base):
@@ -1888,7 +1889,7 @@ class TestRulesV035(Base):
 
     def test_76_provisional_identifier_is_valid(self):
         d = load("published-native.json")
-        d["paper"]["id"] = "entrylib:2026.000123"
+        d.setdefault("entry", {})["id"] = "entrylib:2026.000123"
         self.assertValid(d, published=True)
 
     def test_76_doi_identifier_is_valid(self):
@@ -1897,13 +1898,13 @@ class TestRulesV035(Base):
     def test_76_malformed_paper_id(self):
         for bad in ("doi:10.0000/x", "entrylib:26.123", "entrylib:2026.123", "entrylib:2026.000123@v2", 123):
             d = load("published-native.json")
-            d["paper"]["id"] = bad
+            d.setdefault("entry", {})["id"] = bad
             self.assertRule(d, "76", published=True)
 
     def test_76_correction_names_a_provisional_identifier(self):
         d = load("submission-native.json")
-        d["paper"]["id"] = "entrylib:2026.000123"
-        d["paper"]["correction_reason"] = "The interval in E1 was misreported and is corrected."
+        d.setdefault("entry", {})["id"] = "entrylib:2026.000123"
+        d.setdefault("entry", {})["correction_reason"] = "The interval in E1 was misreported and is corrected."
         self.assertValid(d)
 
     def test_76_claimset_relation_targets(self):
@@ -2066,7 +2067,7 @@ class TestRulesV036(Base):
 
     def test_17_at_most_one_guarantor_in_a_converted_paper(self):
         d = converted_base()
-        d["paper"]["converted_from"]["source_authors"].append({"name": "D. Scholar", "orcid": "0000-0000-0000-0004"})
+        d["study"]["converted_from"]["source_authors"].append({"name": "D. Scholar", "orcid": "0000-0000-0000-0004"})
         for i, orcid in ((4, "0000-0000-0000-0001"), (5, "0000-0000-0000-0004")):
             d["contributors"].append({"id": f"P{i}", "type": "human", "name": "Source author", "orcid": orcid,
                                       "positions": ["guarantor"], "credit_roles": ["validation"]})

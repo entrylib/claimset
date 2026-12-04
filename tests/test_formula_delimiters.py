@@ -41,10 +41,10 @@ class TestFormulaDelimiters(unittest.TestCase):
     def test_an_unpaired_sign_is_warned(self):
         self.assertEqual(stray_dollar("It costs $5 and $x$ grows."), "a dollar sign without its pair")
         d = copy.deepcopy(EXAMPLE)
-        d["paper"]["summary"] = "A price of $5 rises."
+        d["study"]["summary"] = "A price of $5 rises."
         d["definitions"][0]["symbol"] = "$x"
         self.assertEqual({w["where"] for w in warned(d)},
-                         {"paper.summary", f"definitions:{d['definitions'][0]['id']}.symbol"})
+                         {"study.summary", f"definitions:{d['definitions'][0]['id']}.symbol"})
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.validate import SCHEMA_VERSION, baseline_version, schema_version_tuple, validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 COMPAT = ROOT / "tests" / "compat"
 
@@ -51,7 +52,7 @@ class TestRule79(unittest.TestCase):
 
     def test_an_older_version_is_refused_with_migrate(self):
         doc = example()
-        doc["schema_version"] = "0.36"
+        old_shape(doc, "0.36")
         report = validate(doc)
         self.assertIn("79", rules(report))
         self.assertIn("claimset migrate", str(report.errors))
@@ -78,7 +79,7 @@ class TestBaseline(unittest.TestCase):
 
     def test_an_earlier_version_is_refused(self):
         doc = example()
-        doc["schema_version"] = "0.38"
+        doc["schema_version"] = "0.38"                      # the rules it is checked by are the current ones
         report = validate(doc)
         self.assertEqual(rules(report), {"79"})
         self.assertIn("claimset migrate", str(report.errors))
@@ -106,10 +107,10 @@ class TestFreezing(unittest.TestCase):
             text = v.read_text(encoding="utf-8")
             text = text.replace(f'SCHEMA_VERSION = "{SCHEMA_VERSION}"', f'SCHEMA_VERSION = "{new}"', 1)
             # a rule of the new version: every file must have a field `novelty_rule`
-            text = text.replace('    for key in ("paper", "contributors", "models", "claims"):',
+            text = text.replace('    for key in ("study", "contributors", "models", "claims"):',
                                 '    if "novelty_rule" not in doc:\n'
                                 '        r.err("99", "novelty_rule", "required from the new version")\n'
-                                '    for key in ("paper", "contributors", "models", "claims"):', 1)
+                                '    for key in ("study", "contributors", "models", "claims"):', 1)
             v.write_text(text, encoding="utf-8")
             script = (
                 "import json, sys\n"

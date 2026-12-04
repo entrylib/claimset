@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 LAB_EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 VARIABLE = "mean relative MASE reduction, method M vs seasonal naive"
@@ -133,10 +134,10 @@ class TestAroundIt(unittest.TestCase):
 
     def test_earlier_versions_have_neither(self):
         d = estimate_doc()
-        d["schema_version"] = "0.41"
+        old_shape(d, "0.41")
         self.assertTrue(errors(d, "42"))
         d = copy.deepcopy(LAB_EXAMPLE)
-        d["schema_version"] = "0.41"
+        old_shape(d, "0.41")
         claim(d)["test"]["flags"] = ["diagnostic_missing"]
         self.assertTrue(errors(d, "47"))
 
@@ -147,7 +148,7 @@ class TestAroundIt(unittest.TestCase):
 
     def test_migrate_from_0_41(self):
         d = copy.deepcopy(LAB_EXAMPLE)
-        d["schema_version"] = "0.41"
+        old_shape(d, "0.41")
         out, done, _todo = migrate(d)
         from claimset.validate import SCHEMA_VERSION
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)

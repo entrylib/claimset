@@ -1,4 +1,4 @@
-"""The subfields of OpenAlex, by their four-digit number: what `paper.classification.subfield` names (claimset
+"""The subfields of OpenAlex, by their four-digit number: what `study.classification.subfield` names (claimset
 specification §3.1). A submission proposes one, as `openalex:subfields/<number>`, and the guarantor confirms it; the
 validator checks that a proposed ID is one of these, and `claimset subfields` prints them.
 

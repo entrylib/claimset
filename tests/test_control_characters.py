@@ -39,10 +39,10 @@ class TestControlCharacters(unittest.TestCase):
 
     def test_other_control_characters(self):
         d = copy.deepcopy(EXAMPLE)
-        d["paper"]["summary"] = "A summary\twith a tab."
+        d["study"]["summary"] = "A summary\twith a tab."
         d["claims"][0]["name"] = "A name\x07 with a bell"
         got = {w["where"]: w["message"] for w in warned(d)}
-        self.assertIn("a tab in the text", got["paper.summary"])        # not taken for LaTeX: no \twith
+        self.assertIn("a tab in the text", got["study.summary"])        # not taken for LaTeX: no \twith
         self.assertIn("U+0007", got[f"claims:{d['claims'][0]['id']}.name"])
 
 

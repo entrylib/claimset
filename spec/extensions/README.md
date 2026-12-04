@@ -2,7 +2,7 @@
 
 ## What an extension is
 
-The claimset core holds what research in every field shares: claims, their evidence, assumptions, limitations and the terms they use. An extension adds what one kind of work needs and the others do not: the codebook of a qualitative study, the search and screening of a literature review, the glosses of linguistic examples. A paper uses every extension its work needs, and none when it needs none. A claimset is complete without its extensions: a reader that does not know one still reads every claim and what it rests on.
+The claimset core holds what research in every field shares: claims, their evidence, assumptions, limitations and the terms they use. An extension adds what one kind of work needs and the others do not: the codebook of a qualitative study, the search and screening of a literature review, the glosses of linguistic examples. A claimset uses every extension its study needs, and none when it needs none. A claimset is complete without its extensions: a reader that does not know one still reads every claim and what it rests on.
 
 ## Using an extension
 
@@ -10,7 +10,7 @@ The claimset core holds what research in every field shares: claims, their evide
 - **In a claimset:** name it in the top-level `extensions`, with the version you follow, and put its fields in `ext` blocks on the objects it extends:
 
   ```json
-  {"schema_version": "0.46", "extensions": {"qualitative": "0.1"},
+  {"schema_version": "0.47", "extensions": {"qualitative": "0.1"},
    "definitions": [{"id": "D4", "term": "arrange for ensemble", "kind": "concept", "definition": "…",
                     "ext": {"qualitative": {"code": {"include": "asks for automatic arranging for named instruments"}}}}]}
   ```
@@ -39,13 +39,13 @@ An extension is registered here before it is used. A validator knows the extensi
 |---|---|---|---|---|
 | `linguistics` | 0.1 (`linguistics-v0.1.md`) | Interlinear glosses of linguistic examples, their segmentation into morphemes, acceptability judgements | result entries with an excerpt value | from v0.38 |
 | `qualitative` | 0.1 (`qualitative-v0.1.md`) | Codebooks, codings and counts of coded material | claimset: definitions (codes), claims (test flags, counts); lab record: terms, plans, runs, and the event type `coding` | from v0.38; lab record from v0.20 |
-| `review` | 0.1 (`review-v0.1.md`) | Literature reviews: the protocol, searches and screening flow; how far each cited work was read; the passages claims rest on; works that disagree | claimset: paper, references, claims; lab record: the event types `protocol`, `search`, `screening` and `extract` | from v0.42; lab record from v0.22 |
+| `review` | 0.1 (`review-v0.1.md`) | Literature reviews: the protocol, searches and screening flow; how far each cited work was read; the passages claims rest on; works that disagree | claimset: study (`paper` before claimset v0.47), references, claims; lab record: the event types `protocol`, `search`, `screening` and `extract` | from v0.42; lab record from v0.22 |
 
 `candidates.md` surveys the extensions the format may need, by kind of work, and the needs found to belong in the core instead (informative).
 
 ## Writing an extension
 
-- **Name** the kind of work, not the discipline (`synthesis`, not `chemistry`): one paper may use several extensions, and one kind of work happens in several disciplines.
+- **Name** the kind of work, not the discipline (`synthesis`, not `chemistry`): one claimset may use several extensions, and one kind of work happens in several disciplines.
 - **Add fields only**, inside `ext.<name>` blocks on the objects the extension lists. Never change what a core field means, add values to a core list, or make a core field required. A file with every block removed must say everything the core says.
 - **Point to the file's objects** by ID (a definition, an artefact, a result); do not repeat them.
 - **Rules** are numbered within the extension (`<name>.1`, `<name>.2`, warnings `<name>.w1`), each with a test: a valid block that passes and a broken one that fails with that rule.

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-linguistics.json").read_text(encoding="utf-8"))
 
@@ -152,7 +153,7 @@ class TestLinguistics(unittest.TestCase):
 class TestGlossMoved(unittest.TestCase):
     def v037(self):
         d = doc()
-        d["schema_version"] = "0.37"
+        old_shape(d, "0.37")
         del d["extensions"]
         r = example(d)
         r["value"]["gloss"] = r.pop("ext")["linguistics"]["gloss"]
@@ -160,7 +161,7 @@ class TestGlossMoved(unittest.TestCase):
 
     def test_a_gloss_in_the_excerpt_is_refused(self):
         d = self.v037()
-        d["schema_version"] = "0.39"
+        old_shape(d, "0.39")
         r = validate(d)
         self.assertEqual(rules(r), ["66"])
         self.assertIn("ext.linguistics.gloss", r.errors[0]["message"])
@@ -242,7 +243,7 @@ class TestQualitative(unittest.TestCase):
 
     def test_migrate_moves_flags_counts_and_quantities(self):
         d, claim = self.doc()
-        d["schema_version"] = "0.37"
+        old_shape(d, "0.37")
         del d["extensions"], claim["ext"]
         claim["test"]["flags"] = ["coded_before_plan"]
         claim["test"]["quantities"] = {k: ({"quantity": v["variable"]} if "variable" in v and k != "n" else v)

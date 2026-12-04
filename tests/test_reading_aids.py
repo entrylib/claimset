@@ -178,9 +178,9 @@ class TestRule104RelationResults(unittest.TestCase):
 class TestWarning45(unittest.TestCase):
     def test_two_hundred_and_fifty_words(self):
         d = doc()
-        d["paper"]["summary"] = " ".join(["word"] * 250)
+        d["study"]["summary"] = " ".join(["word"] * 250)
         self.assertEqual(warned(validate(d), "W45"), [])
-        d["paper"]["summary"] = " ".join(["word"] * 251)
+        d["study"]["summary"] = " ".join(["word"] * 251)
         r = validate(d)
         self.assertEqual(r.errors, [])
         self.assertEqual(len(warned(r, "W45")), 1)

@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-registered.json").read_text(encoding="utf-8"))
 FROM_LAB = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
@@ -173,7 +174,7 @@ class TestDeviations(unittest.TestCase):
 class TestEarlierVersions(unittest.TestCase):
     def v038(self):
         d, c = doc()
-        d["schema_version"] = "0.38"
+        old_shape(d, "0.38")
         c["test"]["registration"] = "https://doi.org/10.17605/OSF.IO/ABCDE"
         c["planned_at_anchor"] = "none"
         del d["references"]
@@ -187,7 +188,7 @@ class TestEarlierVersions(unittest.TestCase):
         self.assertEqual(c["test"]["registration"], "B1")
         self.assertEqual(out["references"], [{"id": "B1", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"}])
         self.assertIn("C2.test.registration: https://doi.org/10.17605/OSF.IO/ABCDE -> reference B1", done)
-        self.assertEqual([t for t in todo if not t.startswith("paper.highlights")], [])   # chosen by the guarantor
+        self.assertEqual([t for t in todo if not t.startswith("study.highlights")], [])   # chosen by the guarantor
 
     def test_migrate_lists_the_archive_of_a_url_registration(self):
         d = self.v038()

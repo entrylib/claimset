@@ -126,7 +126,7 @@ class TestSubmit(unittest.TestCase):
         self.assertEqual(run("preview", str(self.file), "--checked", "Checked, all fine.")[0], 0)
         self.assertEqual(run("submit", str(self.file), "--portal", self.portal)[0], 0)
         changed = json.loads(json.dumps(EXAMPLE))
-        changed["paper"]["title"] += " (revised)"
+        changed["study"]["title"] += " (revised)"
         self.file.write_text(json.dumps(changed))
         code, _, err = run("submit", str(self.file), "--portal", self.portal)
         self.assertEqual(code, 1)                                          # changed since: a new preview
@@ -183,9 +183,9 @@ class TestSubmit(unittest.TestCase):
     def test_a_package_folder_is_sent_as_a_zip(self):
         bag = self.tmp / "bag"
         self.assertEqual(run("package", str(self.file), "-o", str(bag))[0], 0)
-        self.assertEqual(run("submit", str(bag), "--portal", self.portal, "--new-paper")[0], 0)
+        self.assertEqual(run("submit", str(bag), "--portal", self.portal, "--new-entry")[0], 0)
         path, kind, body = FakePortal.received[0]
-        self.assertEqual((path, kind), ("/api/submissions?new_paper=true", "application/zip"))
+        self.assertEqual((path, kind), ("/api/submissions?new_entry=true", "application/zip"))
         self.assertIn("data/paper.claimset.json", zipfile.ZipFile(io.BytesIO(body)).namelist())
 
     def test_by_url(self):
@@ -199,7 +199,7 @@ class TestSubmit(unittest.TestCase):
         self.assertEqual(run("submit", "http://e.org/p.zip", "--portal", self.portal)[0], 1)
 
     def test_refusals(self):
-        bad = dict(EXAMPLE, paper={k: v for k, v in EXAMPLE["paper"].items() if k != "title"})
+        bad = dict(EXAMPLE, study={k: v for k, v in EXAMPLE["study"].items() if k != "title"})
         self.file.write_text(json.dumps(bad))
         code, _, err = run("submit", str(self.file), "--portal", self.portal)
         self.assertEqual(code, 1)
@@ -207,7 +207,7 @@ class TestSubmit(unittest.TestCase):
         self.assertIn("rule", err)
         self.assertEqual(FakePortal.received, [])          # not sent
         dup = json.loads(json.dumps(EXAMPLE))
-        dup["paper"]["title"] = "Duplicate " + dup["paper"]["title"]
+        dup["study"]["title"] = "Duplicate " + dup["study"]["title"]
         self.file.write_text(json.dumps(dup))
         code, _, err = run("submit", str(self.file), "--portal", self.portal)
         self.assertEqual(code, 1)

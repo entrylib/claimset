@@ -1,7 +1,7 @@
-"""`claimset preview`: the paper as EntryLib will show it, drawn on this machine before it is submitted.
+"""`claimset preview`: the claimset as EntryLib will show it, drawn on this machine before it is submitted.
 
 The page is drawn by `entrylib-pages`, the package EntryLib's own site draws its pages with, so the preview is the page
-that will be published (its paper view and its record), without the scores. It is claimset's one dependency, imported
+that will be published (its write-up and its record), without the scores. It is claimset's one dependency, imported
 here alone, so that the rest of the package (and the copies bundled with the skills) runs on the standard library; the
 format package itself draws no page.
 
@@ -12,7 +12,7 @@ format package itself draws no page.
     fingerprint(doc)                              -> what a preview is recorded under
 
 A checked preview is required before `claimset submit` (it refuses a claimset whose preview was not drawn and checked):
-the person who answers for the paper sees it as readers will before it goes, and says so; `--checked` records their
+the person who answers for the claimset sees it as readers will before it goes, and says so; `--checked` records their
 words (an agent records what the person said, never its own judgement). The page holds both views (a switch shows one
 or the other) and embeds its figures, so it shows them wherever it is opened. Both are recorded in .claimset/previews/<fingerprint>.json, beside .claimset/submissions/,
 under a fingerprint of the claimset that `claimset package` does not change (the checksums it writes into the artefacts
@@ -115,7 +115,7 @@ def _embedded(where, default):
 
 
 def preview(path, folder=".", open_pages=False):
-    """Draw the claimset at `path` as EntryLib will show it: one page holding its paper view and its record, with a
+    """Draw the claimset at `path` as EntryLib will show it: one page holding its write-up and its record, with a
     switch between them and its figures embedded, written beside the claimset (for a zip, in a folder made beside it,
     where its files are unpacked); then record the preview. Raises PreviewError."""
     from .validate import validate
@@ -144,7 +144,7 @@ def preview(path, folder=".", open_pages=False):
                     out.write_bytes(z.read(n))
     note = ("<p class=\"muted\">Drawn by <code>claimset preview</code> on this machine, without the scores "
             "(<code>claimset score</code> gives them). Check every claim, its evidence and its figures as a reader "
-            "will see them before submitting: the switch above shows the paper and its record.</p>")
+            "will see them before submitting: the switch above shows the write-up and its record.</p>")
     html = entrylib_pages.preview_page(doc, fmt=FORMAT, note=note,
                                        file_url=_embedded(where, entrylib_pages.file_url))
     out = Path(where) / f"{stem}.preview.html"
@@ -184,17 +184,17 @@ def previewed(doc, folder="."):
 
 
 def check(path, said, folder="."):
-    """Record that the person who answers for the paper has checked the preview of the claimset at `path`, as it is
+    """Record that the person who answers for the claimset has checked the preview of the claimset at `path`, as it is
     now, with what they said. Raises PreviewError if it has not been previewed, or nothing was said."""
     said = (said or "").strip()
     if not said:
-        raise PreviewError("record what the person who answers for the paper said when they checked the preview: "
+        raise PreviewError("record what the person who answers for the claimset said when they checked the preview: "
                            "--checked \"<their words>\"")
     doc = read(path)[0]
     rec = Path(folder) / RECORDS / f"{fingerprint(doc)}.json"
     if not rec.is_file():
         raise PreviewError(f"{path} has not been previewed as it is now: `claimset preview {path}` draws it; show it "
-                           f"to the person who answers for the paper, then record their check")
+                           f"to the person who answers for the claimset, then record their check")
     try:
         data = json.loads(rec.read_text(encoding="utf-8"))
         data["checked"] = {"said": said, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
@@ -214,9 +214,9 @@ def checked(doc, folder="."):
 
 
 def describe(out, path):
-    return (f"The paper as EntryLib will show it (without the scores), its paper view and its record in one page, "
+    return (f"The claimset as EntryLib will show it (without the scores), its write-up and its record in one page, "
             f"with a switch between them and its figures embedded:\n  {out['page']}\nShow it to the person who "
-            f"answers for the paper. When they have checked it, record what they said:\n"
+            f"answers for the claimset. When they have checked it, record what they said:\n"
             f"  claimset preview {path} --checked \"<their words>\"\n`claimset submit` takes the claimset then, not "
             f"before. A change to it needs a new preview and a new check.")
 

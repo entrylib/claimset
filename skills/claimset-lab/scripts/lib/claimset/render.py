@@ -1,7 +1,7 @@
 """The reading view: a plain-text rendering of a claimset for reading models (spec §2.3).
 
 The view is derived mechanically from a valid claimset file. It keeps what a reader needs to
-understand, use or challenge the paper's claims, and leaves out what serves tools, audit and
+understand, use or challenge the claimset's claims, and leaves out what serves tools, audit and
 publication (provenance, source spans, availability, artefact locations and licences,
 contributors, models, lab identifiers). It adds nothing: every line comes from a field of the file.
 
@@ -16,7 +16,7 @@ import contextvars
 import decimal
 import json
 
-from .validate import MAX_SHORT_CHARS, inherited_assumptions, paper_text, shorten_term
+from .validate import MAX_SHORT_CHARS, claimset_text, inherited_assumptions, other_claimsets, shorten_term, study_of
 
 
 
@@ -224,7 +224,7 @@ def key_labels(doc):
             if isinstance(d.get(f), str) and d[f].strip():
                 label = " ".join(d[f].split())
                 if f == "term" and len(label) > MAX_SHORT_CHARS:
-                    text = paper_text(doc) if text is None else text
+                    text = claimset_text(doc) if text is None else text
                     short = shorten_term(label, text)
                     if short:
                         shortened[d["id"]] = (short, label)
@@ -286,7 +286,7 @@ def _definition(d):
         line += f" [source {_s(d['source']) if not isinstance(d['source'], dict) else d['source'].get('target')}]"
     lines = [line + _ext(d)]
     tables = [t for t in d.get("tables") or [] if isinstance(t, dict)] if isinstance(d.get("tables"), list) else []
-    for i, t in enumerate(tables, 1):                  # the tables the paper specifies the term by (§3.2, 2026-11-23)
+    for i, t in enumerate(tables, 1):                  # the tables the claimset specifies the term by (§3.2, 2026-11-23)
         lines.append(f"  table {i}: {_cell(t.get('description'))}")
         if isinstance(t.get("columns"), list):
             lines.append("  | " + " | ".join(_cell(c) for c in t["columns"]) + " |")
@@ -566,7 +566,7 @@ def not_claimed_line(x):
 
 def exploration_words(e, listed=False):
     """The reading view's exploration line, in words (spec §2.3): questions, hypotheses, tests and runs counted,
-    the lab record, and what the paper covers of its lab. `listed`: leave out the verdicts that give no claim, which
+    the lab record, and what the claimset covers of its lab. `listed`: leave out the verdicts that give no claim, which
     the reading view lists one per line after it."""
     out = []
     q = e.get("questions")
@@ -582,10 +582,10 @@ def exploration_words(e, listed=False):
         whole = [f"{lab['questions']} questions"] if isinstance(lab.get("questions"), int) else []
         whole += [x for x in (_counted(k, lab.get(k)) for k in ("hypotheses", "tests")) if x]
         others = "; ".join(f"{o.get('name')} ({', '.join(str(x) for x in o.get('questions') or [])})"
-                           for o in cov.get("other_papers") or [] if isinstance(o, dict))
+                           for o in other_claimsets(e) if isinstance(o, dict))
         out.append("covers " + (mine or "part of its lab")
                    + (f" (the whole lab: {', '.join(whole)})" if whole else "")
-                   + (f"; other papers from the lab: {others}" if others else ""))
+                   + (f"; other claimsets from the lab: {others}" if others else ""))
     nc = [x for x in e.get("not_claimed") or [] if isinstance(x, dict)] if isinstance(e.get("not_claimed"), list) \
         else []
     if nc and not listed:      # the formal verdicts that give no claim (spec §3.1.1, as amended on 2026-11-17)
@@ -608,7 +608,7 @@ def _corrections(p):
 
 def render(doc):
     """The reading view of a claimset, as a string."""
-    p = doc.get("paper") or {}
+    p = study_of(doc)
     out = [f"CLAIMSET {p.get('title', '')}"]
     if isinstance(p.get("summary"), str) and p["summary"].strip():
         out.append("summary " + " ".join(p["summary"].split()))
@@ -629,7 +629,7 @@ def render(doc):
     out.append(_join(meta))
     sections = [s for s in p.get("sections") or [] if isinstance(s, dict) and isinstance(s.get("title"), str)
                 and isinstance(s.get("claims"), list)] if isinstance(p.get("sections"), list) else []
-    if sections:                                       # the order the paper is read in (§3.1)
+    if sections:                                       # the order the claimset is read in (§3.1)
         out.append("sections")
         out += [f"  {i}. {' '.join(sec['title'].split())}: {', '.join(str(x) for x in sec['claims'])}"
                 for i, sec in enumerate(sections, 1)]

@@ -90,7 +90,7 @@ def review_rv1(v1):
 
 def revision_v2(v1):
     d = rv._content(v1)
-    d["paper"]["id"] = DOI
+    d.setdefault("entry", {})["id"] = DOI
     claims = {c["id"]: c for c in d["claims"]}
     claims["C2"]["statement"] = ("[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive "
                                  "method]] on every store network series of the [[D4:UK monthly retail sales]].")
@@ -126,11 +126,11 @@ def response_rp1(v1, rv1):
 def publish(record_dir, n, submission, previous, response):
     """What the platform does at publication (claimset §2.2, revision §5.3), enough for the record."""
     d = copy.deepcopy(submission)
-    paper = d["paper"]
-    paper.update(id=DOI, version=n, previous_version=f"{DOI}@v{n - 1}", status="active", date="2026-10-30",
-                 changes=[op for op, _ in rv.patch(previous, submission, response)],
-                 answers=f"{DOI}@v{n}/{response['id']}")
-    paper.setdefault("classification", {}).update({k: previous["paper"]["classification"][k]
+    d.setdefault("entry", {}).update(id=DOI, version=n, previous_version=f"{DOI}@v{n - 1}", status="active",
+                                     date="2026-10-30",
+                                     changes=[op for op, _ in rv.patch(previous, submission, response)],
+                                     answers=f"{DOI}@v{n}/{response['id']}")
+    d["study"].setdefault("classification", {}).update({k: previous["study"]["classification"][k]
                                                    for k in ("subfield", "topics")})
     rep = validate(d, published=True)
     for c in d["claims"]:
@@ -204,17 +204,17 @@ class TestClaimsetRules(RecordCase):
         self.assertEqual(rules(validate(self.v2)), ["25"])
         self.assertEqual(validate(self.v2, revision=True).errors, [])
         broken = copy.deepcopy(self.v2)
-        broken["paper"]["correction_reason"] = "x"
+        broken.setdefault("entry", {})["correction_reason"] = "x"
         self.assertEqual(rules(validate(broken, revision=True)), ["25"])
 
     def test_rule_59(self):
         pub = self.publish_v2()
         self.assertEqual(validate(pub, published=True).errors, [])
         bad = copy.deepcopy(pub)
-        bad["paper"]["answers"] = f"{DOI}@v1/RP1"
+        bad.setdefault("entry", {})["answers"] = f"{DOI}@v1/RP1"
         self.assertEqual(rules(validate(bad, published=True)), ["59"])
         bad = copy.deepcopy(pub)
-        bad["paper"]["changes"][0]["addresses"] = ["RV1.c3"]
+        bad.setdefault("entry", {})["changes"][0]["addresses"] = ["RV1.c3"]
         self.assertEqual(rules(validate(bad, published=True)), ["59"])
 
     def test_rule_59_test_addresses(self):
@@ -469,15 +469,15 @@ class TestRevisionCheck(RecordCase):
 
     def test_r14_names_the_claimset(self):
         bad = copy.deepcopy(self.v2)
-        bad["paper"]["id"] = "doi:10.0000/claimset.2026.000999"
+        bad.setdefault("entry", {})["id"] = "doi:10.0000/claimset.2026.000999"
         self.assertEqual(rules(self.check(v2=bad)), ["R14"])
 
     def test_r15_every_change_is_answered_or_explained(self):
         v2 = copy.deepcopy(self.v2)
-        v2["paper"]["title"] += " (revised)"
+        v2["study"]["title"] += " (revised)"
         self.assertEqual(rules(self.check(v2=v2)), ["R15"])
         rp1 = copy.deepcopy(self.rp1)
-        rp1["other_changes"] = [{"path": "paper.title", "reason": "Title names the revision."}]
+        rp1["other_changes"] = [{"path": "study.title", "reason": "Title names the revision."}]
         self.assertEqual(self.check(v2=v2, rp1=rp1).errors, [])
 
     def test_r16_removed_ids_are_not_reused(self):
@@ -490,7 +490,7 @@ class TestRevisionCheck(RecordCase):
         pub3 = copy.deepcopy(self.pub2)
         pub3["limitations"] = [l for l in pub3["limitations"] if l["id"] != "L2"]
         next(c for c in pub3["claims"] if c["id"] == "C2")["limitations"] = ["L1"]
-        pub3["paper"].update(version=3, previous_version=f"{DOI}@v2", answers=f"{DOI}@v3/RP2")
+        pub3["entry"].update(version=3, previous_version=f"{DOI}@v2", answers=f"{DOI}@v3/RP2")
         write(self.dir / "v3" / "claimset.json", pub3)
         rec = self.record()
         v4 = copy.deepcopy(self.v2)          # brings L2 back

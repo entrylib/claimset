@@ -19,6 +19,7 @@ from claimset.validate import validate
 
 from test_lab_export import ExportCase
 from test_planned_estimates import VARIABLE, claim, errors, estimate_doc
+from shapes import old_shape
 
 GRID = """
 import json, os, sys
@@ -61,7 +62,7 @@ class TestTheValidator(unittest.TestCase):
 
     def test_a_file_of_v0_43_keeps_its_rules(self):
         d = self.table_doc()
-        d["schema_version"] = "0.43"
+        old_shape(d, "0.43")
         self.assertTrue(errors(d, "96"))                       # table is not a key of v0.43
 
     def test_the_reading_view_says_so(self):
@@ -69,7 +70,7 @@ class TestTheValidator(unittest.TestCase):
 
     def test_migrate_lists_estimands_that_match_several(self):
         d = estimate_doc()
-        d["schema_version"] = "0.43"
+        old_shape(d, "0.43")
         claim(d)["estimate"]["estimands"] = {"d": {"variable": VARIABLE}}
         claim(d)["support"].append({"kind": "empirical_quant", "evidence": "E1", "results": ["E1.R1"]})
         out, _done, todo = migrate(d)
@@ -101,12 +102,12 @@ class TestTheLab(ExportCase):
         self.assertIn("was 0.4", c["statement"])
         self.assertTrue(any("table estimand" in t["what"] for t in out["completion"]))
         draft = out["draft"]
-        draft["paper"]["licence"] = "CC-BY-4.0"
+        draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
         c["role"] = "principal"
         c["about"] = {"subject": "X", "relation": "chosen at", "object": "Y", "comparator": None, "conditions": []}
         c["scope"] = {"conditions": ["the grid"]}
-        draft["paper"]["contributions"] = [c["id"]]
+        draft["study"]["contributions"] = [c["id"]]
         self.assertEqual([e for e in validate(draft).errors if e["rule"] == "96"], [])
         self.assertEqual(check(self.lab, draft), [])
 

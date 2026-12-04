@@ -205,7 +205,7 @@ class TestReworded(VoidCase):
         void = {"plan": self.pl1, "repeated_by": pl, "defects": [self.dv1], "analysis_reworded": True}
         self.add("decision", {"text": WHY, "affects": [self.pl1, pl], "void": void}, by=self.human)
         out = export(self.lab)
-        entry = out["draft"]["paper"]["exploration"]["not_claimed"][0]
+        entry = out["draft"]["study"]["exploration"]["not_claimed"][0]
         self.assertEqual(entry["because"], "defective")
         self.assertIn(f'{self.pl1} planned "Mean relative reduction."', entry["why"])
         self.assertIn(f'{pl} planned "The relative reduction, averaged over the series."', entry["why"])
@@ -226,7 +226,7 @@ class TestVoidExport(VoidCase):
         self.assertEqual(plans, [self.pl2])
 
     def test_it_is_listed_with_its_runs_and_the_repeats_claim(self):
-        exp = self.draft["paper"]["exploration"]
+        exp = self.draft["study"]["exploration"]
         cid = self.claim(self.out, self.h)["id"]
         self.assertEqual(exp["not_claimed"], [{
             "lab_event": self.h, "lab_plan": self.pl1, "outcome": "not_supported", "because": "defective",
@@ -257,11 +257,11 @@ class TestVoidExport(VoidCase):
         for c in doc["claims"]:
             if c["id"] == old:
                 c["id"] = "C9"
-        doc["paper"]["exploration"]["not_claimed"][0].update(into="C9", statement="X improves Y")
+        doc["study"]["exploration"]["not_claimed"][0].update(into="C9", statement="X improves Y")
         for li in doc["limitations"]:
             li["affects"] = ["C9" if a == old else a for a in li["affects"]]
         self.assertEqual(export_check(self.lab, doc), [])
-        doc["paper"]["exploration"]["not_claimed"][0]["runs"] = []
+        doc["study"]["exploration"]["not_claimed"][0]["runs"] = []
         self.assertTrue([m for m in export_check(self.lab, doc) if "exploration" in m])
 
     def test_the_cli_check(self):
@@ -288,7 +288,7 @@ class TestVoidChain(VoidCase):
         out = export(self.lab)
         cid = self.claim(out, self.h)["id"]
         self.assertEqual([(c.get("test") or {}).get("lab_plan") for c in out["draft"]["claims"]], [pl3])
-        nc = out["draft"]["paper"]["exploration"]["not_claimed"]
+        nc = out["draft"]["study"]["exploration"]["not_claimed"]
         self.assertEqual([(x["lab_plan"], x["into"], x["runs"]) for x in nc],
                          [(self.pl1, cid, [self.rn1]), (self.pl2, cid, [self.rn2])])
         lims = [x for x in out["draft"]["limitations"] if cid in x["affects"]]
@@ -314,7 +314,7 @@ class TestVoidEstimation(ExportCase):
         out = export(self.lab)
         claims = [c for c in out["draft"]["claims"] if c.get("estimate")]
         self.assertEqual([c["estimate"]["lab_plan"] for c in claims], [pl2])
-        nc = out["draft"]["paper"]["exploration"]["not_claimed"]
+        nc = out["draft"]["study"]["exploration"]["not_claimed"]
         self.assertEqual(nc, [{"lab_event": self.q, "lab_plan": pl1, "because": "defective", "into": claims[0]["id"],
                                "runs": [rn1], "why": f"{WHY} {DEFECT}", "statement": "Does X help?"}])
         self.assertTrue(claims[0].get("limitations"))

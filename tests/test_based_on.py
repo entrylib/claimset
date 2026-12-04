@@ -15,18 +15,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset import cli  # noqa: E402
-from claimset.validate import PLATFORM_PAPER_FIELDS, SCHEMA_VERSION, validate  # noqa: E402
+from claimset.validate import PLATFORM_ENTRY_FIELDS, SCHEMA_VERSION, validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 PUBLISHED = json.loads((ROOT / "examples" / "published-native.json").read_text(encoding="utf-8"))
-ID = PUBLISHED["paper"]["id"]
+ID = PUBLISHED["entry"]["id"]
 
 
-def correction(**paper):
+def correction(**entry):
     d = copy.deepcopy(PUBLISHED)
-    for f in PLATFORM_PAPER_FIELDS:
-        d["paper"].pop(f, None)
-    d["paper"]["correction_reason"] = "Corrects a value read from the wrong table row."
-    d["paper"].update(paper)
+    for f in PLATFORM_ENTRY_FIELDS:
+        d["entry"].pop(f, None)
+    d["entry"]["correction_reason"] = "Corrects a value read from the wrong table row."
+    d["entry"].update(entry)
     return d
 
 
@@ -47,10 +48,10 @@ class TestRule107(unittest.TestCase):
 
     def test_a_published_file_names_an_earlier_version(self):
         d = copy.deepcopy(PUBLISHED)
-        d["paper"]["version"] = 2
-        d["paper"]["based_on"] = f"{ID}@v1"
+        d.setdefault("entry", {})["version"] = 2
+        d.setdefault("entry", {})["based_on"] = f"{ID}@v1"
         self.assertNotIn("107", rules(validate(d, published=True)))
-        d["paper"]["based_on"] = f"{ID}@v2"
+        d.setdefault("entry", {})["based_on"] = f"{ID}@v2"
         self.assertIn("107", rules(validate(d, published=True)))
 
     def test_a_correction_without_it_is_warned(self):
@@ -74,23 +75,23 @@ class TestCorrectCommand(unittest.TestCase):
 
     def test_starts_a_correction_from_the_current_version(self):
         doc = copy.deepcopy(PUBLISHED)
-        doc["paper"]["version"] = 3
-        doc["paper"]["correction_reason"] = "the reason of version 3"
+        doc.setdefault("entry", {})["version"] = 3
+        doc.setdefault("entry", {})["correction_reason"] = "the reason of version 3"
         code, out = self.run_correct(doc)
         self.assertEqual(code, 0)
-        paper = out["paper"]
-        self.assertEqual(paper["id"], ID)
-        self.assertEqual(paper["based_on"], f"{ID}@v3")
-        for f in PLATFORM_PAPER_FIELDS + ("correction_reason",):
-            self.assertNotIn(f, paper)
-        self.assertNotIn("topics", paper.get("classification", {}))
+        entry = out["entry"]
+        self.assertEqual(entry["id"], ID)
+        self.assertEqual(entry["based_on"], f"{ID}@v3")
+        for f in PLATFORM_ENTRY_FIELDS + ("correction_reason",):
+            self.assertNotIn(f, entry)
+        self.assertNotIn("topics", out["study"].get("classification", {}))
         self.assertFalse(any("verifiability" in c for c in out["claims"]))
-        paper["correction_reason"] = "Corrects a value read from the wrong table row."
+        entry["correction_reason"] = "Corrects a value read from the wrong table row."
         self.assertEqual(validate(out).errors, [])
 
     def test_migrates_an_older_file(self):
         doc = copy.deepcopy(PUBLISHED)
-        doc["schema_version"] = "0.42"
+        old_shape(doc, "0.42")
         code, out = self.run_correct(doc)
         self.assertEqual(code, 0)
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)

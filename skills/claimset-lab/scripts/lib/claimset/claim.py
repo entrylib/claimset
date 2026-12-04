@@ -3,11 +3,13 @@
 A bundle holds the claim, the claims it depends on, and the definitions, evidence, limitations, warrants, artefacts and
 references they cite, found by following the IDs the claim cites and, in turn, those objects cite. Another claim is
 pulled in only through `depends_on` and `assumptions` (of the claim, or of a definition or evidence it rests on); a
-relation to another claim of the paper keeps its target's ID without pulling the claim in. The reading view of one
+relation to another claim of the claimset keeps its target's ID without pulling the claim in. The reading view of one
 claim is its file among the split views (views.claim_view).
 """
 
 import re
+
+from .validate import entry_of, study_of
 
 #: Lists of a claimset whose objects a bundle may hold, in reading order.
 LISTS = ("claims", "definitions", "evidence", "warrants", "limitations", "artefacts", "references")
@@ -32,7 +34,7 @@ def _ids_in(x, known, skip_keys=()):
 
 
 def claim_bundle(doc, claim_id):
-    """The bundle of one claim: a dict with the paper's header, the claim's ID, and the objects it rests on. Raises
+    """The bundle of one claim: a dict with the claimset's header, the claim's ID, and the objects it rests on. Raises
     KeyError if the claimset has no such claim."""
     where = {}
     for lst in LISTS:
@@ -51,10 +53,10 @@ def claim_bundle(doc, claim_id):
         cited = {i for i in _ids_in(obj, where, skip_keys=("id", "relations")) if where[i][0] != "claims"}
         cited |= {i for k in CLAIM_LINKS for i in obj.get(k) or [] if isinstance(i, str) and i in where}
         queue += sorted(cited - keep)
-    paper = doc.get("paper") or {}
+    study, entry = study_of(doc), entry_of(doc)
     out = {"bundle_of": claim_id, "schema_version": doc.get("schema_version"),
-           "paper": {k: paper[k] for k in ("id", "version", "title", "licence", "status", "date", "status_notice",
-                                            "converted_from") if k in paper}}
+           "study": {k: study[k] for k in ("title", "licence", "converted_from") if k in study},
+           "entry": {k: entry[k] for k in ("id", "version", "status", "date", "status_notice") if k in entry}}
     if doc.get("extensions"):
         out["extensions"] = doc["extensions"]
     for lst in LISTS:
