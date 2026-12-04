@@ -182,7 +182,7 @@ class TestMapping(ExportCase):
 
     def test_completion_list_names_decisions(self):
         text = self.todo(self.out)
-        for needle in ("paper.licence", "paper.contributions", "paper.autonomy", "negative result", "guarantor",
+        for needle in ("study.licence", "study.contributions", "study.autonomy", "negative result", "guarantor",
                        "profile", "definitions: check the definitions", "as the code of the runs implements it",
                        ".about: give the about", ".setup: give the setup"):
             self.assertIn(needle, text)
@@ -618,7 +618,7 @@ class TestExportCheck(TestMapping):
         doc["study"]["exploration"]["lab_record"] = "A99"
         self.assertEqual(check(self.lab, doc), [])
         doc["study"]["exploration"]["lab_record"] = next(a["id"] for a in doc["artefacts"] if a["id"] != "A99")
-        self.assertTrue(any(f.startswith("paper.exploration is") for f in check(self.lab, doc)))
+        self.assertTrue(any(f.startswith("study.exploration is") for f in check(self.lab, doc)))
 
     def test_the_research_agents_model_stays(self):
         from claimset.lab.export import check

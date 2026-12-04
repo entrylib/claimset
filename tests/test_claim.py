@@ -30,6 +30,25 @@ class TestBundle(unittest.TestCase):
         self.assertEqual(b["study"]["title"], NATIVE["study"]["title"])
         self.assertNotIn("contributors", b)
 
+    def test_bundle_of_an_older_file(self):
+        """A bundle is written in the v0.47 layout but keeps the file's schema_version; study_of and entry_of read it
+        by its layout, so a bundle of a v0.44 or v0.46 file still gives the entry's identifier and version."""
+        from claimset import entry_of, study_of
+        for v in ("0.44", "0.46"):
+            for f in sorted((ROOT / "tests" / "compat" / v).glob("*.json")):
+                old = json.loads(f.read_text(encoding="utf-8"))
+                claim = next((c["id"] for c in old.get("claims") or [] if isinstance(c, dict)), None)
+                if not isinstance(old.get("paper"), dict) or claim is None:
+                    continue
+                old["paper"].update(id="2026.000001", version=2)
+                with self.subTest(file=f"{v}/{f.name}"):
+                    b = claim_bundle(old, claim)
+                    self.assertEqual(b["schema_version"], old["schema_version"])
+                    self.assertNotIn("paper", b)
+                    self.assertEqual((entry_of(b)["id"], entry_of(b)["version"]), ("2026.000001", 2))
+                    self.assertEqual(study_of(b)["title"], old["paper"]["title"])
+                    self.assertEqual(entry_of(old)["id"], "2026.000001")     # the file itself, in the old layout
+
     def test_only_what_is_cited(self):
         d = copy.deepcopy(NATIVE)
         d["definitions"].append({"id": "D99", "term": "unused", "kind": "concept", "definition": "Not cited."})

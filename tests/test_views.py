@@ -72,7 +72,7 @@ class TestOverview(unittest.TestCase):
         self.assertRegex(text, r"\n  C2\* ")
         self.assertIn(f"  C2: {BASE}C2.txt", text)
         self.assertIn(f"  E1: {BASE}E1.txt", text)
-        self.assertIn(f"the whole paper: {WHOLE}", text)
+        self.assertIn(f"the whole reading view: {WHOLE}", text)
         self.assertNotIn(f"{BASE}C4.txt", text)               # only principal claims are linked in full
         self.assertIn("give the person you are helping the addresses of the files", text.splitlines()[-1])
         self.assertIn("let them choose which to paste back to you", text.splitlines()[-1])
@@ -174,7 +174,7 @@ class TestOtherViews(unittest.TestCase):
         doc = load("submission-native.json")
         text = views.overview(doc)
         self.assertIn("  C2: C2.txt", text)
-        self.assertIn("the whole paper: claimset.txt", text)
+        self.assertIn("the whole reading view: claimset.txt", text)
 
 
 class TestCli(unittest.TestCase):

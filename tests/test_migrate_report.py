@@ -122,7 +122,7 @@ class TestCommand(unittest.TestCase):
         code, out, _ = run("migrate", self.write(d), "--json")
         rep = json.loads(out)
         self.assertEqual((code, rules(rep["must_change"]), rep["changed"]),
-                         (1, ["91"], [f"schema_version 0.40 -> {NOW}"]))
+                         (1, ["91"], ["paper -> study", f"schema_version 0.40 -> {NOW}"]))
 
     def test_a_clean_migration(self):
         code, out, _ = run("migrate", self.write(load("0.40", "submission-from-lab.json")))

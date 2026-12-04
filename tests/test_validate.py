@@ -1766,7 +1766,7 @@ class TestMigrate(Base):
                          {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]})
         from claimset.validate import SCHEMA_VERSION
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)
-        self.assertEqual(len(done), 5)
+        self.assertEqual(len(done), 6)                            # with paper -> study (v0.47)
         self.assertTrue(any(t.startswith("D2") for t in todo))
         self.assertTrue(any(t.startswith("C2") and "rule 64" in t for t in todo))
         self.assertEqual(d["schema_version"], "0.29")          # the input is not changed
@@ -1779,13 +1779,13 @@ class TestMigrate(Base):
         ev = d["evidence"][0]
         ev["results"][0] = {("quantity" if k == "variable" else k): v for k, v in ev["results"][0].items()}
         d["artefacts"].append({"id": "A9", "kind": "figure", "description": "A plot."})
-        d["study"].pop("declarations")
+        d["paper"].pop("declarations")
         out, done, todo = migrate(d)
         self.assertEqual(definition(out, "D1")["kind"], "variable")
         self.assertIn("variable", out["evidence"][0]["results"][0])
         self.assertNotIn("quantity", out["evidence"][0]["results"][0])
         self.assertTrue(any(t.startswith("A9") for t in todo))
-        self.assertTrue(any(t.startswith("paper.declarations") for t in todo))
+        self.assertTrue(any(t.startswith("study.declarations") for t in todo))
 
     def test_cli_refuses_published_file(self):
         import tempfile

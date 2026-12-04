@@ -164,7 +164,7 @@ class TestRule108DefinitionTables(unittest.TestCase):
 
     def test_the_reading_view_prints_the_table(self):
         view = render(doc(tables=[TABLE]))
-        self.assertIn("D2 [method] method M: The forecasting method studied in this paper, as implemented in version "
+        self.assertIn("D2 [method] method M: The forecasting method studied here, as implemented in version "
                       "1.0 of the code.\n"
                       "  table 1: The blocks of the matrices of each restriction of the model.\n"
                       "  | Restriction | $W$ | $F$ | $G$ |\n"

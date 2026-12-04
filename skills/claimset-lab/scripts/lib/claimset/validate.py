@@ -87,33 +87,38 @@ def has_paper_object(doc):
     return "paper" in doc and "study" not in doc
 
 
+def _paper_layout(doc):
+    """Whether a claimset is laid out as before v0.47, with `study` and `entry` in one object, `paper`: decided by
+    the layout, not the declared version, so that a file in the new layout that keeps an older `schema_version` (a
+    claim bundle of an older file) is read as it is laid out. Which layout a version requires is the validator's."""
+    return isinstance(doc.get("paper"), dict) and not isinstance(doc.get("study"), dict)
+
+
 def study_of(doc):
     """What a claimset says of its study (§3.1), for a file of any version: `study` (from v0.47), or the fields of
-    `paper` that are not the entry's, with `study` as `lab_study` (v0.46 and earlier). {} when there is none. The
+    `paper` that are not the entry's, with `study` as `lab_study` (v0.46 and earlier). Read by the file's layout,
+    whatever version it declares. {} when there is none. The
     objects inside are the file's own, not copies; nested keys are as the file writes them (an old file's
     `exploration.covers` has `other_papers`)."""
     if not isinstance(doc, dict):
         return {}
-    if not has_paper_object(doc):
+    if not _paper_layout(doc):
         s = doc.get("study")
         return s if isinstance(s, dict) else {}
     p = doc.get("paper")
-    if not isinstance(p, dict):
-        return {}
     out = {("lab_study" if k == "study" else k): v for k, v in p.items() if k not in ENTRY_FIELDS}
     return out
 
 
 def entry_of(doc):
     """What makes a claimset an entry (§3.1), for a file of any version: `entry` (from v0.47), or the entry's fields
-    of `paper` (v0.46 and earlier). {} when there is none (a first submission)."""
+    of `paper` (v0.46 and earlier). Read by the file's layout, whatever version it declares. {} when there is none (a first submission)."""
     if not isinstance(doc, dict):
         return {}
-    if not has_paper_object(doc):
+    if not _paper_layout(doc):
         e = doc.get("entry")
         return e if isinstance(e, dict) else {}
-    p = doc.get("paper")
-    return {k: v for k, v in p.items() if k in ENTRY_FIELDS} if isinstance(p, dict) else {}
+    return {k: v for k, v in doc["paper"].items() if k in ENTRY_FIELDS}
 
 
 def other_claimsets(exploration):

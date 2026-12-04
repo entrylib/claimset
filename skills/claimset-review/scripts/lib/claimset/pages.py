@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from . import render
 from .subfields import SUBFIELDS
-from .validate import entry_of, study_of
+from .validate import ENTRY_FIELDS, entry_of, study_of
 
 
 def verifiability(doc):
@@ -29,4 +29,5 @@ def subfield_name(sid):
 FORMAT = SimpleNamespace(
     number=render.number, interval=render.interval, uncertainty=render.uncertainty, value=render.value,
     statistic=render.statistic, statistic_note=render.statistic_note, DIGITS=render.DIGITS,
-    verifiability=verifiability, subfield_name=subfield_name, study_of=study_of, entry_of=entry_of)
+    verifiability=verifiability, subfield_name=subfield_name, study_of=study_of, entry_of=entry_of,
+    ENTRY_FIELDS=ENTRY_FIELDS)

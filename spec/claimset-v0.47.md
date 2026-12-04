@@ -2174,7 +2174,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
   ],
   "definitions": [
     {"id": "D1", "term": "forecast skill", "kind": "variable", "definition": "Relative reduction in mean absolute scaled error against a seasonal naive benchmark, averaged over series and horizons."},
-    {"id": "D2", "term": "method M", "kind": "method", "definition": "The forecasting method studied in this claimset, as implemented in version 1.0 of the code."},
+    {"id": "D2", "term": "method M", "kind": "method", "definition": "The forecasting method studied here, as implemented in version 1.0 of the code."},
     {"id": "D3", "term": "seasonal naive method", "kind": "method", "definition": "Forecasts each month by the value of the same month one year earlier."},
     {"id": "D4", "term": "UK monthly retail sales", "kind": "data", "definition": "1,200 monthly sales series of one UK retailer's store network, 2010-2024, each with at least 36 observations."},
     {"id": "D5", "term": "rolling-origin evaluation", "kind": "design", "definition": "Rolling origin with forecasts for horizons 1 to 12 months from each origin."}
@@ -2302,7 +2302,7 @@ declarations funding: none | competing interests: None declared.
 
 DEFINITIONS
 D1 [variable] forecast skill: Relative reduction in mean absolute scaled error against a seasonal naive benchmark, averaged over series and horizons.
-D2 [method] method M: The forecasting method studied in this claimset, as implemented in version 1.0 of the code.
+D2 [method] method M: The forecasting method studied here, as implemented in version 1.0 of the code.
 D3 [method] seasonal naive method: Forecasts each month by the value of the same month one year earlier. [source B1]
 D4 [data] UK monthly retail sales: 1,200 monthly sales series of one UK retailer's store network, 2010-2024, each with at least 36 observations.
 D5 [design] rolling-origin evaluation: Rolling origin with forecasts for horizons 1 to 12 months from each origin.

@@ -57,7 +57,9 @@ def split_paper(doc, done):
     """v0.47 (§3.1): the object `paper` becomes `study` and `entry`, in place of it, keeping the file's order."""
     if not isinstance(doc.get("paper"), dict) or "study" in doc:
         return doc
-    study, entry = study_of(doc), entry_of(doc)
+    p = doc["paper"]                       # read as a paper whatever version the file declares
+    study = {("lab_study" if k == "study" else k): v for k, v in p.items() if k not in ENTRY_FIELDS}
+    entry = {k: v for k, v in p.items() if k in ENTRY_FIELDS}
     exploration = study.get("exploration")
     covers = exploration.get("covers") if isinstance(exploration, dict) else None
     if isinstance(covers, dict) and "other_papers" in covers:
