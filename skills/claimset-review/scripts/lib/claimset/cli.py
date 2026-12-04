@@ -217,8 +217,9 @@ def _cmd_migrate(args):
         # A published file never changes; a correction or revision submission names the entry in entry.id
         # without the platform's fields (spec §9) and is migrated like any submission.
         print(f"ERROR: {args.file} is a published claimset ({', '.join(assigned)}): published versions never "
-              f"change. Migrate a copy without the fields the platform assigns, keeping {key}.id, and submit it as "
-              f"a correction or revision (spec §9).", file=sys.stderr)
+              f"change. Start a new version with `claimset correct {args.file} -o correction.json`, which migrates it: a "
+              f"correction, or a revision when it answers unresolved review comments (`claimset revision start`; "
+              f"spec §9).", file=sys.stderr)
         return 1
     out, done, todo = _migrate.migrate(doc)
     rep = _migrate.report(doc, out, todo)
@@ -328,25 +329,38 @@ def _cmd_correct(args):
     except ValueError as exc:
         print(f"ERROR: {args.file}: {exc}", file=sys.stderr)
         return 1
+    failed = write_new_version(out, based_on, args.output, args.no_fetch, "correction")
+    print("Make sure it is the current version: a correction made from an older one would undo the versions after it, and "
+          "the platform refuses it. Then make the changes, add entry.correction_reason, and validate. A new version is "
+          "a correction unless it answers unresolved review comments; those are answered by a revision, started "
+          "with `claimset revision start` (spec §9).")
+    return 1 if failed else 0
+
+
+def write_new_version(out, based_on, output, no_fetch=False, kind="correction"):
+    """Write the start of a new version (`start_correction`'s result) to `output`: migrated to the current
+    specification, with the files of tables named by their path in the package and fetched (unless `no_fetch`).
+    `kind` names it in the messages: "correction" or "revision". Returns the IDs of the artefacts whose files
+    could not be fetched."""
     done = []
     if out.get("schema_version") != _validate.SCHEMA_VERSION:
         out, done, _todo = _migrate.migrate(out)
     files = table_files_to_package(out)
-    with open(args.output, "w", encoding="utf-8") as fh:
+    with open(output, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    print(f"{args.output}: a correction or revision of {based_on} (entry.based_on).")
+    print(f"{output}: a {kind} of {based_on} (entry.based_on).")
     for x in done:
         print(f"changed: {x}")
     if done:
-        print(f"Run `claimset migrate {args.output}` to see what the current specification asks beyond these changes.")
+        print(f"Run `claimset migrate {output}` to see what the current specification asks beyond these changes.")
     failed = []
     if files:
-        root = Path(args.output).resolve().parent
+        root = Path(output).resolve().parent
         print(f"{len(files)} table file(s) named again by their path in the package (spec §3.4, rule 106):")
         for aid, url, path, version in files:
             target = root / path
-            if args.no_fetch:
+            if no_fetch:
                 print(f"  {aid}: {path}  (fetch it from {url})")
                 continue
             try:
@@ -363,11 +377,8 @@ def _cmd_correct(args):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             print(f"  {aid}: {path}  fetched")
-        print("Submit the correction with its package (`claimset package`), which holds these files.")
-    print("Make sure it is the current version: a correction made from an older one would undo the versions after it, and "
-          "the platform refuses it. Then make the changes, add entry.correction_reason (a correction) or write the "
-          "response (a revision), and validate.")
-    return 1 if failed else 0
+        print(f"Submit the {kind} with its package (`claimset package`), which holds these files.")
+    return failed
 
 
 def _cmd_package(args):
@@ -565,9 +576,10 @@ def build_parser():
     st.add_argument("--json", action="store_true", help="the platform's answer as JSON")
     st.set_defaults(func=_cmd_status)
 
-    cr = sub.add_parser("correct", help="start a correction or revision from a published claimset: remove the fields "
-                                        "the platform assigns, keep entry.id and record the version it is made from "
-                                        "in entry.based_on")
+    cr = sub.add_parser("correct", help="start a new version (a correction) from a published claimset: remove the "
+                                        "fields the platform assigns, keep entry.id and record the version it is made "
+                                        "from in entry.based_on. A version that answers unresolved review comments is "
+                                        "a revision: `claimset revision start`")
     cr.add_argument("file", help="the published claimset JSON file (the current version)")
     cr.add_argument("-o", "--output", required=True, help="write the correction's starting file here")
     cr.add_argument("--no-fetch", action="store_true",

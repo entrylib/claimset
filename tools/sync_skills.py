@@ -45,12 +45,12 @@ COPIES = {
         ("spec/extensions/linguistics-v0.1.md", "skills/claimset-lab/references/extensions/linguistics-v0.1.md"),
         ("spec/extensions/qualitative-v0.1.md", "skills/claimset-lab/references/extensions/qualitative-v0.1.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-lab/references/extensions/review-v0.1.md"),
-        ("spec/claimset-revision-v0.7.md", "skills/claimset-lab/references/revision-v0.7.md"),
+        ("spec/claimset-revision-v0.8.md", "skills/claimset-lab/references/revision-v0.8.md"),
     ],
     "claimset-revise": [
         ("src/claimset", "skills/claimset-revise/scripts/lib/claimset"),   # the whole package
         ("skills/claimset-lab/scripts/claimset", "skills/claimset-revise/scripts/claimset"),
-        ("spec/claimset-revision-v0.7.md", "skills/claimset-revise/references/revision-v0.7.md"),
+        ("spec/claimset-revision-v0.8.md", "skills/claimset-revise/references/revision-v0.8.md"),
         ("spec/claimset-v0.47.md", "skills/claimset-revise/references/spec-v0.47.md"),
         ("spec/extensions/README.md", "skills/claimset-revise/references/extensions/README.md"),
         ("spec/extensions/linguistics-v0.1.md", "skills/claimset-revise/references/extensions/linguistics-v0.1.md"),
@@ -61,7 +61,7 @@ COPIES = {
     "claimset-review": [
         ("src/claimset", "skills/claimset-review/scripts/lib/claimset"),   # the whole package
         ("skills/claimset-lab/scripts/claimset", "skills/claimset-review/scripts/claimset"),
-        ("spec/claimset-revision-v0.7.md", "skills/claimset-review/references/revision-v0.7.md"),
+        ("spec/claimset-revision-v0.8.md", "skills/claimset-review/references/revision-v0.8.md"),
         ("spec/claimset-v0.47.md", "skills/claimset-review/references/spec-v0.47.md"),
         ("spec/extensions/README.md", "skills/claimset-review/references/extensions/README.md"),
         ("spec/extensions/linguistics-v0.1.md", "skills/claimset-review/references/extensions/linguistics-v0.1.md"),
@@ -79,7 +79,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.1.md", "src/claimset/data/spec/extensions/qualitative-v0.1.md"),
         ("spec/extensions/review-v0.1.md", "src/claimset/data/spec/extensions/review-v0.1.md"),
         ("spec/lab-record-v0.24.md", "src/claimset/data/spec/lab-record-v0.24.md"),
-        ("spec/claimset-revision-v0.7.md", "src/claimset/data/spec/claimset-revision-v0.7.md"),
+        ("spec/claimset-revision-v0.8.md", "src/claimset/data/spec/claimset-revision-v0.8.md"),
         ("examples/submission-native.json", "src/claimset/data/examples/submission-native.json"),
         ("examples/published-native.json", "src/claimset/data/examples/published-native.json"),
         ("examples/submission-from-lab.json", "src/claimset/data/examples/submission-from-lab.json"),

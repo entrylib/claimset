@@ -8,7 +8,8 @@ A claimset's record is a folder in the layout of the platform's registry (revisi
 
 `Record` reads it and works out the state of every review comment (§6) and the latest scores the reviewer gave
 (§7). The functions below check reviews and resolutions (R1-R7, R18), check a revision submission with its
-response (R8-R17), draft a response and compute the patch the platform records (§5.3). Scores are given by the
+response (R8-R17, R20), draft a response and compute the patch the platform records (§5.3). A revision answers
+unresolved review comments; with none to answer, a new version is a correction (`nothing_to_answer`). Scores are given by the
 platform's reviewer against the portal's rubric; this module only checks that each rests on comments. The
 command line is `claimset revision ...`.
 """
@@ -31,6 +32,9 @@ SEVERITIES = ("could_reverse", "could_bias_magnitude", "reduces_precision", "red
               "presentation")
 STATES = ("open", "resolved", "withdrawn", "upheld", "limited", "disputed")
 UNRESOLVED = ("open", "upheld", "limited", "disputed")
+#: The `schema_version` of a response this package writes (revision spec v0.8). R20 applies from "0.2"; a response
+#: of "0.1" is checked by the rules of v0.7 (claimset spec §2.6).
+RESPONSE_VERSION = "0.2"
 RESPONSES = ("changed", "rebutted", "accepted_as_limitation", "test_challenged", "declined")
 KINDS = ("initial", "re_review", "additional")
 NO_TEST = ("presentation", "validation")
@@ -975,6 +979,15 @@ def check_revision(record, revision, response, lab=None):
     ids_rev = object_ids(revision)
     ids_prev = object_ids(prev_doc)
     entries = [e for e in _as_list(response.get("entries")) if isinstance(e, dict)]
+    # R20 (v0.8): a revision answers at least one unresolved comment; a response of 0.1 is only warned (W-R5)
+    if not due or not _as_list(response.get("entries")):
+        why = (f"v{cur.n} has no unresolved review comments, so a new version is a correction (claimset §9): "
+               f"`claimset correct`, with entry.correction_reason" if not due else
+               "a revision answers at least one unresolved comment: entries is empty")
+        if _response_version(response) >= (0, 2):
+            r.err("R20", "entries", why)
+        else:
+            r.warn("W-R5", "entries", why)
     answered = {}
     for i, e in enumerate(entries):
         w = f"entries[{i}]"
@@ -1087,6 +1100,22 @@ def _strong_rebuttal(cid, evidence, revision, lab_file):
     return False
 
 
+def _response_version(response):
+    """A response's `schema_version` as a tuple of numbers; (0, 1) when it is missing or not a version."""
+    m = re.match(r"^(\d+)\.(\d+)$", str(_as_dict(response).get("schema_version")))
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 1)
+
+
+def nothing_to_answer(record):
+    """The refusal to start, draft or check a revision of an entry with no unresolved review comments (revision
+    spec §5, R20): one sentence naming the command that starts a correction. None when there are comments to
+    answer."""
+    if record.unresolved():
+        return None
+    return (f"This entry has no unresolved review comments, so a new version is a correction: "
+            f"claimset correct {record.current.folder / 'claimset.json'} -o correction.json")
+
+
 # ---------------------------------------------------------------- drafting a response
 
 def respond(record, revision, lab=None):
@@ -1102,7 +1131,7 @@ def respond(record, revision, lab=None):
     used = set()
     numbers = [_num(v.response.get("id")) for v in record.versions.values() if v.response]
     reviews = {f"{record.vid(n)}/{d.get('id')}": d for k, n, d in record.documents() if k == "review"}
-    response = {"schema": "claimset-response", "schema_version": "0.1", "id": f"RP{max(numbers or [0]) + 1}",
+    response = {"schema": "claimset-response", "schema_version": RESPONSE_VERSION, "id": f"RP{max(numbers or [0]) + 1}",
                 "revises": {"version": record.vid(cur.n), "hash": cur.hash},
                 "responds_to": [{"review": rv, "hash": doc_hash(reviews[rv])}
                                 for rv in sorted({c.review for c in due.values()}, key=lambda x: _num(x.rsplit("/", 1)[1]))],
@@ -1145,7 +1174,9 @@ def respond(record, revision, lab=None):
         used.update(_entry_paths(entry))
         response["entries"].append(entry)
     for f in changed:
-        if f != "schema_version" and not any(covers(p, f) for p in used):
+        if f in ("entry.based_on", "paper.based_on"):
+            response["other_changes"].append({"path": f, "reason": "the version this revision is made from"})
+        elif f != "schema_version" and not any(covers(p, f) for p in used):
             response["other_changes"].append({"path": f, "reason": ""})
             todo.append(f"other_changes {f}: give the reason for this change, or list it under the comment it answers")
     return response, todo
@@ -1208,7 +1239,9 @@ def cmd_status(args):
         if c.unresolved and c.test:
             print(f"    test: {_test_line(c.test)}")
     if due:
-        print("A revision answers every comment marked *: `claimset revision respond`.")
+        print("A revision answers every comment marked *: `claimset revision start`.")
+    else:
+        print("No comment is unresolved: a new version of this entry is a correction (`claimset correct`).")
     return 0
 
 
@@ -1219,8 +1252,41 @@ def cmd_check_review(args):
     return 1 if rep.errors else 0
 
 
+def _refuse_without_comments(rec):
+    msg = nothing_to_answer(rec)
+    if msg:
+        raise RevisionError(msg)
+
+
+def cmd_start(args):
+    from . import cli as _cli               # cli imports this module
+    rec = Record(args.record)
+    _refuse_without_comments(rec)
+    cur = rec.current
+    out, based_on = _cli.start_correction(cur.claimset)
+    output = Path(args.output)
+    failed = _cli.write_new_version(out, based_on, str(output), args.no_fetch, "revision")
+    draft = _load(output)
+    response, todo = respond(rec, draft)
+    resp_path = Path(args.response) if args.response else output.with_name("response.json")
+    resp_path.write_text(json.dumps(response, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    due = rec.unresolved()
+    print(f"{resp_path}: a draft response with an entry for each of the {len(due)} unresolved comments "
+          f"({', '.join(short(k) for k in due)}).")
+    print("Next:")
+    print(f"  1. `claimset revision status {args.record}`: read each comment, its test and the claims it names.")
+    print(f"  2. Change {output} to meet the comments you accept; keep every ID (revision §2).")
+    print(f"  3. `claimset revision respond {args.record} --revision {output} -o {resp_path}`: draft the response "
+          f"again from your changes, then complete each entry (changed, rebutted, accepted_as_limitation, "
+          f"test_challenged or declined).")
+    print(f"  4. `claimset revision check {args.record} --revision {output} --response {resp_path}`, then submit "
+          f"both.")
+    return 1 if failed else 0
+
+
 def cmd_respond(args):
     rec = Record(args.record)
+    _refuse_without_comments(rec)
     response, todo = respond(rec, _load(args.revision), lab=args.lab)
     text = json.dumps(response, ensure_ascii=False, indent=2) + "\n"
     if args.output:
@@ -1237,7 +1303,10 @@ def cmd_respond(args):
 
 def cmd_check(args):
     rec = Record(args.record)
-    rep, ops = check_revision(rec, _load(args.revision), _load(args.response), lab=args.lab)
+    response = _load(args.response)
+    if _response_version(response) >= (0, 2):
+        _refuse_without_comments(rec)         # R20; a response of 0.1 is checked by v0.7's rules (W-R5)
+    rep, ops = check_revision(rec, _load(args.revision), response, lab=args.lab)
     _print_report(rep, args.json, {"changes": ops})
     if not args.json and not rep.errors:
         print(f"The platform will record {len(ops)} changes from v{rec.current.n} "
@@ -1268,6 +1337,17 @@ def add_parser(sub):
     s = p.add_subparsers(dest="revision_command", metavar="action")
     s.required = True
 
+    a = s.add_parser("start", help="start a revision, which answers the unresolved review comments of an entry: "
+                                   "write the revision's starting file from the current version and a draft "
+                                   "response with an entry for each comment. With no unresolved comment, a new "
+                                   "version is a correction (`claimset correct`), and this refuses")
+    a.add_argument("record", help="the entry's record folder (v1/, v2/, … as in the registry)")
+    a.add_argument("-o", "--output", default="revision.json", help="write the revision here (default: revision.json)")
+    a.add_argument("--response", help="write the draft response here (default: response.json beside the revision)")
+    a.add_argument("--no-fetch", action="store_true",
+                   help="do not fetch the files of tables held in a file; list them, with where to fetch each")
+    a.set_defaults(func=_run(cmd_start))
+
     a = s.add_parser("status", help="the comments on a claimset and their states; what a revision must answer")
     a.add_argument("record", help="the claimset's record folder (v1/, v2/, … as in the registry)")
     a.add_argument("--json", action="store_true")
@@ -1286,7 +1366,7 @@ def add_parser(sub):
     a.add_argument("-o", "--output", help="write the draft here (default: standard output)")
     a.set_defaults(func=_run(cmd_respond))
 
-    a = s.add_parser("check", help="check a revision submission: claimset, response and lab record (R8-R17)")
+    a = s.add_parser("check", help="check a revision submission: claimset, response and lab record (R8-R17, R20)")
     a.add_argument("record")
     a.add_argument("--revision", required=True)
     a.add_argument("--response", required=True)
