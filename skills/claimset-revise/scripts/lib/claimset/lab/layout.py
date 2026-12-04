@@ -1,11 +1,11 @@
-"""Where studies, labs and papers live in a repository (lab record spec §3).
+"""Where studies, labs and claimsets live in a repository (lab record spec §3).
 
     claimset/
       <study>/
         lab/                       the lab record of the study
         code/                      code only this study uses (optional)
-        <paper>.claimset.json      papers drawn from the study, with their reading views
-        <paper>.claimset.txt
+        <name>.claimset.json       claimsets drawn from the study, with their reading views
+        <name>.claimset.txt
 
 A study is one lab with the questions it records; a repository can hold several. Tools find the lab
 of a command from `--lab`, `$CLAIMSET_LAB`, `--study` or `$CLAIMSET_STUDY`, the only study in the
@@ -20,7 +20,7 @@ from pathlib import Path
 from .core import NAME_RE, LabError
 
 FOLDER = "claimset"
-PAPER_SUFFIX = ".claimset.json"
+CLAIMSET_SUFFIX = ".claimset.json"
 VIEW_SUFFIX = ".claimset.txt"
 
 CODE_FOLDER = "claimset-code"
@@ -134,15 +134,15 @@ def add_ignores(top):
     return added
 
 
-def paper_path(study, name, lab_root=None):
+def claimset_path(study, name, lab_root=None):
     """claimset/<study>/<name>.claimset.json: beside the lab when it is in its study's folder, else under the
     repository (or working directory)."""
-    check_name(name, "paper")
+    check_name(name, "claimset")
     if lab_root is not None:
         r = Path(lab_root).resolve()
         if r.name == "lab" and r.parent.parent.name == FOLDER and r.parent.name == study:
-            return r.parent / f"{name}{PAPER_SUFFIX}"
-    return study_dir(study) / f"{name}{PAPER_SUFFIX}"
+            return r.parent / f"{name}{CLAIMSET_SUFFIX}"
+    return study_dir(study) / f"{name}{CLAIMSET_SUFFIX}"
 
 
 def studies_top(lab_root):
@@ -154,12 +154,12 @@ def studies_top(lab_root):
     return None
 
 
-def parse_paper_path(path):
-    """(claimset folder, study, paper name) for a path claimset/<study>/<name>.claimset.json, else None."""
+def parse_claimset_path(path):
+    """(claimset folder, study, claimset name) for a path claimset/<study>/<name>.claimset.json, else None."""
     p = Path(path).resolve()
-    if not p.name.endswith(PAPER_SUFFIX) or p.parent.parent.name != FOLDER:
+    if not p.name.endswith(CLAIMSET_SUFFIX) or p.parent.parent.name != FOLDER:
         return None
-    name = p.name[:-len(PAPER_SUFFIX)]
+    name = p.name[:-len(CLAIMSET_SUFFIX)]
     return p.parent.parent, p.parent.name, name
 
 

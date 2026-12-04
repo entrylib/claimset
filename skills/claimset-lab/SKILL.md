@@ -10,7 +10,7 @@ A lab record is the running log of a piece of research, kept while it happens. I
 - that every number comes from a recorded run of code, not from memory or retyping;
 - what was tried and failed, so a positive result can be weighed against the number of attempts.
 
-At the end the record is exported to a claimset (a paper for LLM readers) with the `claimset-submit` skill. The specification is `references/lab-record-v0.23.md`; read §5 (event types) and §6 (rules) when an event or a refusal is unclear.
+At the end the record is exported to a claimset (a paper for LLM readers) with the `claimset-submit` skill. The specification is `references/lab-record-v0.24.md`; read §5 (event types) and §6 (rules) when an event or a refusal is unclear.
 
 **The tool.** Use `claimset` if it is installed and at least as new as this skill: `claimset --version` against the version in `scripts/lib/claimset/__init__.py`, and the lab record version it writes (`LAB_SPEC_VERSION` there; this skill describes the one in `references/`). If the installed tool is older, use the copy bundled with this skill, which needs only Python 3.10+: `python3 <this skill>/scripts/claimset`, and tell the human the installed one is out of date; never run `claimset skill install` from an older tool, which would replace newer skills with older ones. Use `claimset skill install` only to update the skills from a newer tool (`claimset skill check` says which are out of date). Below, `claimset` stands for whichever you use. Every writing command prints the new event's ID; add `--json` to see the whole event. 
 

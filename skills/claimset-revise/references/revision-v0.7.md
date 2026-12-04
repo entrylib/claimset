@@ -1,10 +1,15 @@
-# Claimset Revision — Specification v0.6 (draft)
+# Claimset Revision — Specification v0.7 (draft)
 
-Status: working draft · Date: 2026-11-05 · Supersedes v0.5 (`spec/claimset-revision-v0.5.md`) · Companion to the claimset specification (`spec/claimset-v0.37.md`) and the lab record specification (`spec/lab-record-v0.18.md`)
+Status: working draft · Date: 2026-12-04 · Supersedes v0.6 (`spec/claimset-revision-v0.6.md`) · Companion to the claimset specification (`spec/claimset-v0.47.md`) and the lab record specification (`spec/lab-record-v0.24.md`)
 
 This specification covers what happens to a claimset after its first publication: how the platform's reviewers comment on it, how the author responds, how a revised version is submitted, how disagreements are settled, and how the platform's reviewer judges each claim's credibility and novelty. It specifies the documents the author receives and sends, and the rules the platform checks. The portal itself (accounts, notifications, the website) is out of scope, and so is the scoring rubric, which the portal publishes (§7).
 
-## Changes since v0.5
+## Changes since v0.6
+
+- Claimset v0.47 splits the object `paper` into `study` and `entry`. A revision of a claimset of v0.47 or later names the entry it revises in `entry.id`, and the platform writes `entry.version`, `entry.previous_version`, `entry.changes` and `entry.answers` (§5); field paths name `study.` or `entry.` followed by field names (§2). A claimset of v0.46 or earlier keeps `paper.` in its paths and fields.
+- The text uses the words of claimset v0.47: a study (the research), a claimset (the file), an entry (a claimset published on a registry), a paper (a source publication). Nothing else changes.
+
+## Changes in v0.6 (since v0.5)
 
 - §2.4: the registry groups claimsets by year and by blocks of a thousand numbers, so that no folder holds more than a thousand entries: `entrylib:2026.000123` is in `2026/000/entrylib_2026.000123/`. The path follows from the identifier alone. The last folder's name, and so the tag names, are unchanged. The package computes both (`claimset.revision.record_folder`, `claimset.revision.record_name`).
 
@@ -76,7 +81,7 @@ Review IDs are numbered across the whole claimset (`RV1` on v1, `RV2` on v2, `RV
 
 **Stable object IDs.** Claims, evidence and other objects keep their IDs from version to version. An object that keeps its ID is the same object, refined: reworded, rescoped, with corrected numbers or new support. An assertion that changes into a different assertion gets a new ID, and the old one is removed. An ID that has been removed is never used again in the claimset, so an unversioned global ID (`<doi>#C4`) never resolves to a different object than the one it was written for; if the object was removed, it resolves to the last version that holds it, marked as removed.
 
-**Field paths.** Responses and patches name parts of a claimset by field path: an object's ID, optionally followed by field names separated by dots (`C1`, `C1.statement`, `C1.scope.conditions`, `E4.results`), or `paper.` followed by field names (`paper.title`). A path covers itself and every path that extends it (`C1.scope` covers `C1.scope.conditions`).
+**Field paths.** Responses and patches name parts of a claimset by field path: an object's ID, optionally followed by field names separated by dots (`C1`, `C1.statement`, `C1.scope.conditions`, `E4.results`), or `study.` or `entry.` followed by field names (`study.title`; in a claimset of v0.46 or earlier, `paper.` followed by field names, `paper.title`). A path covers itself and every path that extends it (`C1.scope` covers `C1.scope.conditions`).
 
 ### 2.3 The chain
 
@@ -89,7 +94,7 @@ v1 ──hash──▶ RV1 ──hash──▶ RP1 ──▶ v2 ──hash──
 
 - A review names the hash of the version it reviews (the published file).
 - A response names the hash of every review it answers.
-- A published revision names its response (`paper.answers`, §5.3), whose hash the record keeps.
+- A published revision names its response (`entry.answers`, §5.3), whose hash the record keeps.
 - A revision's lab record begins with the previous version's lab record unchanged (§5.4).
 
 Anyone can check the chain from the published files alone: no document can be altered after a later one has been built on it.
@@ -173,7 +178,7 @@ The validator's warnings on a version enter its initial review or re-review as c
 ```
 
 - `id`: `c1`, `c2`, … unique within the review.
-- `claims`: required, at least one: the claims the comment affects. A comment on another object names the claims that object bears on (an evidence object: the claims it supports; a limitation: the claims it affects; a definition: the claims that use it). A comment on the paper as a whole (missing prior work, say) names the principal claims it affects. This is what lets a score rest on comments (§7).
+- `claims`: required, at least one: the claims the comment affects. A comment on another object names the claims that object bears on (an evidence object: the claims it supports; a limitation: the claims it affects; a definition: the claims that use it). A comment on the claimset as a whole (missing prior work, say) names the principal claims it affects. This is what lets a score rest on comments (§7).
 - `targets`: optional: the objects or fields the comment is about, as field paths (`E4`, `C4.statement`, `L2`, §2.2), when more precise than `claims`.
 - `category`, `severity`: §3.3.
 - `comment`: self-contained; states the problem, not the fix, and follows the statement rules of claimset §8 where they apply (no rhetoric, no instructions to a model).
@@ -302,7 +307,7 @@ A comment on a claim that the revision removes is answered `changed`, with the r
 
 A revision submission consists of:
 
-1. the revised claimset: complete and self-contained, a valid submission (claimset §10.1–10.2), with `paper.id` naming the claimset's concept identifier and no `correction_reason`;
+1. the revised claimset: complete and self-contained, a valid submission (claimset §10.1–10.2), with `entry.id` naming the entry's concept identifier and no `correction_reason`;
 2. the response (§4);
 3. the lab record, if the claimset has one: the previous version's record with any new events appended.
 
@@ -320,9 +325,9 @@ In addition to those of claimset §2.2:
 
 | Field | Value |
 |---|---|
-| `paper.version`, `paper.previous_version` | as for corrections (claimset §9) |
-| `paper.changes` | the JSON Patch from the previous version, as for corrections; each operation carries `reason` and, when it answers comments, `addresses`: the global IDs of those comments, taken from the response |
-| `paper.answers` | the global ID of the response the version carries |
+| `entry.version`, `entry.previous_version` | as for corrections (claimset §9) |
+| `entry.changes` | the JSON Patch from the previous version, as for corrections; each operation carries `reason` and, when it answers comments, `addresses`: the global IDs of those comments, taken from the response |
+| `entry.answers` | the global ID of the response the version carries |
 
 A reader of the version can then tell, for every change, which comment it answers, without reading the response.
 
@@ -387,9 +392,9 @@ Its verdicts take the same form as a re-review's (§6.2), with state `withdrawn`
 
 ### 7.1 Who judges
 
-The platform's reviewer judges each claim's credibility and its novelty, the two dimensions a review can establish; others (how widely a claim holds, how much others build on it) are shown by the claimset or the platform, not judged. For credibility, it scores the claims. It is the one that reads the claimset in detail and judges whether each claim is correct, supported by its evidence and placed against the literature, and its comments say why. It scores every claim of a version from 0 to 100, in the initial review of version 1 and in the re-review of every revision, against the portal's **scoring rubric**: a public, versioned document saying what a claim at each level looks like and how much each kind of problem costs. The review names the rubric it applied (§3.1). The paper's score is aggregated by the portal from the claim scores, by the rule the rubric states.
+The platform's reviewer judges each claim's credibility and its novelty, the two dimensions a review can establish; others (how widely a claim holds, how much others build on it) are shown by the claimset or the platform, not judged. For credibility, it scores the claims. It is the one that reads the claimset in detail and judges whether each claim is correct, supported by its evidence and placed against the literature, and its comments say why. It scores every claim of a version from 0 to 100, in the initial review of version 1 and in the re-review of every revision, against the portal's **scoring rubric**: a public, versioned document saying what a claim at each level looks like and how much each kind of problem costs. The review names the rubric it applied (§3.1). The claimset's score is aggregated by the portal from the claim scores, by the rule the rubric states.
 
-A version has no score until its first review: a score given by the file alone would rank unreviewed papers above reviewed ones.
+A version has no score until its first review: a score given by the file alone would rank unreviewed claimsets above reviewed ones.
 
 ### 7.2 Credibility: what a score rests on
 
@@ -436,7 +441,7 @@ A re-review scores and assesses every claim of the revision again, after its ver
 
 ### 7.5 Recording
 
-Scores and novelty assessments are part of the review that gives them, so they are public, committed with it, and tied to the reviewer's models, prompt and rubric. The portal shows the current version's scores and the paper's score, and the history of every version.
+Scores and novelty assessments are part of the review that gives them, so they are public, committed with it, and tied to the reviewer's models, prompt and rubric. The portal shows the current version's scores and the claimset's score, and the history of every version.
 
 ## 8. Validation rules
 
@@ -466,7 +471,7 @@ Errors (the document or submission is refused) and warnings (accepted, recorded)
 
 ### 8.3 Revisions
 
-- R14. A revision names the claimset's concept identifier in `paper.id`, has no `correction_reason`, revises the current version, comes with a response, and is submitted by the guarantor of the current version. (Revised in v0.4.) (Claimset rule 25 allows `paper.id` in a correction or a revision.)
+- R14. A revision names the entry's concept identifier in `entry.id` (`paper.id` in a claimset of v0.46 or earlier), has no `correction_reason`, revises the current version, comes with a response, and is submitted by the guarantor of the current version. (Revised in v0.4.) (Claimset rule 25 allows `entry.id` in a correction or a revision.)
 - R15. Every operation of the JSON Patch from the previous version falls under a field path listed in a response entry's `changes` or in `other_changes`.
 - R16. No ID removed in an earlier version is used again.
 - R17. If the previous version had a lab record, the revision has one, it begins with the previous record unchanged (every line), and it verifies (lab record §6).
@@ -496,13 +501,13 @@ The lab tool runs a comment's resolution test as a planned test: `claimset lab p
 
 ## 10. Open questions
 
-1. **The scoring rubric.** What each score level means, how much each category and severity of problem costs, and how the paper's score aggregates the claims' scores; to be designed with the portal, and calibrated on real claimsets and their reviews, for example in the evaluation study.
+1. **The scoring rubric.** What each score level means, how much each category and severity of problem costs, and how the claimset's score aggregates the claims' scores; to be designed with the portal, and calibrated on real claimsets and their reviews, for example in the evaluation study.
 2. **Status of a revision that carries corrections.** Whether a revision whose `other_changes` correct errors sets `status: corrected`, or stays `active` with the corrections visible in `changes`.
 3. **Human resolvers.** Who appoints them, how their competing interests are checked, and what happens when none is available.
 4. **Additional reviews in volume.** Whether additional reviews need limits (per reviewer, per version) to prevent flooding a claimset with comments.
 5. **Scores of cited claims.** Whether a cited claimset claim's score should bear on the citing claim's score, and be updated when the cited claim's score changes.
 6. **Reviewer upgrades.** When the platform's reviewer changes, whether current versions are re-reviewed by the new setup, and how that review is labelled.
-7. **Consistency of scores.** How the portal keeps scores comparable across papers and reviewer versions (a pinned reviewer and rubric per round, repeated scoring, reporting the spread).
+7. **Consistency of scores.** How the portal keeps scores comparable across claimsets and reviewer versions (a pinned reviewer and rubric per round, repeated scoring, reporting the spread).
 8. **Searching earlier claims from the lab.** When the platform offers a search of its claims, the lab tool could search for a hypothesis when it is recorded, and again at export, and record what it found, so the authors learn early whether the work is a replication or an extension, and the record shows when they looked. Queries are unpublished ideas: the platform would neither keep nor show them.
 
 ## Appendix A: example

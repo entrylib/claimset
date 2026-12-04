@@ -53,7 +53,7 @@ class TestMathOutsideFormulae(unittest.TestCase):
                        "rule": "substitution"},
                       {"id": "S2", "statement": "\\eta_{t+h|t} = y_{t+h} - \\mu_{t+h|t} \\text{ for } h \\ge 1", "by": [],
                        "rule": "definition"}]
-        d["paper"]["published_as"] = {"id_type": "doi", "id": "10.1000/x", "corrections": [
+        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1000/x", "corrections": [
             {"kind": "misprint", "field": f"{c['id']}.statement", "where": "Section 2",
              "printed": "log GV = log s_1²", "recorded": "$\\log GV = h \\log s_1^2$",
              "reason": "The determinant of an $h \\times h$ matrix.", "found_by": d["contributors"][0]["id"]}]}
@@ -61,11 +61,11 @@ class TestMathOutsideFormulae(unittest.TestCase):
         cid = c["id"]
         for where in (f"claims:{cid}.statement", f"claims:{cid}.summary", f"claims:{cid}.scope.conditions[0]",
                       f"claims:{cid}.checks[0].notes", f"evidence:{e['id']}.steps[0].statement",
-                      "paper.published_as.corrections[0].printed"):
+                      "study.published_as.corrections[0].printed"):
             self.assertIn(where, w)
-        self.assertNotIn("paper.published_as.corrections[0].recorded", w)
+        self.assertNotIn("study.published_as.corrections[0].recorded", w)
         self.assertNotIn(f"evidence:{e['id']}.steps[1].statement", w)  # one bare formula (§3.4)
-        self.assertNotIn("paper.published_as.corrections[0].reason", w)
+        self.assertNotIn("study.published_as.corrections[0].reason", w)
         d2 = copy.deepcopy(EXAMPLE)
         d2["claims"][0]["statement"] = "The forecast grows when α > 1."
         self.assertEqual([x for x in validate(d2).errors], [])           # a warning: the file stays valid

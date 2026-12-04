@@ -37,7 +37,7 @@ def reviewed():
     c["support"].append({"kind": "cited", "reference": "B90", "locator": "Section 5"})
     c["ext"] = {"review": {"kind": "summary", "extracts": [
         {"reference": "B90", "locator": "Section 5", "exact": "the squared error scoring function is consistent"}]}}
-    d["paper"]["ext"] = {"review": {
+    d["study"]["ext"] = {"review": {
         "protocol": {"sources": ["Google Scholar"], "include": ["methodological papers"]},
         "searches": [{"source": "Google Scholar", "query": "consistent scoring", "date": "2026-11-13", "results": 12}],
         "flow": {"identified": 12, "screened": 12, "excluded_screening": 10, "assessed": 2, "included": 1}}}
@@ -64,7 +64,7 @@ class TestClaimsetRules(unittest.TestCase):
 
     def test_rule_1_blocks_and_fields(self):
         d = reviewed()
-        d["paper"]["ext"]["review"]["notes"] = "x"
+        d["study"]["ext"]["review"]["notes"] = "x"
         self.assertIn("review.1", rules(validate(d)))
         d = reviewed()
         d["definitions"][0].setdefault("ext", {})["review"] = {"read": "full_text"}
@@ -111,19 +111,19 @@ class TestClaimsetRules(unittest.TestCase):
 
     def test_rule_5_protocol_searches_flow_flags(self):
         d = reviewed()
-        d["paper"]["ext"]["review"]["protocol"]["sources"] = []
+        d["study"]["ext"]["review"]["protocol"]["sources"] = []
         self.assertIn("review.5", rules(validate(d)))
         d = reviewed()
-        d["paper"]["ext"]["review"]["searches"][0]["results"] = -1
+        d["study"]["ext"]["review"]["searches"][0]["results"] = -1
         self.assertIn("review.5", rules(validate(d)))
         d = reviewed()
-        d["paper"]["ext"]["review"]["flow"]["included"] = 5            # more included than assessed
+        d["study"]["ext"]["review"]["flow"]["included"] = 5            # more included than assessed
         self.assertIn("review.5", rules(validate(d)))
         d = reviewed()
-        d["paper"]["ext"]["review"]["flow"]["excluded_full_text"] = {"off topic": 1}
+        d["study"]["ext"]["review"]["flow"]["excluded_full_text"] = {"off topic": 1}
         self.assertEqual(rules(validate(d)), [])
         d = reviewed()
-        d["paper"]["ext"]["review"]["flags"] = ["late"]
+        d["study"]["ext"]["review"]["flags"] = ["late"]
         self.assertIn("review.5", rules(validate(d)))
 
     def test_warning_1_only_abstracts(self):
@@ -140,13 +140,13 @@ class TestClaimsetRules(unittest.TestCase):
 
     def test_warning_3_no_searches(self):
         d = reviewed()
-        del d["paper"]["ext"]["review"]["searches"]
+        del d["study"]["ext"]["review"]["searches"]
         self.assertIn("review.w3", warnings(validate(d)))
 
     def test_no_warning_3_for_background_in_a_study(self):
         """A study that quotes the background its findings rest on is not a review: no searches are asked of it."""
         d = reviewed()
-        del d["paper"]["ext"]["review"]["searches"]
+        del d["study"]["ext"]["review"]["searches"]
         premise = target(d)
         principal = copy.deepcopy(premise)                # a finding of the study, resting on the quoted premise
         principal.pop("ext", None)
@@ -285,7 +285,7 @@ class TestLab(LabCase):
         self.assertEqual(claim["novelty"], "synthesis")                # claimset v0.43: it states what the work says
         self.assertTrue(any("exported as synthesis" in c["what"] for c in out["completion"]
                             if c["where"] == f"claims.{claim['id']}"))
-        block = d["paper"]["ext"]["review"]
+        block = d["study"]["ext"]["review"]
         self.assertEqual(block["protocol"]["sources"], ["Google Scholar"])
         self.assertEqual(block["searches"][0]["results"], 12)
         self.assertEqual(block["flow"], {"identified": 12, "screened": 1, "excluded_screening": 1, "assessed": 1,
@@ -298,7 +298,7 @@ class TestLab(LabCase):
 
     def test_flow_without_searches(self):
         self.screen()
-        block = export(self.lab)["draft"]["paper"]["ext"]["review"]
+        block = export(self.lab)["draft"]["study"]["ext"]["review"]
         self.assertEqual(block["flow"], {"assessed": 1, "included": 1, "other_sources": 1})   # nothing identified by a search
 
     def test_a_rule_drawn_from_syntheses_is_one(self):

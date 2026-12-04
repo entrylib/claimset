@@ -95,7 +95,7 @@ class TestWarning35(unittest.TestCase):
 
     def test_converted_papers_may_not_know(self):
         d, _ = with_result({"uncertainty": [{"kind": "unspecified", "value": 0.4}]})
-        d["paper"]["origin"] = "converted"
+        d["study"]["origin"] = "converted"
         self.assertNotIn("W35", warnings(validate(d)))
 
 

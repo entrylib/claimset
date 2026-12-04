@@ -23,7 +23,7 @@ def doc(sections="default"):
     if sections == "default":
         sections = [{"title": "The comparison", "claims": ["C2"]}, {"title": "What else was found", "claims": ["C4"]}]
     if sections is not None:
-        d["paper"]["sections"] = sections
+        d["study"]["sections"] = sections
     return d
 
 
@@ -114,7 +114,7 @@ class TestTheReadingViewAndRenumbering(unittest.TestCase):
     def test_renumbering_keeps_the_sections(self):
         d = doc()
         out, mapping = renumber(d)
-        self.assertEqual([s["claims"] for s in out["paper"]["sections"]], [[mapping["C2"]], [mapping["C4"]]])
+        self.assertEqual([s["claims"] for s in out["study"]["sections"]], [[mapping["C2"]], [mapping["C4"]]])
         self.assertEqual(validate(out).errors, [])
 
 

@@ -123,7 +123,9 @@ class TestLayout(InRepo):
                                         "cwd": str(self.top)}))
 
 
-class TestPapers(InRepo):
+class TestClaimsets(InRepo):
+    """Lab record v0.24 §5.17: a claimset drawn from the record is a `claimset` event (prefix CS)."""
+
     def setUp(self):
         super().setUp()
         self.lab, self.h = self.study("eigen-checker")
@@ -131,25 +133,31 @@ class TestPapers(InRepo):
         for q in ("Which criterion?", "How fast?"):
             self.assertEqual(self.cli("lab", "question", q)[0], 0)
 
-    def test_a_question_is_reported_in_one_paper(self):
-        self.assertEqual(self.cli("lab", "paper", "eigen-checker", "--questions", "Q1")[1], "PA1")
-        code, _, err = self.cli("lab", "paper", "second", "--questions", "Q1", "Q2")
+    def test_a_question_is_reported_in_one_claimset(self):
+        self.assertEqual(self.cli("lab", "claimset", "eigen-checker", "--questions", "Q1")[1], "CS1")
+        self.assertEqual(self.lab.read()[-1]["type"], "claimset")
+        code, _, err = self.cli("lab", "claimset", "second", "--questions", "Q1", "Q2")
         self.assertEqual(code, 1)
         self.assertIn("[L18]", err)
-        self.assertIn("Q1 already belong to paper 'eigen-checker'", err)
-        code, _, err = self.cli("lab", "paper", "eigen-checker", "--questions", "Q2")
+        self.assertIn("Q1 already belong to claimset 'eigen-checker'", err)
+        code, _, err = self.cli("lab", "claimset", "eigen-checker", "--questions", "Q2")
         self.assertIn("already the name", err)
-        self.assertEqual(self.cli("lab", "paper", "eigen-checker-cpp", "--questions", "Q2")[1], "PA2")
-        # moving a question: correct the papers
-        self.assertEqual(self.cli("lab", "paper", "eigen-checker", "--questions", "Q1", "Q2",
-                                  "--supersedes", "PA1")[0], 1)
-        self.assertEqual(self.cli("lab", "paper", "eigen-checker-cpp", "--questions", "Q2", "--supersedes", "PA2",
+        self.assertEqual(self.cli("lab", "claimset", "eigen-checker-cpp", "--questions", "Q2")[1], "CS2")
+        # moving a question: correct the claimsets
+        self.assertEqual(self.cli("lab", "claimset", "eigen-checker", "--questions", "Q1", "Q2",
+                                  "--supersedes", "CS1")[0], 1)
+        self.assertEqual(self.cli("lab", "claimset", "eigen-checker-cpp", "--questions", "Q2", "--supersedes", "CS2",
                                   "--title", "C++")[0], 0)
         self.assertTrue(verify(self.lab)["ok"])
 
-    def test_bad_paper_names_and_questions(self):
-        self.assertIn("valid paper name", self.cli("lab", "paper", "Eigen", "--questions", "Q1")[2])
-        self.assertIn("Q9", self.cli("lab", "paper", "pp", "--questions", "Q9")[2])
+    def test_a_paper_event_is_refused_in_a_record_begun_under_v0_24(self):
+        with self.assertRaises(LabError) as cm:
+            self.lab.append("paper", {"name": "eigen-checker", "questions": ["Q1"]}, by=self.h)
+        self.assertIn("'claimset' event", cm.exception.message)
+
+    def test_bad_claimset_names_and_questions(self):
+        self.assertIn("valid claimset name", self.cli("lab", "claimset", "Eigen", "--questions", "Q1")[2])
+        self.assertIn("Q9", self.cli("lab", "claimset", "pp", "--questions", "Q9")[2])
 
     def answer(self, question, statement, to):
         hid = self.lab.append("hypothesis", {"statement": statement, "question": question, "origin": "a_priori"},
@@ -163,38 +171,77 @@ class TestPapers(InRepo):
     def test_unreported_results_are_named(self):
         self.answer("Q1", "A.", "abandoned")
         h2 = self.answer("Q2", "B.", "inconclusive")
-        self.assertEqual(verify(self.lab)["notes"], [])           # no papers yet: the record is one paper
-        self.cli("lab", "paper", "eigen-checker", "--questions", "Q1")
+        self.assertEqual(verify(self.lab)["notes"], [])           # no claimsets yet: the record is one claimset
+        self.cli("lab", "claimset", "eigen-checker", "--questions", "Q1")
         notes = verify(self.lab)["notes"]
-        self.assertEqual(notes, [f"{h2} has a result but its question Q2 is in no paper: it is reported nowhere"])
+        self.assertEqual(notes, [f"{h2} has a result but its question Q2 is in no claimset: it is reported nowhere"])
 
-    def test_export_by_paper(self):
+    def test_export_by_claimset(self):
         self.answer("Q1", "A holds.", "abandoned")
         self.answer("Q2", "B holds.", "inconclusive")
-        self.cli("lab", "paper", "eigen-checker", "--questions", "Q1", "--title", "The criterion")
-        self.cli("lab", "paper", "eigen-checker-cpp", "--questions", "Q2")
+        self.cli("lab", "claimset", "eigen-checker", "--questions", "Q1", "--title", "The criterion")
+        self.cli("lab", "claimset", "eigen-checker-cpp", "--questions", "Q2")
         code, _, err = self.cli("lab", "export")
         self.assertEqual(code, 1)
-        self.assertIn("several papers", err)
-        code, out, err = self.cli("lab", "export", "--paper", "eigen-checker-cpp")
+        self.assertIn("several claimsets", err)
+        code, out, err = self.cli("lab", "export", "--claimset", "eigen-checker-cpp")
         self.assertEqual(code, 0, err)
         path = self.top / "claimset" / "eigen-checker" / "eigen-checker-cpp.claimset.json"
         draft = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(draft["paper"]["study"], "eigen-checker")
+        self.assertNotIn("paper", draft)
+        self.assertNotIn("entry", draft)                           # the platform fills it at publication
+        self.assertEqual(draft["study"]["lab_study"], "eigen-checker")
         self.assertEqual(len(draft["claims"]), 1)
-        exp = draft["paper"]["exploration"]
+        exp = draft["study"]["exploration"]
         self.assertEqual(exp["questions"], 1)
         self.assertEqual(exp["hypotheses"]["total"], 1)
         self.assertEqual(exp["covers"]["questions"], ["Q2"])
         self.assertEqual(exp["covers"]["lab"]["hypotheses"]["total"], 2)
-        self.assertEqual(exp["covers"]["other_papers"], [{"name": "eigen-checker", "questions": ["Q1"]}])
+        self.assertEqual(exp["covers"]["other_claimsets"], [{"name": "eigen-checker", "questions": ["Q1"]}])
         self.assertNotIn("55", {e["rule"] for e in validate(draft).errors})
-        code, _, err = self.cli("lab", "export", "--paper", "eigen-checker-cpp")
+        code, _, err = self.cli("lab", "export", "--claimset", "eigen-checker-cpp")
         self.assertIn("--force", err)
-        code, _, _ = self.cli("lab", "export", "--paper", "eigen-checker")
+        code, _, _ = self.cli("lab", "export", "--claimset", "eigen-checker")
         draft = json.loads((path.parent / "eigen-checker.claimset.json").read_text(encoding="utf-8"))
-        self.assertEqual(draft["paper"]["title"], "The criterion")
+        self.assertEqual(draft["study"]["title"], "The criterion")
         self.assertEqual(draft["claims"], [])                      # its one hypothesis was abandoned
+
+
+class TestPaperEventsOfEarlierRecords(InRepo):
+    """Lab record v0.24 §5.17: a record begun before v0.24 keeps its `paper` events (prefix PA); the tool reads them,
+    and `claimset lab claimset` writes one there."""
+
+    def setUp(self):
+        super().setUp()
+        self.lab = Lab.create(self.top / "claimset" / "old" / "lab", "T", study="old", lab_spec_version="0.23")
+        self.h = self.lab.append("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"},
+                                 by="AC1")["id"]
+        os.environ["CLAIMSET_ACTOR"] = self.h
+        for q in ("Which criterion?", "How fast?"):
+            self.assertEqual(self.cli("lab", "question", q)[0], 0)
+
+    def test_the_command_writes_a_paper_event(self):
+        self.assertEqual(self.cli("lab", "claimset", "old", "--questions", "Q1")[1], "PA1")
+        self.assertEqual(self.lab.read()[-1]["type"], "paper")
+        self.assertIn("Q1 already belong to claimset 'old'",
+                      self.cli("lab", "claimset", "second", "--questions", "Q1")[2])
+        self.assertEqual(list(self.lab.state().claimsets), ["PA1"])
+        self.assertTrue(verify(self.lab)["ok"])
+
+    def test_a_claimset_event_is_refused(self):
+        with self.assertRaises(LabError) as cm:
+            self.lab.append("claimset", {"name": "old", "questions": ["Q1"]}, by=self.h)
+        self.assertIn("'paper' event", cm.exception.message)
+
+    def test_export_reads_paper_events(self):
+        self.lab.append("hypothesis", {"statement": "A.", "question": "Q2", "origin": "a_priori"}, by=self.h)
+        self.cli("lab", "claimset", "old", "--questions", "Q1")
+        self.cli("lab", "claimset", "old-two", "--questions", "Q2")
+        code, _, err = self.cli("lab", "export", "--claimset", "old-two")
+        self.assertEqual(code, 0, err)
+        draft = json.loads((self.top / "claimset" / "old" / "old-two.claimset.json").read_text(encoding="utf-8"))
+        self.assertEqual(draft["study"]["exploration"]["covers"]["other_claimsets"],
+                         [{"name": "old", "questions": ["Q1"]}])
 
 
 @unittest.skipUnless(HAVE_GIT, "git is not installed")
@@ -252,7 +299,7 @@ class TestValidatorRules(unittest.TestCase):
         return {e["rule"] for e in validate(doc, **kw).errors}
 
     def covers(self):
-        exp = self.d["paper"]["exploration"]
+        exp = self.d["study"]["exploration"]
         h, t = copy.deepcopy(exp["hypotheses"]), copy.deepcopy(exp["tests"])
         lab_h = dict(h, total=h["total"] + 1, open=h["open"] + 1)
         exp["questions"] = 1
@@ -272,9 +319,9 @@ class TestValidatorRules(unittest.TestCase):
         self.assertIn("55", self.errors(self.d))
 
     def test_56_study_name(self):
-        self.d["paper"]["study"] = "eigen-checker"
+        self.d["study"]["lab_study"] = "eigen-checker"
         self.assertNotIn("56", self.errors(self.d))
-        self.d["paper"]["study"] = "Eigen Checker"
+        self.d["study"]["lab_study"] = "Eigen Checker"
         self.assertIn("56", self.errors(self.d))
 
     def local(self, target):
@@ -372,7 +419,7 @@ class TestTag(InRepo):
         self.assertIn("uncommitted", self.cli("tag", str(paper))[2])
         git("commit", "-qam", "revised", cwd=self.top)
         self.assertTrue(self.cli("tag", str(paper))[1].startswith("claimset/eigen-checker/eigen-checker/v2"))
-        self.assertIn("not a paper of a study", self.cli("tag", str(self.top / "x.json"))[2])
+        self.assertIn("not a claimset of a study", self.cli("tag", str(self.top / "x.json"))[2])
 
 
 if __name__ == "__main__":

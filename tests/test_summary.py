@@ -16,9 +16,9 @@ NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(enc
 TEXT = "Method M forecasts UK retail sales better than the seasonal naive benchmark, with error $e_t$ lower by a tenth."
 
 
-def doc(**paper):
+def doc(**study):
     d = copy.deepcopy(NATIVE)
-    d["paper"].update(paper)
+    d["study"].update(study)
     return d
 
 
@@ -51,7 +51,7 @@ if __name__ == "__main__":
 class TestExplorationInWords(unittest.TestCase):
     def test_the_reading_view_counts_in_words(self):
         d = copy.deepcopy(NATIVE)
-        d["paper"]["exploration"] = {"lab_record": "A10", "questions": 2,
+        d["study"]["exploration"] = {"lab_record": "A10", "questions": 2,
                                      "hypotheses": {"total": 3, "supported": 2, "not_supported": 1, "revised": 0},
                                      "tests": {"total": 1, "supported": 1},
                                      "runs": {"total": 9, "confirmatory": 2, "exploratory": 7, "failed": 0}}

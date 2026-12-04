@@ -25,7 +25,7 @@ def doc(order, published=True):
     d["contributors"] = [by[k] for k in order] + [c for c in d["contributors"]
                                                   if c["id"] not in (AGENT["id"], GUARANTOR["id"])]
     if published:
-        d["paper"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
+        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
     return d
 
 

@@ -62,7 +62,7 @@ class TestPreview(unittest.TestCase):
         self.assertFalse(preview.previewed(EXAMPLE))                       # nothing recorded
 
     def test_a_claimset_with_errors_is_not_previewed(self):
-        bad = dict(EXAMPLE, paper={k: v for k, v in EXAMPLE["paper"].items() if k != "title"})
+        bad = dict(EXAMPLE, study={k: v for k, v in EXAMPLE["study"].items() if k != "title"})
         self.file.write_text(json.dumps(bad))
         code, _, err = run("preview", str(self.file), "--no-open")
         self.assertEqual(code, 2)
@@ -76,7 +76,7 @@ class TestPreview(unittest.TestCase):
         page = Path(json.loads(out)["page"])
         self.assertEqual(page.name, "paper.preview.html")
         html = page.read_text()
-        self.assertIn('<iframe id="paper"', html)                              # both views, with a switch
+        self.assertIn('<iframe id="write-up"', html)                              # both views, with a switch
         self.assertIn('<iframe id="record"', html)
         self.assertIn("Preview, not submitted.", html)
         self.assertFalse((self.tmp / "paper.preview-record.html").exists())

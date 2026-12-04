@@ -15,6 +15,7 @@ from claimset import views  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import key_labels, render  # noqa: E402
 from claimset.validate import SCHEMA_VERSION, validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 LONG = "CES and the non-seasonal special cases of ETS"          # 45 characters
@@ -35,7 +36,7 @@ def table(d):
 def as_v044():
     """The example as a file of v0.44, which has no `short` field."""
     d = lab()
-    d["schema_version"] = "0.44"
+    old_shape(d, "0.44")
     del defn(d, "D1")["short"]
     return d
 

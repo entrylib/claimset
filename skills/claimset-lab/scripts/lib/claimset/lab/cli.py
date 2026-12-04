@@ -148,10 +148,13 @@ def cmd_init(args):
     return 0
 
 
-def cmd_paper(args):
+def cmd_claimset(args):
+    """A claimset drawn from the record: a `claimset` event, or a `paper` event in a record begun before v0.24
+    (§5.17)."""
+    from .core import claimset_event_type
     lab = _lab(args)
-    body = {"name": _layout.check_name(args.name, "paper"), "questions": args.questions, "title": args.title}
-    event = lab.append("paper", _clean(body), _actor(args), args.supersedes)
+    body = {"name": _layout.check_name(args.name, "claimset"), "questions": args.questions, "title": args.title}
+    event = lab.append(claimset_event_type(lab.state()), _clean(body), _actor(args), args.supersedes)
     _emit(args, event)
     return 0
 
@@ -1022,12 +1025,12 @@ def cmd_view(args):
     lab = _lab(args)
     events = lab.read()
     if args.claim:
-        paper = args.paper or None
-        from . import layout as _lay
-        path = Path(args.claimset) if args.claimset else None
+        given = args.claimset or None
+        path = Path(given) if given and (given.endswith(".json") or Path(given).is_file()) else None
         if path is None:
             st = lab.state()
-            name = paper or (next(iter(st.papers.values()))["body"].get("name") if len(st.papers) == 1 else st.study)
+            name = given or (next(iter(st.claimsets.values()))["body"].get("name") if len(st.claimsets) == 1
+                             else st.study)
             path = lab.root.parent / f"{name}.claimset.json"
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
         text = _view.claim_trail(events, doc, args.claim)
@@ -1092,13 +1095,13 @@ def cmd_merge(args):
     return 0
 
 
-def _check_export(lab, paper, args):
+def _check_export(lab, chosen, args):
     """`claimset lab export --check FILE`: what the completed claimset changed of the record's fields (§9)."""
     try:
         doc = json.loads(Path(args.check).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise LabError("export", f"cannot read {args.check}: {exc}") from None
-    found = _export.check(lab, doc, paper)
+    found = _export.check(lab, doc, chosen)
     if args.json:
         print(json.dumps({"claimset": args.check, "differences": found}, ensure_ascii=False, indent=2))
     elif found:
@@ -1114,20 +1117,20 @@ def cmd_export(args):
     from ..validate import validate
 
     lab = _lab(args)
-    paper = _export.select_paper(lab, args.paper)
+    chosen = _export.select_claimset(lab, args.claimset)
     if args.check:
-        return _check_export(lab, paper, args)
+        return _check_export(lab, chosen, args)
     if args.output:
         out_path = Path(args.output)
     else:
         st = lab.state()
-        name = (paper or {}).get("name") or st.study
-        out_path = (_layout.paper_path(st.study, name, lab.root) if st.study and name
+        name = (chosen or {}).get("name") or st.study
+        out_path = (_layout.claimset_path(st.study, name, lab.root) if st.study and name
                     else Path("claimset.draft.json"))
     if out_path.exists() and not args.force:
         raise LabError("export", f"{out_path} exists; choose another --output or add --force")
     stem = out_path.name.removesuffix(".json").removesuffix(".claimset").removesuffix(".draft")
-    out = _export.export(lab, paper, results_path=f"files/{stem}.results.csv")
+    out = _export.export(lab, chosen, results_path=f"files/{stem}.results.csv")
     try:
         out_path.write_text(json.dumps(out["draft"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         for rel, text in out["files"].items():      # beside the claimset, where `claimset package` finds them
@@ -1360,11 +1363,11 @@ def add_parser(subparsers):
     p.add_argument("--continues-head", metavar="HASH", help="the header hash of that record's last event (sha256:…)")
     p.set_defaults(func=cmd_init)
 
-    p = cmd("paper", cmd_paper, "record a paper drawn from the record and the questions it reports")
-    p.add_argument("name", help="the paper's name (lower-case letters, digits, hyphens): "
+    p = cmd("claimset", cmd_claimset, "record a claimset drawn from the record and the questions it reports")
+    p.add_argument("name", help="the claimset's name (lower-case letters, digits, hyphens): "
                                 "claimset/<study>/<name>.claimset.json")
     p.add_argument("--questions", nargs="+", required=True, metavar="ID", help="the questions it reports")
-    p.add_argument("--title", help="working title of the paper")
+    p.add_argument("--title", help="working title of the claimset")
 
     p = cmd("move", cmd_move, "move the lab (and files it names) to a new place, recording the move")
     p.add_argument("--to", help="new lab directory (default claimset/<study>/lab)")
@@ -1555,7 +1558,7 @@ def add_parser(subparsers):
     p.add_argument("--why", required=True, help="what the defect was and why the runs mean nothing")
     p.add_argument("--analysis-reworded", dest="analysis_reworded", action="store_true",
                    help="the repeat's analysis says the same steps in other words, as the person has read and "
-                        "confirms; the paper quotes both texts")
+                        "confirms; the claimset quotes both texts")
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="the person whose decision an agent records (the agent writes with --by)")
     p.add_argument("--words", help="the person's reply, verbatim (required with --on-behalf-of)")
@@ -1696,9 +1699,9 @@ def add_parser(subparsers):
     p = cmd("view", cmd_view, "the record as plain text to read, or the trail of one hypothesis or claim (§11)",
             parents=(common,))
     p.add_argument("--hypothesis", metavar="ID", help="the trail of this hypothesis")
-    p.add_argument("--claim", metavar="ID", help="the trail of this claim of an exported paper (its hypothesis)")
-    p.add_argument("--paper", help="the paper whose claim (default: the only one)")
-    p.add_argument("--claimset", metavar="FILE", help="the claimset file whose claim (default: the paper's)")
+    p.add_argument("--claim", metavar="ID", help="the trail of this claim of an exported claimset (its hypothesis)")
+    p.add_argument("--claimset", metavar="NAME|FILE", help="the claimset whose claim: a `claimset lab claimset` name "
+                                                           "or a claimset file (default: the only one)")
     p.add_argument("-o", "--output", metavar="FILE", help="write it to FILE")
 
     p = cmd("contribute", cmd_contribute, "a person adding to the record: open your own log (lab record §3.7)",
@@ -1721,8 +1724,9 @@ def add_parser(subparsers):
     p.add_argument("--remote", action="store_true", help="also check the log against the anchor branch on the remote")
 
     p = cmd("export", cmd_export, "draft a claimset submission from the record", parents=(common,))
-    p.add_argument("--paper", help="the paper to export (a `claimset lab paper` name): its questions only")
-    p.add_argument("-o", "--output", help="draft file (default claimset/<study>/<paper>.claimset.json, or "
+    p.add_argument("--claimset", metavar="NAME", help="the claimset to export (a `claimset lab claimset` name): its "
+                                                      "questions only")
+    p.add_argument("-o", "--output", help="draft file (default claimset/<study>/<name>.claimset.json, or "
                                           "claimset.draft.json for a lab without a study)")
     p.add_argument("--force", action="store_true", help="overwrite the draft file")
     p.add_argument("--check", metavar="CLAIMSET", help="write nothing: report what a completed claimset changed of "

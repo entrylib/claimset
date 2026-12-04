@@ -109,12 +109,12 @@ class TestEstimationPlans(ExportCase):
         self.assertTrue(any(t["where"] == f"claims.{c['id']}.statement" and "planned estimate" in t["what"]
                             for t in out["completion"]))
         draft = out["draft"]
-        draft["paper"]["licence"] = "CC-BY-4.0"
+        draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
         c["role"] = "principal"
         c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None, "conditions": []}
         c["scope"] = {"conditions": ["monthly series"]}
-        draft["paper"]["contributions"] = [c["id"]]
+        draft["study"]["contributions"] = [c["id"]]
         self.assertEqual(validate(draft).errors, [])
         self.assertEqual(check(self.lab, draft), [])
         c["estimate"]["not_obtained"] = []

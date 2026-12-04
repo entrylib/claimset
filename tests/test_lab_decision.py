@@ -216,8 +216,8 @@ class TestReporting(RuleCase):
         self.add("status", {"target": self.h, "to": "abandoned", "rationale": "dropped after the test"})
         out = export(self.lab)
         self.assertEqual([c["hypothesis"]["outcome"] for c in out["draft"]["claims"]], ["not_supported"])
-        self.assertEqual(out["draft"]["paper"]["exploration"]["hypotheses"]["abandoned"], 1)
-        self.assertEqual(out["draft"]["paper"]["exploration"]["tests"]["not_supported"], 1)
+        self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["abandoned"], 1)
+        self.assertEqual(out["draft"]["study"]["exploration"]["tests"]["not_supported"], 1)
 
     def test_retest_reports_both_verdicts(self):
         pl1 = self.plan()
@@ -230,7 +230,7 @@ class TestReporting(RuleCase):
         self.assertEqual([(c["hypothesis"]["outcome"], c["test"]["lab_plan"]) for c in claims],
                          [("inconclusive", pl1), ("supported", pl2)])
         out = export(self.lab)
-        self.assertEqual(out["draft"]["paper"]["exploration"]["tests"],
+        self.assertEqual(out["draft"]["study"]["exploration"]["tests"],
                          {"total": 2, "supported": 1, "not_supported": 0, "inconclusive": 1})
         self.assertFalse([e for e in validate(out["draft"]).errors if e["rule"] in ("45", "46", "47")])
 
@@ -254,7 +254,7 @@ class TestReporting(RuleCase):
     def test_open_hypotheses_are_counted(self):
         self.hyp("Never tested.")
         out = export(self.lab)
-        self.assertEqual(out["draft"]["paper"]["exploration"]["hypotheses"]["open"], 2)
+        self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["open"], 2)
 
     def test_agent_runs_only_its_own_plans(self):
         pl = self.plan()

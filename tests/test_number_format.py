@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.validate import validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 
@@ -48,7 +49,7 @@ class TestNumbersAsRecorded(unittest.TestCase):
 
     def test_a_file_of_v0_43_is_not_warned(self):
         d, c = with_statement("Over 1,000 series the error fell.")
-        d["schema_version"] = "0.43"
+        old_shape(d, "0.43")
         self.assertEqual(warnings(d, "W50"), [])
 
 

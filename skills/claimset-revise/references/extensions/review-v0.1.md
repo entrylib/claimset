@@ -2,6 +2,8 @@
 
 Status: working draft · Date: 2026-11-13 · Core: claimset v0.42 and later; lab record v0.22 and later · Name in files: `review`
 
+Amended on 2026-12-04, with claimset v0.47: claimset v0.47 splits the object `paper` into `study` and `entry` (claimset §3.1). In a claimset of v0.47 or later, "the paper" in this specification is the object `study`: the block of §1.3 is `study.ext.review`, and rule review.1 allows it there. Nothing else changes; the module that checks this version is unchanged, and the validator hands it the `study` object as the paper.
+
 A review draws its claims from the literature: it searches for works, screens what it finds, reads what it includes, and states what those works establish, as a summary or as a recommendation for practice. The core already holds what every claimset shares: references, `cited` support with a locator, relations to other works, captured sources and quoted excerpts (claimset §3.7, §3.13, §4; lab record §5.20). This extension adds what a reader of a review needs to judge it:
 
 - how the literature was found: the protocol, the searches and the counts of what was screened (after PRISMA 2020);

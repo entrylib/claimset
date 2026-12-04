@@ -29,6 +29,7 @@ def validate(draft):
 
 from test_lab import PlanRunCase, TestCli
 from test_lab_protect import HAVE_GIT, make_repo
+from shapes import old_shape
 
 SCRIPT = """
 import json, os, sys
@@ -78,7 +79,7 @@ class ExportCase(PlanRunCase):
 class TestPreconditions(ExportCase):
     def test_open_hypothesis_counted(self):
         out = export(self.lab)
-        self.assertEqual(out["draft"]["paper"]["exploration"]["hypotheses"]["open"], 1)
+        self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["open"], 1)
         self.assertEqual(out["draft"]["claims"], [])
 
     def test_unverifiable_record_refused(self):
@@ -158,7 +159,7 @@ class TestMapping(ExportCase):
         self.assertIn("software", ev["execution"])
 
     def test_exploration_counts(self):
-        ex = self.out["draft"]["paper"]["exploration"]
+        ex = self.out["draft"]["study"]["exploration"]
         self.assertEqual(ex["hypotheses"], {"total": 6, "supported": 1, "not_supported": 1, "inconclusive": 1,
                                             "revised": 1, "abandoned": 2, "open": 0, "from_exploration": 0})
         self.assertEqual(ex["tests"], {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
@@ -189,14 +190,14 @@ class TestMapping(ExportCase):
 
     def test_completed_draft_validates(self):
         draft = self.out["draft"]
-        draft["paper"]["licence"] = "CC-BY-4.0"
+        draft["study"]["licence"] = "CC-BY-4.0"
         human = next(c for c in draft["contributors"] if c["type"] == "human")
         human["positions"] = ["supervisor", "guarantor"]
         c1 = self.claim(self.out, self.h)
         c1["role"] = "principal"
         c1["about"] = {"subject": "X", "relation": "improves", "object": "Y", "comparator": None,
                        "conditions": ["monthly data"]}
-        draft["paper"]["contributions"] = [c1["id"]]
+        draft["study"]["contributions"] = [c1["id"]]
         rep = validate(draft)
         self.assertEqual(rep.errors, [])
 
@@ -274,11 +275,11 @@ class TestTerms(ExportCase):
 
     def test_completed_draft_validates_without_adding_about(self):
         draft = self.out["draft"]
-        draft["paper"]["licence"] = "CC-BY-4.0"
+        draft["study"]["licence"] = "CC-BY-4.0"
         next(c for c in draft["contributors"] if c["type"] == "human")["positions"] = ["supervisor", "guarantor"]
         c = self.claim(self.out, self.hx)
         c["role"] = "principal"
-        draft["paper"]["contributions"] = [c["id"]]
+        draft["study"]["contributions"] = [c["id"]]
         rep = validate(draft)
         self.assertEqual([e for e in rep.errors if e["rule"] in ("61", "63", "64")], [])
         self.assertNotIn(f"claims.{c['id']}.about", self.todo(self.out))
@@ -437,14 +438,14 @@ class TestReviewFindings(ExportCase):
                  supersedes=st1)
         out = export(self.lab)
         self.assertEqual(out["draft"]["claims"], [])
-        self.assertEqual(out["draft"]["paper"]["exploration"]["hypotheses"]["abandoned"], 1)
+        self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["abandoned"], 1)
 
     def test_withheld_actor_is_left_out(self):
         self.status(self.h, "abandoned")
         withhold(self, self.human)
         out = export(self.lab)
         self.assertEqual([c["name"] for c in out["draft"]["contributors"]], ["Agent"])
-        self.assertEqual(out["draft"]["paper"]["contribution_record"], "partial")
+        self.assertEqual(out["draft"]["study"]["contribution_record"], "partial")
         self.assertIn(f"actor {self.human} is withheld", self.todo(out))
 
     def test_merged_agent_plan_exports_as_confirmatory(self):
@@ -568,7 +569,7 @@ class TestExportCli(TestCli):
         self.assertEqual(code, 0, err)
         self.assertIn("To complete before submission:", out)
         draft = json.loads(out_file.read_text())
-        self.assertEqual(draft["paper"]["title"], "Study")
+        self.assertEqual(draft["study"]["title"], "Study")
         self.assertEqual(draft["artefacts"][-1]["uri"], "https://example.org/repo/lab/lab.jsonl")
         code, _, err = self.run_cli("lab", "export", "-o", str(out_file))
         self.assertEqual(code, 1)
@@ -611,12 +612,12 @@ class TestExportCheck(TestMapping):
         # where a fresh export numbers it A9; renumbering it is not a change of what the record gives.
         from claimset.lab.export import check
         doc = copy.deepcopy(self.out["draft"])
-        old = doc["paper"]["exploration"]["lab_record"]
+        old = doc["study"]["exploration"]["lab_record"]
         art = next(a for a in doc["artefacts"] if a["id"] == old)
         art["id"] = "A99"
-        doc["paper"]["exploration"]["lab_record"] = "A99"
+        doc["study"]["exploration"]["lab_record"] = "A99"
         self.assertEqual(check(self.lab, doc), [])
-        doc["paper"]["exploration"]["lab_record"] = next(a["id"] for a in doc["artefacts"] if a["id"] != "A99")
+        doc["study"]["exploration"]["lab_record"] = next(a["id"] for a in doc["artefacts"] if a["id"] != "A99")
         self.assertTrue(any(f.startswith("paper.exploration is") for f in check(self.lab, doc)))
 
     def test_the_research_agents_model_stays(self):
@@ -698,5 +699,5 @@ class TestPlanningOfExploratoryClaims(ExportCase):
         for f in ("exploration", "planned_at", "planned_at_anchor"):
             del c[f]
         self.assertTrue(any(".exploration is null" in f for f in check(self.lab, doc)), check(self.lab, doc))
-        doc["schema_version"] = "0.45"                     # completed before v0.46: it cannot name the plan
+        old_shape(doc, "0.45")                     # completed before v0.46: it cannot name the plan
         self.assertEqual(check(self.lab, doc), [])

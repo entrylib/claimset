@@ -44,10 +44,10 @@ def stub_rubric():
         m.seen.update(doc=doc, find=find)
         if find:
             m.seen["found"] = find("Method [[D2:M]] beats the naive method $x < y$ on retail series.")
-        return {"rubric": m.VERSION, "paper": {"score": 77, "band": "medium", "lowest": "C2"}, "claims": {},
+        return {"rubric": m.VERSION, "claimset": {"score": 77, "band": "medium", "lowest": "C2"}, "claims": {},
                 "problems": {}, "novelty": {}}
     m.assess = assess
-    m.report = lambda scores, n=0: f"REPORT {scores['paper']['score']} top={n}\n"
+    m.report = lambda scores, n=0: f"REPORT {scores['claimset']['score']} top={n}\n"
     return m
 
 
@@ -179,7 +179,7 @@ class TestPreparation(Files):
 
     def test_a_file_with_errors_is_not_scored(self):
         bad = copy.deepcopy(EXAMPLE)
-        del bad["paper"]["title"]
+        del bad["study"]["title"]
         stub = stub_rubric()
         with mock.patch.dict(sys.modules, {"rubric": stub}):
             code, out, _ = run("score", str(self.write(bad)))
@@ -204,7 +204,7 @@ class TestPreparation(Files):
         with mock.patch.dict(sys.modules, {"rubric": stub_rubric()}):
             code, out, _ = run("score", str(self.write(EXAMPLE)), "--json")
         out = json.loads(out)
-        self.assertEqual((code, out["valid"], out["scores"]["paper"]["score"]), (0, True, 77))
+        self.assertEqual((code, out["valid"], out["scores"]["claimset"]["score"]), (0, True, 77))
 
 
 class FakeSearch(BaseHTTPRequestHandler):
@@ -266,7 +266,8 @@ class TestWithTheRubric(Files):
         code, out, _ = run("score", str(self.write(EXAMPLE)))
         self.assertEqual(code, 0, out)
         expected = REAL_RUBRIC.assess(with_verifiability(EXAMPLE))
-        self.assertIn(f"PAPER: Support {expected['paper']['score']} ({expected['paper']['band']})", out)
+        key = "claimset" if "claimset" in expected else "paper"         # "paper" before entrylib-rubric 0.9.1
+        self.assertIn(f"{key.upper()}: Support {expected[key]['score']} ({expected[key]['band']})", out)
         self.assertIn("BIGGEST ISSUES", out)
         self.assertIn(REAL_RUBRIC.report(expected, 3, name="Support"), out)
 

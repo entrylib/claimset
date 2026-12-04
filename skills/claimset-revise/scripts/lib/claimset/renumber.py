@@ -1,16 +1,18 @@
 """Renumbering a claimset in reading order before its first submission (spec §9, *Order and IDs*).
 
 Claims are ordered by role (principal, supporting, secondary, then assumptions), each group by the first place
-the paper makes the claim (its earliest source span); claims without spans keep their file order within their
+the claimset makes the claim (its earliest source span); claims without spans keep their file order within their
 group. Warrants follow the order of the claims that use them; definitions, limitations and open questions keep
 their order and lose their gaps. Every reference in the file is rewritten: ID fields, lists of IDs, the
 dimensions and values of observations (table columns, row labels, cells and the keys and values of conditions),
-the targets of relations within the paper (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names
+the targets of relations within the claimset (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names
 (spec §8 rule 13: `C27`, `W3`, `C4.statement`), outside its formulas, code and links. Lab-record IDs (`lab_event`,
 `lab_runs`), source spans, the targets of relations to other works and the rest of the text are left alone.
 """
 
 import re
+
+from .validate import entry_of, has_paper_object
 
 SPAN = re.compile(r"p(\d+)\.(\d+)")
 MARK = re.compile(r"\[\[(D\d+):")
@@ -66,7 +68,7 @@ def rewrite(x, mapping):
     if isinstance(x, dict):
         out = {mapping.get(k, k): (v if k in KEEP else rewrite(v, mapping)) for k, v in x.items()}
         if x.get("id_type") == "local" and isinstance(x.get("target"), str):
-            out["target"] = mapping.get(x["target"], x["target"])          # a claim of this paper
+            out["target"] = mapping.get(x["target"], x["target"])          # a claim of this claimset
         return out
     if isinstance(x, list):
         return [rewrite(v, mapping) for v in x]
@@ -90,8 +92,8 @@ def _rewrite_text(text, mapping):
 
 def published(doc):
     """A published claimset (or a correction or revision of one): its IDs are fixed."""
-    paper = doc.get("paper") if isinstance(doc.get("paper"), dict) else {}
-    return bool(paper.get("id") or paper.get("version"))
+    entry = entry_of(doc)
+    return bool(entry.get("id") or entry.get("version"))
 
 
 def renumber(doc):
@@ -102,7 +104,7 @@ def renumber(doc):
     for key in ("claims", "warrants"):
         if key in out:
             out[key] = sorted(out[key], key=lambda o: order[o["id"]])
-    paper = out.get("paper") or {}
-    if isinstance(paper.get("contributions"), list):
-        paper["contributions"] = sorted(paper["contributions"], key=lambda x: order.get(x, len(order)))
+    study = out.get("paper") if has_paper_object(out) else out.get("study")     # the file's own object, to change
+    if isinstance(study, dict) and isinstance(study.get("contributions"), list):
+        study["contributions"] = sorted(study["contributions"], key=lambda x: order.get(x, len(order)))
     return out, mapping

@@ -1,7 +1,7 @@
 """Study branches (lab record spec v0.7 §3): a study's record lives on its own branch, never merged.
 
 Every study of a repository has a branch `claimset/<study>` that shares no history with the code. It holds
-only the study's folder: `lab/`, the papers and their reading views. It is checked out as a git worktree at
+only the study's folder: `lab/`, the claimsets and their reading views. It is checked out as a git worktree at
 `claimset/<study>/` in the code checkout, whose branches ignore `claimset/`. After every `claimset lab`
 command that changes the record, the tool commits the study branch and pushes it; the push is the anchor
 (§7.1). A commit made after a run has the run's code commit as a further parent, so the code a run used stays
@@ -340,7 +340,7 @@ def migrate(lab):
 
 
 def save(lab, before=0, message=None):
-    """After a command: commit what changed (the new events, run outputs, papers) and push. The commit after
+    """After a command: commit what changed (the new events, run outputs, claimsets) and push. The commit after
     a run takes the run's code commit as a further parent. Returns the anchor entry, or None."""
     if not config(lab):
         return None
@@ -480,7 +480,7 @@ def setup(study, title=None, repository=None, remote="origin", adopt=False, by=N
 
 def _adopt(top, study, branch, path, remote, by, notes, clock, title=None, repository=None):
     """Move a study folder committed on the code branch onto its own branch (§3.4). A folder without a lab
-    (a paper written before any record) gets a new lab, begun at the adoption."""
+    (a claimset written before any record) gets a new lab, begun at the adoption."""
     has_lab = (path / "lab" / "lab.jsonl").exists()
     if has_lab and not by:
         raise LabError("L8", "say who records the move: --by ACTOR")

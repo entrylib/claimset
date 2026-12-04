@@ -20,7 +20,7 @@ PERSON = NATIVE["contributors"][0]["id"]
 
 def corrected(*entries):
     d = copy.deepcopy(NATIVE)
-    d["paper"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074", "corrections": list(entries)}
+    d["study"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074", "corrections": list(entries)}
     return d
 
 
@@ -50,7 +50,7 @@ class TestRule99(unittest.TestCase):
             found = r99(corrected(bad))
             self.assertTrue(found and found[0]["where"].endswith(where), (bad, found))
         d = corrected()
-        d["paper"]["published_as"]["corrections"] = {"field": "C1"}
+        d["study"]["published_as"]["corrections"] = {"field": "C1"}
         self.assertEqual(len(r99(d)), 1)
 
 
@@ -65,7 +65,7 @@ class TestReadingView(unittest.TestCase):
 
     def test_a_converted_source_s_corrections_are_shown_too(self):
         d = copy.deepcopy(NATIVE)
-        d["paper"]["converted_from"] = {"corrections": [{"field": f"{CLAIM}.statement", "where": "p6.4",
+        d["study"]["converted_from"] = {"corrections": [{"field": f"{CLAIM}.statement", "where": "p6.4",
                                                          "printed": "x", "recorded": "y", "reason": "z"}]}
         text = render(d)
         self.assertIn("corrects the source in 1 place", text)

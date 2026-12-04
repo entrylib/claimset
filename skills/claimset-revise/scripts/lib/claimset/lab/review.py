@@ -242,7 +242,7 @@ RECOMMENDS = re.compile(r"\b(should|must|use|avoid|prefer|recommend\w*)\b", re.I
 
 
 def export(exp):
-    """What export makes of the review's events (§2.7): the paper's protocol, searches, flow and flags; a reference
+    """What export makes of the review's events (§2.7): the study's protocol, searches, flow and flags; a reference
     for each included work, with how it was read; and, on the claim of each hypothesis an extract bears on, a cited
     support entry and the extract. Returns whether anything was exported."""
     st = exp.st
@@ -308,7 +308,7 @@ def export(exp):
                 exp.mark_synthesis(claim, "it states what the works its extracts quote establish, which are its "
                                           "evidence; it extends them only if it goes beyond what they state")
     if block:
-        exp.ext_block(exp.paper_object(), NAME).update(block)
+        exp.ext_block(exp.study_object(), NAME).update(block)
     used = bool(block or refs or any(NAME in (c.get("ext") or {}) for c in exp.claims))
     if used:
         exp.todo("ext.review", "review: check each claim's ext.review.kind (summary or recommendation), and add "

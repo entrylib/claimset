@@ -55,9 +55,9 @@ def fixture_claimset():
     for ev in d["evidence"]:                          # setups, required in v0.32 (rule 61)
         if ev.get("profile") != "formal":
             ev["setup"] = {"studied": ["D4"], "cases": ["D8"]}
-    from claimset.migrate import migrate              # quantity -> variable (v0.32)
-    d, _, _ = migrate(d)
-    d["paper"]["declarations"] = {"funding": [], "competing_interests": "None declared."}
+    from claimset.migrate import migrate, split_paper  # quantity -> variable (v0.32); study and entry (v0.47)
+    d, _, _ = migrate(split_paper(d, []))
+    d["study"]["declarations"] = {"funding": [], "competing_interests": "None declared."}
     return d
 
 
@@ -177,7 +177,7 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_w20_not_raised_for_converted_papers(self):
         d = fixture_claimset()
-        d["paper"]["origin"] = "converted"      # invalid otherwise; only the scope of W20 is tested
+        d["study"]["origin"] = "converted"      # invalid otherwise; only the scope of W20 is tested
         self.assertEqual(warned(validate(d), "W20"), {})
 
     def test_w21_pinned_commit_is_not_warned(self):
@@ -195,7 +195,7 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_rule_58_from_exploration(self):
         d = example("submission-from-lab.json")
-        hyp = d["paper"]["exploration"]["hypotheses"]
+        hyp = d["study"]["exploration"]["hypotheses"]
         hyp["from_exploration"] = hyp["total"]
         self.assertEqual(validate(d).errors, [])
         for bad in (hyp["total"] + 1, -1, 1.5, "2"):
@@ -204,9 +204,9 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_rule_58_in_covers(self):
         d = fixture_claimset()
-        d["paper"]["exploration"]["hypotheses"]["from_exploration"] = 6     # 6 of 6 in the fixture's lab record
+        d["study"]["exploration"]["hypotheses"]["from_exploration"] = 6     # 6 of 6 in the fixture's lab record
         self.assertEqual(validate(d).errors, [])
-        d["paper"]["exploration"]["hypotheses"]["from_exploration"] = 7
+        d["study"]["exploration"]["hypotheses"]["from_exploration"] = 7
         self.assertEqual([e["rule"] for e in validate(d).errors], ["58"])
 
 
@@ -300,7 +300,7 @@ class TestLabChecks(RuleCase):
         out = export(self.lab)
         claim = next(c for c in out["draft"]["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
         self.assertEqual(claim["test"]["flags"], ["reproduces_prompting_result"])
-        self.assertEqual(out["draft"]["paper"]["exploration"]["hypotheses"]["from_exploration"], 1)
+        self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["from_exploration"], 1)
         self.assertFalse([e for e in validate(out["draft"]).errors if e["rule"] in ("47", "58")])
 
     def test_new_result_is_not_flagged(self):

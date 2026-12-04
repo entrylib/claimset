@@ -29,9 +29,11 @@ NEAR = 0.6             # Jaccard similarity of word triples above which two sent
 def _texts(doc):
     """(where, text) for every free-text field a reader reads."""
     out = []
-    paper = doc.get("paper") or {}
-    if isinstance(paper.get("summary"), str):
-        out.append(("paper.summary", paper["summary"]))
+    # the study (§3.1; the object `paper` in files of v0.46 and earlier, which it is named by there)
+    key = "paper" if isinstance(doc.get("paper"), dict) and "study" not in doc else "study"
+    study = doc.get(key) if isinstance(doc.get(key), dict) else {}
+    if isinstance(study.get("summary"), str):
+        out.append((f"{key}.summary", study["summary"]))
     for c in doc.get("claims") or []:
         cid = c.get("id")
         for f in ("statement", "summary"):
@@ -52,9 +54,9 @@ def _texts(doc):
     for x in doc.get("limitations") or []:
         if isinstance(x.get("statement"), str):
             out.append((f"{x.get('id')}.statement", x["statement"]))
-    for i, x in enumerate(((paper.get("exploration") or {}).get("not_claimed")) or []):
+    for i, x in enumerate(((study.get("exploration") or {}).get("not_claimed")) or []):
         if isinstance(x, dict) and isinstance(x.get("statement"), str):
-            out.append((f"paper.exploration.not_claimed[{i}]", x["statement"]))
+            out.append((f"{key}.exploration.not_claimed[{i}]", x["statement"]))
     return out
 
 
@@ -203,7 +205,7 @@ where a claim stops holding? If not, flag it, in one of these categories:
 - aside: true, but no claim, definition or limitation needs it: background, commentary, a contrast nobody asked about.
 - unrequested: added to what a published version already had, and not part of what the new version is said to change
   (the correction or revision reason, the record's decisions). Ask whether it was requested.
-- retells: repeats values of a table instead of stating the conclusion the paper draws from them.
+- retells: repeats values of a table instead of stating the conclusion the claimset draws from them.
 - unused: a definition, reference or relation that nothing needs.
 Keep what a conclusion turns on: numbers a claim depends on, conditions, a limitation that bounds a claim, a definition
 a claim uses. A recorded statement of a formal or planned claim is the wording the guarantor approved: flag a sentence

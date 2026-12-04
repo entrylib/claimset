@@ -1,6 +1,6 @@
 {
-  "schema_version": "0.46",
-  "paper": {
+  "schema_version": "0.47",
+  "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
     "classification": {
@@ -19,10 +19,15 @@
     "contributions": [
       "C2"
     ],
-    "highlights": ["C2", "D2"],
+    "highlights": [
+      "C2",
+      "D2"
+    ],
     "autonomy": "human_supervised",
     "contribution_record": "complete",
-    "origin": "native",
+    "origin": "native"
+  },
+  "entry": {
     "id": "doi:10.0000/claimset.2026.000123",
     "version": 1,
     "status": "active",

@@ -27,7 +27,7 @@ PREFIX = {
     "actor": "AC", "question": "Q", "hypothesis": "H", "status": "ST", "assumption": "AS",
     "plan": "PL", "approval": "AP", "run": "RN", "result": "RS", "decision": "DC",
     "deviation": "DV", "check": "CK", "artefact": "AR", "note": "NT", "merge": "MG",
-    "paper": "PA", "relocation": "MV", "term": "TM", "source": "SR", "extension": "EX",
+    "paper": "PA", "claimset": "CS", "relocation": "MV", "term": "TM", "source": "SR", "extension": "EX",
 }
 INIT_ID = "INIT"
 
@@ -49,10 +49,11 @@ for _name, _version, _mod in _extension_modules():
 #: Event types whose bodies this version of the tool can write and fully check.
 IMPLEMENTED = {"init", "actor", "question", "hypothesis", "status", "assumption",
                "decision", "check", "artefact", "note", "plan", "approval", "run", "result",
-               "deviation", "merge", "paper", "relocation", "term", "source", "extension"} | set(EXTENSION_EVENTS)
+               "deviation", "merge", "paper", "claimset", "relocation", "term", "source",
+               "extension"} | set(EXTENSION_EVENTS)
 
 #: Event types that are written only to the main log, never to an agent log (§3.5).
-MAIN_ONLY = {"init", "actor", "merge", "paper", "relocation", "extension"}
+MAIN_ONLY = {"init", "actor", "merge", "paper", "claimset", "relocation", "extension"}
 AGENTS_DIR = "agents"
 #: Where contributors' logs are kept (§3.7, from v0.23).
 CONTRIBUTORS_DIR = "contributors"
@@ -145,6 +146,11 @@ ESTIMATION_VERSION = (0, 22)
 #: The first version whose results are rows of a run's results file, not events, and that has contributor logs
 #: (§3.7, §5.10, L34-L36).
 RESULTS_FILE_VERSION = (0, 23)
+#: The first version whose event naming a claimset drawn from the record is `claimset` (prefix CS); records begun
+#: earlier name it in a `paper` event (prefix PA) (§5.17).
+CLAIMSET_EVENT_VERSION = (0, 24)
+#: The two kinds of the event that names a claimset drawn from the record (§5.17).
+CLAIMSET_EVENTS = ("claimset", "paper")
 
 
 def carry_results(source, event):
@@ -179,7 +185,7 @@ ORCID_RE = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 ID_RE = re.compile(rf"^(?:({_claimset.LAB_LOG_PREFIX})\.)?([A-Z]+)(\d+)$")
 # a revision label (§4.3): ROOT.Rk is the k-th event of the correction chain whose root is ROOT (R1 is the root)
 REVISION_RE = re.compile(rf"^((?:{_claimset.LAB_LOG_PREFIX}\.)?[A-Z]+\d+)\.R([1-9]\d*)$")
-#: Names of studies and papers: lower-case letters, digits and hyphens, starting with a letter (§3).
+#: Names of studies and claimsets: lower-case letters, digits and hyphens, starting with a letter (§3).
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,59}$")
 AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 LOCK_STALE_SECONDS = 60
@@ -207,7 +213,7 @@ ASK_VOID = ("A defect in the code made this plan's runs meaningless, and the new
             "them.")
 ASK_REWORDED = ("The new plan's analysis is worded differently from the first plan's. I will show you both texts. Do they "
                 "describe the same steps? If they do, and you agree that the first plan is void, please say so in your "
-                "own words; I record them as you give them, and the paper quotes both texts.")
+                "own words; I record them as you give them, and the claimset quotes both texts.")
 ASK_L6 = ("The result that suggested this hypothesis cannot also be the evidence that confirms it. Shall I plan a new "
           "test on new data, or report the finding as exploration?")
 
@@ -311,7 +317,7 @@ class State:
         self.study = None        # the study's name: from init, or the latest relocation that names one
         self.lab_path = None     # where the lab lives, as the latest relocation records it
         self.relocations = []    # relocation bodies, in order
-        self.papers = {}         # paper root -> latest visible paper event
+        self.claimsets = {}      # root -> latest visible claimset (or paper) event
         self.extensions = {}     # extension name -> version declared (§5.22)
 
     # -- lookups
@@ -504,12 +510,12 @@ class State:
             self.root_of[eid] = self.root(sup)
         if event["type"] == "actor":
             self.actors.add(eid)
-        if event["type"] == "paper":
+        if event["type"] in CLAIMSET_EVENTS:
             root = self.root(eid)
             if visible:
-                self.papers[root] = event
+                self.claimsets[root] = event
             else:
-                self.papers.pop(root, None)
+                self.claimsets.pop(root, None)
         body = event.get("body")
         if event["type"] == "merge":
             self._last_merge = eid
@@ -795,26 +801,42 @@ def check_init(state, body, by, eid):
         _name(cont, "study", "init", required=False)
 
 
-def check_paper(state, body, by, eid):
-    """A paper drawn from the record: its name and the questions it reports (rule L18)."""
-    name = _name(body, "name", "paper")
-    qs = _req(body, "questions", "paper")
+def claimset_event_type(state):
+    """The kind of event that names a claimset drawn from this record: `claimset` in records begun under v0.24 or
+    later (or whose version is withheld), `paper` in records begun earlier (§5.17)."""
+    return "paper" if state.spec_version is not None and state.spec_version < CLAIMSET_EVENT_VERSION else "claimset"
+
+
+def check_claimset(state, body, by, eid, kind="claimset"):
+    """A claimset drawn from the record: its name and the questions it reports (rule L18). The event is `claimset`
+    in records begun under v0.24 or later and `paper` in records begun earlier; a record keeps one kind (§5.17)."""
+    if state.spec_version is not None and kind != claimset_event_type(state):      # a withheld version: either kind
+        raise LabError("schema", f"{kind}: this record was begun under lab record "
+                                 f"{'.'.join(map(str, state.spec_version or ()))}, and names a claimset drawn from it in "
+                                 f"a '{claimset_event_type(state)}' event (§5.17)")
+    name = _name(body, "name", kind)
+    qs = _req(body, "questions", kind)
     if not isinstance(qs, list) or not qs:
-        raise LabError("schema", "paper: 'questions' must be a non-empty list of question IDs")
-    _refs(state, qs, "paper", "questions", {"question"})
+        raise LabError("schema", f"{kind}: 'questions' must be a non-empty list of question IDs")
+    _refs(state, qs, kind, "questions", {"question"})
     sup = state.checking.get("supersedes")
     replaced = state.root(sup) if sup else None
-    for root, other in state.papers.items():
+    for root, other in state.claimsets.items():
         if root == replaced:
             continue
         ob = other.get("body") or {}
         if ob.get("name") == name:
-            raise LabError("L18", f"paper: '{name}' is already the name of {root}; correct that event instead")
+            raise LabError("L18", f"{kind}: '{name}' is already the name of {root}; correct that event instead")
         shared = sorted({state.root(q) for q in qs} & {state.root(q) for q in ob.get("questions") or []
                                                       if isinstance(q, str)})
         if shared:
-            raise LabError("L18", f"paper: {', '.join(shared)} already belong to paper '{ob.get('name')}' "
-                                  f"({root}); a question is reported in one paper")
+            raise LabError("L18", f"{kind}: {', '.join(shared)} already belong to claimset '{ob.get('name')}' "
+                                  f"({root}); a question is reported in one claimset")
+
+
+def check_paper(state, body, by, eid):
+    """The event of records begun before v0.24 that names a claimset drawn from the record (§5.17)."""
+    check_claimset(state, body, by, eid, kind="paper")
 
 
 def check_relocation(state, body, by, eid):
@@ -1574,7 +1596,7 @@ def check_void(state, body, by):
                                   f"{state.label(pv['id'])}.\n  {state.label(pv['id'])}: {pv['body'].get('analysis')}\n"
                                   f"  {state.label(r)}: {rv['body'].get('analysis')}\nIf the two describe the same "
                                   f"steps, show both to the person giving their word for the void, and record it with "
-                                  f"--analysis-reworded; the paper then quotes both texts. If they differ in what is "
+                                  f"--analysis-reworded; the claimset then quotes both texts. If they differ in what is "
                                   f"computed, {state.label(r)} is a different test and the void plan's verdict stays a "
                                   f"claim. Never edit a plan after its runs to make the texts match.",
                            ask=ASK_REWORDED)
@@ -1706,7 +1728,7 @@ def check_source(state, body, by, eid):
     if vis == "public" and holder == "third_party" and not (rights.get("licence") or rights.get("terms")):
         raise LabError("L26", "source: content written by others is published only under its own licence or terms "
                               "that permit it; give --licence or --terms, or keep it private",
-                       ask="This source was written by someone else. May it be published with the paper, and under "
+                       ask="This source was written by someone else. May it be published with the claimset, and under "
                            "which licence or terms? If you are not sure, I will keep it private.")
 
 
@@ -2159,7 +2181,8 @@ BODY_CHECKS = {
     "hypothesis": check_hypothesis, "status": check_status, "assumption": check_assumption,
     "decision": check_decision, "check": check_check, "artefact": check_artefact, "note": check_note,
     "plan": check_plan, "approval": check_approval, "run": check_run, "result": check_result,
-    "deviation": check_deviation, "merge": check_merge, "paper": check_paper, "relocation": check_relocation,
+    "deviation": check_deviation, "merge": check_merge, "paper": check_paper,
+    "claimset": check_claimset, "relocation": check_relocation,
     "term": check_term, "source": check_source, "extension": check_extension,
 }
 
@@ -2844,13 +2867,13 @@ def verify_layout(lab, st):
 
 
 def layout_notes(lab, st):
-    """Hypotheses with a result that no paper reports, once the record names papers; build files that would
+    """Hypotheses with a result that no claimset reports, once the record names claimsets; build files that would
     ship the studies inside a package."""
     from .layout import missing_ignores, studies_top
     notes = []
-    if st.papers:
+    if st.claimsets:
         covered = set()
-        for p in st.papers.values():
+        for p in st.claimsets.values():
             covered |= {st.root(q) for q in (p.get("body") or {}).get("questions") or [] if isinstance(q, str)}
         finals = final_statuses(st)
         for root in [e["id"] for e in st.events if e.get("type") == "hypothesis" and e["id"] == st.root(e["id"])]:
@@ -2860,7 +2883,7 @@ def layout_notes(lab, st):
             decided = final.get("to") in ("supported", "not_supported", "inconclusive") \
                 or bool(st.strict and st.decided_plans_for(root))
             if decided and (not isinstance(q, str) or st.root(q) not in covered):
-                notes.append(f"{root} has a result but its question {q} is in no paper: it is reported nowhere")
+                notes.append(f"{root} has a result but its question {q} is in no claimset: it is reported nowhere")
     top = studies_top(lab.root)
     if top is not None:
         for name, line in missing_ignores(top):

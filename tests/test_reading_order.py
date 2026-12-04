@@ -26,7 +26,7 @@ TABLE = {"description": "The blocks of the matrices of each restriction of the m
 def doc(sections=None, tables=None):
     d = copy.deepcopy(LAB)
     if sections is not None:
-        d["paper"]["sections"] = sections
+        d["study"]["sections"] = sections
     if tables is not None:
         d["definitions"][1]["tables"] = tables
     return d

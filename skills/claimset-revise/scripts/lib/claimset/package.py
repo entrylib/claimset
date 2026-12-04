@@ -1,7 +1,7 @@
 """Building a submission package (spec §2.5): a BagIt bag (RFC 8493) holding the claimset and the files its
 artefacts name by relative path.
 
-    claimset package claimset/<study>/<paper>.claimset.json -o <paper>.zip
+    claimset package claimset/<study>/<name>.claimset.json -o <name>.zip
 
     build(claimset_path, out)        -> the bag of a claimset file and the files beside it
     build_from(doc, files, out)      -> the bag of a claimset and the contents of its files, sent without a folder
@@ -110,7 +110,7 @@ def build(claimset_path, out, update_source=False, strict=False):
     return changes, files
 
 
-def build_from(doc, files, out, name="paper.claimset.json"):
+def build_from(doc, files, out, name="submission.claimset.json"):
     """Build the bag at `out` from a claimset (a dict) and the contents of the files its artefacts name by relative
     path, sent without a folder: `files` maps each artefact's `uri` to the file's bytes. Every such file must be
     given, and only those; a file whose checksum differs from the `sha256:` version its artefact records is refused

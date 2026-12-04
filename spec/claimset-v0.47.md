@@ -714,7 +714,7 @@ A submission is a **package**: the claimset with the files its artefacts name th
 bagit.txt
 manifest-sha256.txt
 data/
-  study.claimset.json
+  <name>.claimset.json
   files/fig3.png
   files/results-per-series.csv
   files/interview-guide.pdf

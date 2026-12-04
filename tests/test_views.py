@@ -87,8 +87,8 @@ class TestOverview(unittest.TestCase):
 
     def test_sections_and_key_terms(self):
         doc = load("submission-native.json")
-        doc["paper"]["sections"] = [{"title": "Results", "claims": ["C2"]}]
-        doc["paper"]["highlights"] = ["D4"]
+        doc["study"]["sections"] = [{"title": "Results", "claims": ["C2"]}]
+        doc["study"]["highlights"] = ["D4"]
         text = views.overview(doc)
         self.assertIn("== 1. Results\n  C2* ", text)
         terms = text.split("KEY TERMS")[1].splitlines()

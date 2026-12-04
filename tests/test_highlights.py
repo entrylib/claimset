@@ -19,9 +19,9 @@ NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(enc
 V039 = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-native.json").read_text(encoding="utf-8"))
 
 
-def doc(**paper):
+def doc(**study):
     d = copy.deepcopy(NATIVE)
-    d["paper"].update(paper)
+    d["study"].update(study)
     return d
 
 
@@ -55,16 +55,16 @@ class TestRule90(unittest.TestCase):
 class TestWarning39(unittest.TestCase):
     def test_a_native_submission_without_highlights(self):
         d = doc()
-        del d["paper"]["highlights"]
+        del d["study"]["highlights"]
         self.assertEqual(len(warned(validate(d), "W39")), 1)
         self.assertEqual(warned(validate(doc()), "W39"), [])
 
     def test_not_for_converted_or_published_files(self):
         d = converted_base()
-        d["paper"].pop("highlights", None)
+        d["study"].pop("highlights", None)
         self.assertEqual(warned(validate(d), "W39"), [])
         pub = json.loads((ROOT / "examples" / "published-native.json").read_text(encoding="utf-8"))
-        del pub["paper"]["highlights"]
+        del pub["study"]["highlights"]
         self.assertEqual(warned(validate(pub, published=True), "W39"), [])
 
     def test_not_for_files_of_earlier_versions(self):
@@ -79,8 +79,8 @@ class TestUse(unittest.TestCase):
     def test_migrate_lists_them_for_the_guarantor(self):
         out, done, todo = migrate(copy.deepcopy(V039))
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)
-        self.assertEqual([t for t in todo if t.startswith("paper.highlights")], [todo[-1]])
-        self.assertNotIn("highlights", out["paper"])
+        self.assertEqual([t for t in todo if t.startswith("study.highlights")], [todo[-1]])
+        self.assertNotIn("highlights", out["study"])
 
 
 if __name__ == "__main__":

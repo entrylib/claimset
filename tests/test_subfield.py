@@ -26,9 +26,9 @@ def rules(rep):
 def with_subfield(value):
     doc = copy.deepcopy(NATIVE)
     if value is None:
-        doc["paper"]["classification"].pop("subfield", None)
+        doc["study"]["classification"].pop("subfield", None)
     else:
-        doc["paper"]["classification"]["subfield"] = value
+        doc["study"]["classification"]["subfield"] = value
     return doc
 
 
@@ -61,7 +61,7 @@ class TestProposedSubfield(unittest.TestCase):
             self.assertEqual(rules(rep).count("W55"), 1)
             self.assertIsNone(rep.subfield)
         doc = with_subfield(None)
-        del doc["paper"]["classification"]
+        del doc["study"]["classification"]
         self.assertIn("W55", rules(validate(doc)))
 
     def test_a_value_that_is_no_subfield_is_flagged(self):

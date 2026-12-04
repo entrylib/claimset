@@ -27,7 +27,7 @@ class TestBundle(unittest.TestCase):
         self.assertEqual(ids(b, "definitions"), ["D1", "D2", "D3", "D4", "D5"])
         self.assertEqual(ids(b, "evidence"), ["E1"])
         self.assertEqual(ids(b, "limitations"), ["L1"])
-        self.assertEqual(b["paper"]["title"], NATIVE["paper"]["title"])
+        self.assertEqual(b["study"]["title"], NATIVE["study"]["title"])
         self.assertNotIn("contributors", b)
 
     def test_only_what_is_cited(self):
@@ -58,7 +58,7 @@ class TestBundle(unittest.TestCase):
 class TestReadingView(unittest.TestCase):
     def test_render_claim(self):
         text = render_claim(NATIVE, "C2")
-        self.assertTrue(text.startswith("CLAIM C2 of " + NATIVE["paper"]["title"]))
+        self.assertTrue(text.startswith("CLAIM C2 of " + NATIVE["study"]["title"]))
         self.assertIn("\n\nC2 [", text)                        # the claim's file among the split views (§2.3)
         self.assertIn("\nE1 [", text)
         self.assertNotIn("CLAIMSET ", text)

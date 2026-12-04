@@ -23,7 +23,7 @@ def rules(d):
 def named(d):
     for c in d["claims"]:
         c.setdefault("name", f"Claim {c['id']} in a few words")
-    d["paper"].setdefault("summary", "What the paper asked and found, in plain words.")
+    d["study"].setdefault("summary", "What the study asked and found, in plain words.")
     return d
 
 
@@ -36,7 +36,7 @@ class TestSummaryAndNames(unittest.TestCase):
 
     def test_no_summary_is_warned_not_refused(self):
         d = named(copy.deepcopy(EXAMPLE))
-        d["paper"].pop("summary")
+        d["study"].pop("summary")
         r = validate(d)
         self.assertEqual(r.errors, [])
         self.assertIn("W60", [w["rule"] for w in r.warnings])

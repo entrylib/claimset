@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.validate import SCHEMA_VERSION, baseline_version, schema_version_tuple, validate  # noqa: E402
+from shapes import old_shape  # noqa: E402
 
 COMPAT = ROOT / "tests" / "compat"
 
@@ -51,7 +52,7 @@ class TestRule79(unittest.TestCase):
 
     def test_an_older_version_is_refused_with_migrate(self):
         doc = example()
-        doc["schema_version"] = "0.36"
+        old_shape(doc, "0.36")
         report = validate(doc)
         self.assertIn("79", rules(report))
         self.assertIn("claimset migrate", str(report.errors))
@@ -78,7 +79,7 @@ class TestBaseline(unittest.TestCase):
 
     def test_an_earlier_version_is_refused(self):
         doc = example()
-        doc["schema_version"] = "0.38"
+        old_shape(doc, "0.38")
         report = validate(doc)
         self.assertEqual(rules(report), {"79"})
         self.assertIn("claimset migrate", str(report.errors))
