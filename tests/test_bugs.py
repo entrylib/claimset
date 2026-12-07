@@ -177,3 +177,47 @@ class TestRecommendationSign(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestManyTableRows(unittest.TestCase):
+    """Validating a file whose support cites many rows of a large table took seconds: the IDs of a table's rows were
+    found again for every reference to one (2026.000009 on EntryLib: 9 s). They are now found once per validation, in
+    every version; what is checked is unchanged."""
+
+    ROWS = 8000
+
+    def tabled(self, v, missing=False):
+        d = load(v)
+        s = next(s for c in d["claims"] for s in c.get("support") or []
+                 if s.get("kind") in ("empirical_quant", "empirical_qual") and s.get("evidence"))
+        e = next(e for e in d["evidence"] if e["id"] == s["evidence"])
+        e["tables"] = [{"id": "T1", "description": "Many rows.", "row_labels": ["case"], "columns": ["value"],
+                        "rows": [{"id": f"r{i}", "label": [f"case {i}"], "values": [i]}
+                                 for i in range(1, self.ROWS + 1)]}]
+        s["results"] = [f"{e['id']}.T1.r{i}" for i in range(1, self.ROWS + 1)]
+        if missing:
+            s["results"].append(f"{e['id']}.T1.r{self.ROWS + 1}")
+        return d
+
+    def test_rows_resolve_in_every_version(self):
+        for v in VERSIONS:
+            self.assertNotIn("38", rules(validate(self.tabled(v))), v)
+            r = validate(self.tabled(v, missing=True))
+            self.assertIn("38", rules(r), v)
+            self.assertEqual(sum(1 for e in r.errors if e["rule"] == "38"), 1, v)
+
+    def test_each_tables_rows_are_found_once(self):
+        import time
+        for v in VERSIONS:
+            d = self.tabled(v)
+            t = time.perf_counter()
+            validate(d)
+            self.assertLess(time.perf_counter() - t, 3.0, v)     # 8000 rows each cited: some 9 s before the fix
+
+    def test_a_list_changed_between_validations_is_read_again(self):
+        v = VERSIONS[-1]
+        d = self.tabled(v)
+        self.assertNotIn("38", rules(validate(d)))
+        e = next(e for e in d["evidence"] if e.get("tables"))
+        e["tables"][0]["rows"][-1]["id"] = "r0"                   # the same list, one row renamed
+        self.assertIn("38", rules(validate(d)))

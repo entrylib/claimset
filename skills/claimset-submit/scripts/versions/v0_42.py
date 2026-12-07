@@ -494,6 +494,8 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         hit = ids.get(oid) if isinstance(oid, str) else None   # a list or object where an ID belongs is no ID
         return hit[1] if hit and hit[0] == kind else None
 
+    by_id.ids_memo = {}                                   # _ids_in, for this validation
+
     def ref(rule, where, oid, kind):
         if not isinstance(oid, str):
             r.err(rule, where, f"one ID of an object in {kind}, as a string; not {json.dumps(oid)}")
@@ -3264,6 +3266,19 @@ def validate_package(path):
     return r, doc
 
 
+def _ids_in(items, by_id=None):
+    """The IDs of a list's objects (a table's rows, an evidence's results). Within one validation (`by_id` given) each
+    list's are found once: a table can hold thousands of rows, and finding them again for every reference to one made
+    validating a large file take seconds (a performance fix; what is checked is unchanged)."""
+    memo = getattr(by_id, "ids_memo", None)
+    if memo is None:
+        return {_h(as_dict(x).get("id")) for x in as_list(items)}
+    hit = memo.get(id(items))
+    if hit is None or hit[0] is not items:                 # the list is held, so its id() is not reused meanwhile
+        hit = memo[id(items)] = (items, {_h(as_dict(x).get("id")) for x in as_list(items)})
+    return hit[1]
+
+
 def result_ref_resolves(ref_id, evidence_id, e, by_id=None):
     """Rule 38: E<n>.R<m>, E<n>.T<m> or E<n>.T<m>.r<k> within the evidence a support entry points to, or rows of a
     bulk data artefact of that evidence, A<n>#row=<k>[-<l>] (RFC 7111)."""
@@ -3283,11 +3298,11 @@ def result_ref_resolves(ref_id, evidence_id, e, by_id=None):
     if not m or m.group(1) != evidence_id:
         return False
     if m.group(2).startswith("R"):
-        return m.group(3) is None and m.group(2) in {_h(as_dict(x).get("id")) for x in as_list(e.get("results"))}
+        return m.group(3) is None and m.group(2) in _ids_in(e.get("results"), by_id)
     table = next((t for t in as_list(e.get("tables")) if isinstance(t, dict) and t.get("id") == m.group(2)), None)
     if table is None:
         return False
-    return m.group(3) is None or m.group(3) in {_h(as_dict(x).get("id")) for x in as_list(table.get("rows"))}
+    return m.group(3) is None or m.group(3) in _ids_in(table.get("rows"), by_id)
 
 
 def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozenset()):
