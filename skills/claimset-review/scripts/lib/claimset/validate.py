@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.48"
+SCHEMA_VERSION = "0.49"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -4906,7 +4906,7 @@ def claim_warrants(c):
 #: Plans (§3.3.3, *Plans*; from v0.48): a plan's ID, its bodies, and the fields of each.
 PLAN_ID_RE = re.compile(r"^G[1-9]\d*$")
 PLAN_BODIES = ("test", "estimate", "exploration")
-PLAN_FIELDS = ("id", "planned_at", "planned_at_anchor") + PLAN_BODIES
+PLAN_FIELDS = ("id", "planned_at", "planned_at_anchor") + PLAN_BODIES + ("ext",)       # ext: from v0.49 (§2.7)
 PLAN_TEST_FIELDS = ("framework", "parameters", "quantities", "supported", "not_supported", "runs", "lab_plan",
                     "registration", "addresses", "flags")
 CLAIM_RULE_FIELDS = ("framework", "parameters", "supported", "not_supported")
@@ -4974,14 +4974,43 @@ def claim_plan(doc, c):
     return None
 
 
+def plan_test(doc, plan):
+    """A plan's test as read (§3.3.3): with the quantities an extension the file declares derives from its block on
+    the plan (from v0.49, §2.7: qualitative 0.2's counts), after those the test writes. None when the plan's body is
+    not a test."""
+    t = as_dict(plan).get("test")
+    if not isinstance(t, dict):
+        return None
+    extra = {}
+    for _name, mod in declared_extensions(doc):
+        derive = getattr(mod, "test_quantities", None)
+        if derive is not None and isinstance(as_dict(plan).get("ext"), dict):
+            extra.update(derive(plan))
+    if not extra:
+        return t
+    quantities = t.get("quantities")
+    if quantities is not None and not isinstance(quantities, dict):
+        return t                                   # malformed: rule 47 says so
+    out = dict(t)
+    out["quantities"] = dict(quantities or {}, **{k: v for k, v in extra.items() if k not in (quantities or {})})
+    return out
+
+
 def claim_test(doc, c):
-    """A claim's test (§3.3.3): from v0.48 its plan's `test` with the claim's `rules`; before, the claim's `test`.
-    None for a claim without one."""
+    """A claim's test (§3.3.3): from v0.48 its plan's `test` with the claim's `rules`, and with the quantities an
+    extension derives (`plan_test`, from v0.49); before, the claim's `test`. None for a claim without one."""
     c = as_dict(c)
     if _names_plan(doc, c):
-        t = as_dict(claim_plan(doc, c)).get("test")
+        t = plan_test(doc, claim_plan(doc, c))
         return with_rules(t, c.get("rules")) if isinstance(t, dict) else None
     return c.get("test") if isinstance(c.get("test"), dict) else None
+
+
+def test_quantities(doc, c):
+    """The quantities of a claim's test, {name: quantity}, with those an extension derives (from v0.49: qualitative
+    0.2 gives one for each count of the plan, `{"variable": "count: <name>"}`); empty without a test or quantities.
+    A file of qualitative 0.1 writes them in the test."""
+    return dict(as_dict(as_dict(claim_test(doc, c)).get("quantities")))
 
 
 def claim_estimate(doc, c):
@@ -5697,8 +5726,11 @@ def with_derived_values(doc, validating=False):
     versions wrote it, for readers written for both: the values the platform assigns (`platform_values`), the
     exploration's totals and counts (`exploration_counts`), each test's `verdict`, an axiom's `check`,
     `converted_from.converter`, the corrections in `converted_from.corrections` or `published_as.corrections`, and
-    each observation's unit when its variable's definition gives one. A file of an earlier version is copied as it
-    is. `validating`: the view the validator's rules read: the removed fields left out (rule 118 reports them), and
+    each observation's unit when its variable's definition gives one, and what an extension's version derives that
+    its earlier version wrote, where that version wrote it (from v0.49: review 0.2's extracts on the claim, each with
+    its support entry's reference and locator, a claim's contested_by, a reference's artefact, flow.identified;
+    qualitative 0.2's counts on each claim of the plan, and the quantities they give in the claim's test). A file of
+    an earlier version is copied as it is. `validating`: the view the validator's rules read: the removed fields left out (rule 118 reports them), and
     the corrections and units where v0.48 writes them (rules 119, 120).
 
     A published file keeps the values it carries: what the platform wrote at publication is the record, and is only
@@ -5712,6 +5744,10 @@ def with_derived_values(doc, validating=False):
     _with_plans(out)                         # a bundle carries its claims' plans (§2.3)
     if "bundle_of" in as_dict(out):
         return out
+    if not validating:
+        for _name, mod in declared_extensions(out):        # an extension's derived values (from v0.49, §2.7)
+            if hasattr(mod, "derived"):
+                mod.derived(out)
     keep = is_published(out) and not validating
     values = platform_values(out)
     counted = exploration_counts(out)
@@ -6595,14 +6631,65 @@ def _extension_versions(name):
     return sorted(_extensions_registry().KNOWN.get(name, {}))
 
 
+def declared_extensions(doc):
+    """[(name, module)] of the extensions a claimset declares, at the versions declared, that this package knows."""
+    out = []
+    for name, version in as_dict(as_dict(doc).get("extensions")).items():
+        if isinstance(name, str) and isinstance(version, str) and EXT_VERSION_RE.match(version):
+            mod = _extension_module(name, version)
+            if mod is not None:
+                out.append((name, mod))
+    return out
+
+
+def _reader(name, fn):
+    """A reader's accessor of an extension (from v0.49): the function `fn` of the latest version of `name` this
+    package knows, which reads blocks of every version of it."""
+    reg = _extensions_registry()
+    mod = reg.module(name, reg.latest(name))
+    return getattr(mod, fn)
+
+
+def review_extracts(doc, c):
+    """The passages a claim rests on (review extension), each with the `reference` and `locator` of the cited
+    support entry it quotes, as review 0.1 wrote them on the claim: [{reference, locator, exact, prefix, suffix,
+    start, end, artefact, text, lab_event}]. Review 0.1: the claim's `ext.review.extracts`; 0.2: those on its cited
+    support entries. Empty when there are none."""
+    return _reader("review", "extracts")(doc, c)
+
+
+def review_contested_by(doc, c):
+    """The works that state the opposite of a claim (review extension), [{reference, note}]. Review 0.1: the claim's
+    `ext.review.contested_by`; 0.2: its relations `contradicts` to a reference (§3.7)."""
+    return _reader("review", "contested_by")(doc, c)
+
+
+def review_artefact(doc, reference_id):
+    """The artefact holding the captured copy of a cited work that was read (review extension), or None. Review
+    0.1: the reference's `ext.review.artefact`; 0.2: the artefact that names the reference (§3.13)."""
+    return _reader("review", "artefact_read")(doc, reference_id)
+
+
+def review_flow(doc):
+    """The study's PRISMA counts (review extension), or None. Review 0.2: with `identified`, the searches' results
+    summed, when searches are given."""
+    return _reader("review", "flow")(doc)
+
+
+def qualitative_counts(doc, c):
+    """The counts of coded material a claim's test binds (qualitative extension), {name: count}. Qualitative 0.1:
+    the claim's `ext.qualitative.counts`; 0.2: its plan's."""
+    return _reader("qualitative", "counts")(doc, c)
+
+
 EXT_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 EXT_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 #: Where `ext` may appear (spec §2.7): top-level collections and their object type.
 EXT_COLLECTIONS = {"contributors": "contributor", "models": "model", "definitions": "definition", "claims": "claim",
                "evidence": "evidence", "warrants": "warrant", "limitations": "limitation", "artefacts": "artefact",
-               "references": "reference", "open_questions": "open_question"}
-EXT_OBJECT_TYPES = {"study", "result", "table", *EXT_COLLECTIONS.values()}
+               "references": "reference", "open_questions": "open_question", "plans": "plan"}   # plans: from v0.49
+EXT_OBJECT_TYPES = {"study", "result", "table", "support", *EXT_COLLECTIONS.values()}       # support: from v0.49
 
 
 def ext_objects(doc):
@@ -6620,6 +6707,10 @@ def ext_objects(doc):
                         for j, y in enumerate(x.get(key) if isinstance(x.get(key), list) else []):
                             if isinstance(y, dict):
                                 out.append((f"{where}.{key}:{y.get('id', j)}", sub, y))
+                if coll == "claims":                # a support entry (from v0.49, §2.7, §4)
+                    for j, s in enumerate(x.get("support") if isinstance(x.get("support"), list) else []):
+                        if isinstance(s, dict):
+                            out.append((f"{where}.support[{j}]", "support", s))
     return out
 
 
@@ -6643,7 +6734,7 @@ def _stray_ext(doc):
 
 
 def check_extensions(r, doc):
-    """Rule 80 and warning 33, then each declared extension's own rules."""
+    """Rules 80 and 129 and warning 33, then each declared extension's own rules."""
     declared = doc.get("extensions")
     known = {}
     if "ext" in doc:
@@ -6660,6 +6751,15 @@ def check_extensions(r, doc):
             r.err("80", where, "the version of an extension is <major>.<minor>, as a string, e.g. \"0.1\"")
             continue
         mod = _extension_module(name, version)
+        retired = _extensions_registry().retired(name, version, SCHEMA_VERSION) if mod is not None else None
+        if retired is not None:
+            now = _extensions_registry().current(name, SCHEMA_VERSION)
+            r.err("129", where, f"version {version} of the extension {name} is retired for claimsets of v{retired} and "
+                                f"later (§2.7): declare {now} and write the blocks as it says (spec/extensions/"
+                                f"{name}-v{now}.md); `claimset migrate` converts the file. A file of an earlier version "
+                                f"keeps {version}")
+            known[name] = None
+            continue
         if mod is None:
             versions = _extension_versions(name)
             what = (f"version {version} of the extension {name} (this validator knows {', '.join(versions)})"
@@ -6695,8 +6795,8 @@ def check_extensions(r, doc):
                 continue
             blocks[name].append((w, typ, obj, block))
     for path in _stray_ext(doc):
-        r.err("80", path, "ext is allowed only on the claimset, the objects of the top-level lists, and results and "
-                          "tables of evidence (§2.7)")
+        r.err("80", path, "ext is allowed only on the claimset, the objects of the top-level lists, results and "
+                          "tables of evidence, and support entries of claims (§2.7)")
     for name, mod in known.items():
         if not blocks[name]:
             r.warn("W33", f"extensions.{name}", f"the extension {name} is declared and no object has a block of it")

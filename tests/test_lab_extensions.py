@@ -165,7 +165,7 @@ class TestRecordsBeforeV020(unittest.TestCase):
         draft = export(self.lab)["draft"]
         d = next(x for x in draft["definitions"] if x["term"] == "arranging")
         self.assertEqual(d["ext"], {"qualitative": {"code": {"include": "asks for arranging"}}})
-        self.assertEqual(draft["extensions"], {"qualitative": "0.1"})
+        self.assertEqual(draft["extensions"], {"qualitative": "0.2"})     # claimset v0.49 (lab record §9, amended)
 
 
 if __name__ == "__main__":

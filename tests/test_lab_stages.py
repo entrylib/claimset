@@ -15,7 +15,7 @@ from claimset.lab import nextstep
 from claimset.lab.core import LabError, file_hash, plan_flags, question_stage
 from claimset.lab.export import check, export
 from claimset.lab.run import run_command
-from claimset.validate import validate
+from claimset.validate import SCHEMA_VERSION, schema_version_tuple, validate
 
 from test_lab import LabCase, TestCli
 from test_lab_decision import FREQ, SCRIPT
@@ -270,7 +270,7 @@ class TestExport(StageCase):
         self.add("status", {"target": c, "to": "inconclusive", "rationale": "seen once", "evidence": [rn]})
         sg = self.move(self.e)
         out = export(self.lab)["draft"]
-        self.assertEqual(out["schema_version"], "0.48")
+        self.assertEqual(out["schema_version"], SCHEMA_VERSION)
         by_h = {cl["hypothesis"]["lab_event"]: cl for cl in out["claims"] if cl.get("hypothesis")}
         self.assertFalse(any("stage" in cl for cl in out["claims"]))   # the stage is the question's, written once
         self.assertEqual(by_h[h]["hypothesis"]["basis"], {"kind": "literature",
@@ -396,7 +396,7 @@ class TestClaimsetRules(unittest.TestCase):
 
     def doc(self):
         d = example("submission-from-lab.json")
-        self.assertEqual(d["schema_version"], "0.48")
+        self.assertGreaterEqual(schema_version_tuple(d["schema_version"]), (0, 48))
         return d
 
     def claim(self, d):

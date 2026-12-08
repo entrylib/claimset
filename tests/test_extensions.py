@@ -188,8 +188,16 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def v048(d):
+    """`d`, of the current version, as a file of claimset v0.48: one that may still declare version 0.1 of an
+    extension that v0.49 retired (rule 129). The two versions' rules differ only in that."""
+    d["schema_version"] = "0.48"
+    return d
+
+
 class TestQualitative(unittest.TestCase):
-    """The qualitative extension in a claimset (spec/extensions/qualitative-v0.1.md §1)."""
+    """The qualitative extension, version 0.1, in a claimset (spec/extensions/qualitative-v0.1.md §1): in files of
+    claimset v0.48, the last that may declare it (rule 129)."""
 
     def doc(self):
         # each claim's test on the claim, written in plans by `planned` (claimset v0.48 §3.3.3)
@@ -206,36 +214,36 @@ class TestQualitative(unittest.TestCase):
 
     def test_valid(self):
         d, _ = self.doc()
-        self.assertEqual(validate(planned(d)).errors, [])
+        self.assertEqual(validate(v048(planned(d))).errors, [])
 
     def test_rule_1_fields(self):
         d, claim = self.doc()
         claim["ext"]["qualitative"]["theme"] = "x"
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.1"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.1"])
 
     def test_rule_2_codes(self):
         d, _ = self.doc()
         d["definitions"][-1]["kind"] = "variable"
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.2"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.2"])
         d, _ = self.doc()
         d["definitions"][-1]["ext"]["qualitative"]["code"] = {"exclude": "x"}
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.2"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.2"])
 
     def test_rule_3_test_flags(self):
         d, claim = self.doc()
         claim["ext"]["qualitative"]["test_flags"] = ["code_changed_after_plan"]
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.3"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.3"])
 
     def test_rule_4_counts(self):
         d, claim = self.doc()
         claim["ext"]["qualitative"]["counts"]["n"]["codes"] = ["D1"]           # not a code
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.4"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.4"])
         d, claim = self.doc()
         del claim["test"]["quantities"]["n"]                                  # not bound by the test
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.4"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.4"])
         d, claim = self.doc()
         claim["ext"]["qualitative"]["counts"]["n"]["unit"] = "page"
-        self.assertEqual(rules(validate(planned(d))), ["qualitative.4"])
+        self.assertEqual(rules(validate(v048(planned(d)))), ["qualitative.4"])
 
     def test_rule_47_quantities_name_their_variable(self):
         d, claim = self.doc()
@@ -253,11 +261,16 @@ class TestQualitative(unittest.TestCase):
         del d["definitions"][-1]["ext"]
         out, done, _ = migrate(d)
         c = next(x for x in with_plans(out)["claims"] if x["id"] == claim["id"])
-        self.assertEqual(c["ext"]["qualitative"], {"test_flags": ["coded_before_plan"],
-                                                   "counts": {"n": {"codes": ["D90"], "distinct_by": "year"}}})
+        # claimset v0.49, qualitative 0.2: the counts on the claim's plan, the quantity they give not written
+        self.assertEqual(c["ext"]["qualitative"], {"test_flags": ["coded_before_plan"]})
+        plan = next(p for p in out["plans"] if p["id"] == c["plan"])
+        self.assertEqual(plan["ext"]["qualitative"], {"counts": {"n": {"codes": ["D90"], "distinct_by": "year"}}})
+        self.assertNotIn("n", plan["test"]["quantities"])                   # derived (§3.3.3), as a reader sees it:
         self.assertEqual(c["test"]["quantities"]["n"], {"variable": "count: n"})
         self.assertNotIn("flags", c["test"])
         self.assertTrue(all("quantity" not in q for q in c["test"]["quantities"].values()))
-        self.assertEqual(out["extensions"], {"qualitative": "0.1"})
+        self.assertEqual(out["extensions"], {"qualitative": "0.2"})
+        from claimset.validate import claim_test
+        self.assertEqual(claim_test(out, c)["quantities"]["n"], {"variable": "count: n"})
         out["definitions"][-1]["ext"] = {"qualitative": {"code": {"include": "asks for automatic arranging"}}}
         self.assertEqual(validate(out).errors, [])
