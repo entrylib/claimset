@@ -44,6 +44,10 @@ A study often begins by exploring: reading the literature, deriving what follows
 - §5: new verifiability flag `support_material_withheld`: an evidence object or artefact that the claim's support points to is `unavailable`, or held for `audit` or `author_only`. Computed for files of v0.48 and later.
 - New warning 73: a cited claim or definition that the claimset names nowhere.
 
+**Scope.** §3.3.2 asked that a claim's `scope` not restate the population, data set or setting its `about.conditions` names, but nothing checked it, and scopes repeated the term of the definition `about` names.
+
+- §3.3.2: new warning 74: a scope field whose text is the term or short label of a definition named in the claim's `about.conditions`.
+
 ## Changes in v0.47 (since v0.46)
 
 One word, "paper", meant three things: the research, the file that reports it, and what a registry published. It also named the source publications claimsets are converted from. A reader could not tell which was meant, and a field such as `paper.id` mixed what the authors write with what the platform assigns.
@@ -1181,7 +1185,7 @@ A definition explains in full only a term the study introduces or uses in its ow
 
 Scope describes the conditions under which this claim holds, not the section or study it came from. Two claims from the same section often have different scopes: a result about series where every period is observed does not carry the scope "series with unobserved periods". Omit scope fields that do not apply rather than copying them from neighbouring claims.
 
-When `about.conditions` names a defined population, data set or setting (§3.3.5), scope does not restate it; scope then records only what narrows the claim further (a horizon, a subgroup, an exclusion).
+When `about.conditions` names a defined population, data set or setting (§3.3.5), scope does not restate it; scope then records only what narrows the claim further (a horizon, a subgroup, an exclusion). A scope field whose text is that definition's term or short label is warned (warning 74, from v0.48).
 
 #### 3.3.3 Hypotheses, planning and negative results
 
@@ -2213,6 +2217,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 71. A claim with `planning: planned_estimate` whose statement is still the draft that `claimset lab export` writes: it begins `Under plan PL…,` and names the estimands' variables as the plan wrote them (§3.3.3; from v0.45 as amended on 2026-11-30). Rewrite it as a sentence a reader understands alone, saying what the values show.
 72. A result (an observation included), table column or artefact column gives a unit different from the `unit` of its variable's definition (§3.2, from v0.48): check that the value is in another unit, or remove the unit.
 73. A cited claim or cited definition (§3.15, from v0.48) that the claimset names nowhere: no claim's `depends_on` or `basis.ref` names a cited claim, no marker or `about` slot names a cited definition. Name it where the claimset uses it, or leave it out.
+74. A field of a claim's `scope` (§3.3.2, from v0.48), or an item of its `conditions` or `excludes`, whose text is the term or the `short` label of a definition that the claim's `about.conditions` names (compared trimmed and without regard to case; a cited definition's as well): the scope restates what `about` already says. Remove it from the scope, which records only what narrows the claim further.
 
 ## 11. Platform dependencies
 

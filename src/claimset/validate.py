@@ -1311,6 +1311,8 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         if len(g) >= 3:
             r.warn("W6", "claims:" + ",".join(g), "these claims share an identical scope; check that each scope fits its own claim")
 
+    scope_restating_conditions(r, doc, claims, coll)
+
     principal_gaps(r, claims, coll)
 
     # depends_on cycles (rule 8)
@@ -1560,6 +1562,33 @@ def statement_checks(r, where, text):
 SETUP_ROLES = ("studied", "cases", "procedure", "lens", "context")
 OLD_SETUP_ROLES = {"compared": "studied", "data": "cases", "design": "procedure", "measures": "lens"}
 ABOUT_SLOTS = ("subject", "relation", "object", "comparator", "conditions")
+
+
+def scope_restating_conditions(r, doc, claims, coll):
+    """Warning 74 (§3.3.2, from v0.48): a scope field, or an item of its lists, whose text is the term or short
+    label of a definition (own or cited) that the claim's `about.conditions` names: the scope restates it."""
+    defs = {_h(as_dict(d).get("id")): as_dict(d) for d in coll["definitions"]}
+    defs.update(cited(doc, "cited_definitions"))
+
+    def norm(t):
+        return " ".join(t.split()).casefold() if isinstance(t, str) else None
+
+    for cid, c in claims.items():
+        names = {}
+        for v in as_list(as_dict(c.get("about")).get("conditions")):
+            d = defs.get(v) if isinstance(v, str) else None
+            for label in (as_dict(d).get("term"), as_dict(d).get("short")):
+                if norm(label):
+                    names.setdefault(norm(label), v)
+        if not names:
+            continue
+        for key, val in as_dict(c.get("scope")).items():
+            for i, item in enumerate(as_list(val) if isinstance(val, list) else [val]):
+                if norm(item) in names:
+                    where = f"claims:{cid}.scope.{key}" + (f"[{i}]" if isinstance(val, list) else "")
+                    r.warn("W74", where, f"{item!r} restates {names[norm(item)]}, which about.conditions names: "
+                                         f"remove it from the scope, which records only what narrows the claim "
+                                         f"further (§3.3.2)")
 DEF_ID_RE = re.compile(r"^D\d+$")
 # Kinds of the parts a setup should name (warning 28): a defined term of these kinds in a claim's `about` is a part
 # of the study the claim's evidence should list.
