@@ -59,8 +59,11 @@ def _sibling(name):
 def _subfields():
     """The module of OpenAlex subfields (subfields.py): beside this file in the package and in the skill."""
     if __package__:
-        from .. import subfields
-        return subfields
+        try:
+            from .. import subfields
+            return subfields
+        except ImportError:             # a frozen copy in the skill's versions/ folder, beside validate.py
+            pass
     return _sibling("subfields")
 
 
@@ -1837,7 +1840,7 @@ def table_echo(c, support, by_id, memo=None):
             out = []
             for t in as_list(e.get("tables")):
                 t = as_dict(t)
-                if named and t.get("id") not in named:
+                if named and _h(t.get("id")) not in named:
                     continue
                 for row in as_list(t.get("rows")):
                     _numbers_in(as_dict(row).get("values"), out)

@@ -437,8 +437,8 @@ class TestCliRules(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         rule_file = Path(self.tmp.name) / "rule.json"
         rule_file.write_text(json.dumps({"framework": "frequentist", "parameters": {"test": "t", "sides": "greater",
                                                                                     "correction": "none"}}))

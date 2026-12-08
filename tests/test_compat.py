@@ -134,6 +134,7 @@ class TestFreezing(unittest.TestCase):
             shutil.copy(v, skill / "validate.py")
             for sub in ("extensions", "versions"):
                 shutil.copytree(tmp / "src" / "claimset" / sub, skill / sub)
+            shutil.copy(tmp / "src" / "claimset" / "subfields.py", skill / "subfields.py")
             for f in sorted((COMPAT / SCHEMA_VERSION).glob("*.json")):
                 out = subprocess.run([sys.executable, "-I", str(skill / "validate.py"), str(f)] +
                                      (["--published"] if f.name.startswith("published-") else []),

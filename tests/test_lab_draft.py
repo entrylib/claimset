@@ -31,6 +31,8 @@ FORMAL = {"framework": "formal", "supported": "The proof is complete and an inde
 
 class TestDrafts(LabCase):
     def draft(self, etype, body, supersedes=None, name="plan"):
+        if etype == "hypothesis" and "basis" not in body:          # its question is in confirmation (LabCase.add)
+            body = {**body, "basis": {"kind": "brief"}}
         return _draft.add(self.lab, name, etype, body, self.agent, supersedes)[0]["id"]
 
     def drafted(self, name="plan"):
@@ -156,7 +158,7 @@ class TestDraftCli(TestCli):
         self.assertEqual((code, out), (0, "Q1 (draft plan; not recorded)"))
         self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--draft", "plan")
         code, out, _ = self.run_cli("lab", "draft", "show", "plan")
-        self.assertIn("Q1  Question: Does X help?", out)
+        self.assertIn("Q1  Question (exploration): Does X help?", out)
         self.assertIn("H1  Hypothesis (a priori; question Q1): X helps.", out)
         self.assertEqual(self.run_cli("lab", "draft", "list")[1], "plan: 2 drafted events")
         self.assertEqual(self.run_cli("lab", "draft", "check", "plan")[0], 0)

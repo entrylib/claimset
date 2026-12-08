@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.47"
+SCHEMA_VERSION = "0.48"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -57,8 +57,11 @@ def _sibling(name):
 def _subfields():
     """The module of OpenAlex subfields (subfields.py): beside this file in the package and in the skill."""
     if __package__:
-        from . import subfields
-        return subfields
+        try:
+            from . import subfields
+            return subfields
+        except ImportError:             # a frozen copy in the skill's versions/ folder, beside validate.py
+            pass
     return _sibling("subfields")
 
 
@@ -161,7 +164,11 @@ ENUM = {
     "mean_kind": {"arithmetic", "geometric", "harmonic", "trimmed", "winsorised"},
     "verdict": {"computed", "judged"},
     "test_flag": {"code_changed_after_plan", "holdout_used_elsewhere", "reproduces_prompting_result",
-                  "sources_captured_after_plan", "diagnostic_missing"},
+                  "sources_captured_after_plan", "diagnostic_missing", "exploration_data_reused"},
+    # the stage of a study's question (§3.3.3, from v0.48; lab record v0.25 §5.3)
+    "stage": {"exploration", "confirmation"},
+    # what a hypothesis tested in confirmation rests on (§3.3.3, from v0.48; lab record v0.25 §5.4)
+    "basis": {"literature", "theory", "supervisor", "brief", "review", "exploration", "other"},
     "assumption_category": {"theoretical", "statistical", "methodological", "data", "axiom",
                             "theorem_condition", "paradigmatic"},
     "check": {"tested", "sensitivity_analysed", "unchecked", "untestable"},
@@ -227,6 +234,7 @@ PREFIX = {"definitions": "D", "claims": "C", "evidence": "E", "warrants": "W",
 
 ORCID_RE = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 TERM_RE = re.compile(r"\[\[(D\d+):[^\]]+\]\]")
 NESTED_MARK_RE = re.compile(r"\[\[D\d+:[^\]]*\[\[")
 #: A citation marker (§8 rule 14): a work of the references and the words that cite it, `[[B12:Hyndman et al. (2008)]]`.
@@ -1287,6 +1295,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                                    "with a letter")
     if isinstance(head.get("exploration"), dict):
         check_covers(r, head["exploration"])
+        check_stages(r, head["exploration"])
     check_local(r, doc, published, local_root)
     check_identifiers(r, doc)
     if local_root is not None and file_name and head.get("origin") == "converted":
@@ -1927,7 +1936,7 @@ def table_echo(c, support, by_id, memo=None):
             out = []
             for t in as_list(e.get("tables")):
                 t = as_dict(t)
-                if named and t.get("id") not in named:
+                if named and _h(t.get("id")) not in named:
                     continue
                 for row in as_list(t.get("rows")):
                     _numbers_in(as_dict(row).get("values"), out)
@@ -2012,6 +2021,60 @@ def check_planning_v046(r, c, w, by_id):
         if not c.get("planned_at"):
             r.err("112", f"{w}.planned_at", "when the plan of the exploration was recorded (ISO 8601, UTC)")
         check_enum(r, "112", f"{w}.planned_at_anchor", c.get("planned_at_anchor"), "anchor", required=True)
+
+
+def check_stage_v048(r, c, w):
+    """Rules 114 and 115 (from v0.48, §3.3.3): the stage of the question a claim answers, and what the hypothesis it
+    tests rests on."""
+    if "stage" in c:
+        check_enum(r, "114", f"{w}.stage", c.get("stage"), "stage", required=True)
+    hyp = c.get("hypothesis")
+    if not isinstance(hyp, dict) or "basis" not in hyp:
+        return
+    b = hyp.get("basis")
+    if not isinstance(b, dict):
+        r.err("115", f"{w}.hypothesis.basis", "an object {kind, ref, text}: what the hypothesis rests on")
+        return
+    for f in b:
+        if f not in ("kind", "ref", "text"):
+            r.err("115", f"{w}.hypothesis.basis.{f}", "not a field of basis (kind, ref, text)")
+    check_enum(r, "115", f"{w}.hypothesis.basis.kind", b.get("kind"), "basis", required=True)
+    for f in ("ref", "text"):
+        if f in b and not (isinstance(b[f], str) and b[f].strip()):
+            r.err("115", f"{w}.hypothesis.basis.{f}", "non-empty text")
+    if b.get("kind") == "other" and not (isinstance(b.get("text"), str) and b["text"].strip()):
+        r.err("115", f"{w}.hypothesis.basis.text", "a basis of kind other says in words what the hypothesis rests on")
+
+
+def check_stages(r, exp):
+    """Rule 116 (from v0.48, §3.1.1): the stage each question of the study is in, and since when."""
+    if "stages" not in exp:
+        return
+    stages = exp.get("stages")
+    if not isinstance(stages, list) or not stages:
+        r.err("116", "study.exploration.stages", "a non-empty list of {question, stage, since, since_anchor}")
+        return
+    seen = set()
+    for i, x in enumerate(stages):
+        w = f"study.exploration.stages[{i}]"
+        if not isinstance(x, dict):
+            r.err("116", w, "an object {question, stage, since, since_anchor}")
+            continue
+        for f in x:
+            if f not in ("question", "stage", "since", "since_anchor"):
+                r.err("116", f"{w}.{f}", "not a field of a stage (question, stage, since, since_anchor)")
+        q = x.get("question")
+        if not (isinstance(q, str) and q.strip()):
+            r.err("116", f"{w}.question", "the question's lab-record ID")
+        elif q in seen:
+            r.err("116", f"{w}.question", f"{q} is listed twice")
+        else:
+            seen.add(q)
+        check_enum(r, "116", f"{w}.stage", x.get("stage"), "stage", required=True)
+        if not (isinstance(x.get("since"), str) and DATETIME_RE.match(x["since"])):
+            r.err("116", f"{w}.since", "when the question entered its stage (ISO 8601, UTC)")
+        if x.get("stage") == "confirmation" or "since_anchor" in x:
+            check_enum(r, "116", f"{w}.since_anchor", x.get("since_anchor"), "anchor", required=True)
 
 
 ESTIMATE_FIELDS = {"estimands", "not_obtained", "runs", "lab_plan", "registration", "flags"}
@@ -4745,6 +4808,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         if not c.get("planning"):
             r.err("42", f"{w}.planning", "required when the claim carries a hypothesis")
     check_planning_v046(r, c, w, by_id)
+    check_stage_v048(r, c, w)
     if "estimate" in c and c.get("planning") != "planned_estimate":
         r.err("95", f"{w}.estimate", "only a planned estimate has estimate: set planning to planned_estimate, or "
                                      "remove it (§3.3.3)")

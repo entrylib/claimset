@@ -745,9 +745,10 @@ class TestLabAnswersAReview(RecordCase):
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model",
                      "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
-        self.run_cli("lab", "question", "Are M's errors independent across series?", "--by", "AC2")
+        self.run_cli("lab", "question", "Are M's errors independent across series?", "--stage", "confirmation",
+                     "--by", "AC2")
         self.run_cli("lab", "hypothesis", "Method M's forecast errors are at most weakly correlated across series.",
-                     "--question", "Q1", "--by", "AC2")
+                     "--question", "Q1", "--basis", "review", "--basis-ref", "RV1.c2", "--by", "AC2")
         cid = f"{V1}/RV1.c2"
         code, _, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--comment",
                                     cid, "--analysis", "largest absolute correlation", "--by", "AC2")

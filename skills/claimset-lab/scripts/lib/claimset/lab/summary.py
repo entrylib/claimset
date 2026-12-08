@@ -1,6 +1,6 @@
 """Current state of a lab record, for whoever picks up the work (spec §2, principle 8)."""
 
-from .core import State, final_statuses, is_withheld, plan_approved, void_decisions
+from .core import State, final_statuses, is_withheld, plan_approved, question_stage, void_decisions
 
 OPEN_STATUSES = ("proposed", "testing")
 
@@ -154,7 +154,8 @@ def build(events):
         "counts": counts,
         "actors": [{"id": a["id"], "kind": st.latest(a["id"])["body"].get("kind"), "name": _text(st.latest(a["id"]))}
                    for a in by_type("actor") if not is_withheld(st.latest(a["id"]))],
-        "questions": items("question"),
+        # the stage of each question, in records begun under lab record v0.25 or later (§5.3)
+        "questions": [dict(q, stage=question_stage(st, q["id"]) if st.v025 else None) for q in items("question")],
         "hypotheses": hypotheses,
         "open_hypotheses": [h["id"] for h in hypotheses if h["status"] in OPEN_STATUSES],
         "assumptions": [{"id": a["id"], "statement": _text(st.latest(a["id"])),
@@ -200,7 +201,7 @@ def render(s):
     if not s["questions"]:
         out.append("No questions yet.")
     for q in s["questions"]:
-        out.append(f"{q['id']}: {q['text']}")
+        out.append(f"{q['id']}" + (f" [{q['stage']}]" if q.get("stage") else "") + f": {q['text']}")
         for h in [h for h in s["hypotheses"] if h["question"] == q["id"]]:
             extra = f" -> {h['revised_to']}" if h["revised_to"] else ""
             corr = f" (now {h['label']})" if h["corrected_by"] else ""

@@ -53,7 +53,8 @@ def _emit(args, event):
 
 
 # arguments that hold a command line or free text, never a reference to an event
-_NOT_REFS = {"command", "words", "why", "text", "reason", "design", "analysis", "definition", "statement", "comment"}
+_NOT_REFS = {"command", "words", "why", "text", "reason", "design", "analysis", "definition", "statement", "comment",
+             "summary", "basis_text"}
 
 
 def _resolve_refs(args):
@@ -71,12 +72,12 @@ def _resolve_refs(args):
 
 
 def _auto_anchor(lab, event):
-    """Anchor after a plan (or after every event, if configured); warn instead of failing. A lab on its study
+    """Anchor after a plan or a stage event (or after every event, if configured); warn instead of failing. A lab on its study
     branch is committed and pushed after the command instead (see run())."""
     cfg = _anchor.anchoring(lab)
     if not cfg or _record.config(lab):
         return
-    if event["type"] == "plan" or cfg.get("every") == "event":
+    if event["type"] in ("plan", "stage") or cfg.get("every") == "event":
         try:
             entry = _anchor.anchor(lab)
             print(f"claimset: anchored seq {entry['seq']} at {entry['receipt']['commit'][:12]}", file=sys.stderr)
@@ -277,8 +278,32 @@ def cmd_actor(args):
     return 0
 
 
+def _held_files(paths, flag="--holdout"):
+    out = []
+    for h in paths or []:
+        if not Path(h).is_file():
+            raise LabError("schema", f"{flag} {h}: no such file")
+        out.append({"path": h, "hash": file_hash(h)})
+    return out or None
+
+
 def cmd_question(args):
-    return _write(args, "question", {"text": args.text})
+    from .core import STAGES_VERSION, question_stage
+    st = _view(args)
+    stage = args.stage
+    if stage is None and not (st.spec_version is not None and st.spec_version < STAGES_VERSION):
+        # a correction keeps the stage its question is in (L38); a new question begins in exploration
+        sup = getattr(args, "supersedes", None)
+        stage = (question_stage(st, sup) if isinstance(sup, str) and st.get(sup) is not None else None) \
+            or "exploration"
+    return _write(args, "question", {"text": args.text, "stage": stage, "holdout": _held_files(args.holdout)})
+
+
+def cmd_stage(args):
+    """Move a question from exploration to confirmation, with the supervisor's word (§5.23, L38)."""
+    return _write(args, "stage", {"question": args.question, "to": "confirmation", "summary": args.summary,
+                                  "on_behalf_of": args.on_behalf_of, "words": args.words,
+                                  "given_at": args.given_at, "channel": args.channel})
 
 
 def _about_from_args(args):
@@ -414,6 +439,15 @@ def cmd_hypothesis(args):
             "prompted_by": args.prompted_by}
     if args.independence:
         body["independence"] = args.independence
+    if args.basis or args.basis_ref or args.basis_text:
+        if not args.basis:
+            raise LabError("schema", "hypothesis: --basis-ref and --basis-text go with --basis (its kind)")
+        body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text})
+    elif args.from_exploration:
+        from .core import STAGES_VERSION
+        st = _view(args)
+        if not (st.spec_version is not None and st.spec_version < STAGES_VERSION):
+            body["basis"] = {"kind": "exploration"}
     about = _about_from_args(args)
     if about is not None:
         body["about"] = about
@@ -1393,8 +1427,24 @@ def add_parser(subparsers):
     p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it, UTC")
     p.add_argument("--channel", help="how they gave it (chat, email, in person)")
 
-    p = cmd("question", cmd_question, "record a research question")
+    p = cmd("question", cmd_question, "record a research question, in the stage it begins in")
     p.add_argument("text")
+    p.add_argument("--stage", choices=sorted(_claimset.ENUM["stage"]),
+                   help="exploration (the default: the study looks, with no hypothesis it must test) or "
+                        "confirmation (the study already holds a basis for a hypothesis on it); lab record v0.25")
+    p.add_argument("--holdout", action="append", default=[], metavar="FILE",
+                   help="a data file kept out of the question's exploration (hashed): no exploratory run may read "
+                        "it (rule L41); repeat for several")
+
+    p = cmd("stage", cmd_stage, "move a question from exploration to confirmation: the supervisor's decision, "
+                                "recorded with their words (lab record §5.23)")
+    p.add_argument("question", help="question ID (Q2)")
+    p.add_argument("--summary", help="what the exploration found that the question moves on")
+    p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
+                   help="the human actor whose decision an agent records (the agent writes with --by)")
+    p.add_argument("--words", help="the human's reply, verbatim (required with --on-behalf-of)")
+    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when the human gave it (ISO 8601, UTC)")
+    p.add_argument("--channel", help="where the human gave it: conversation, email, meeting notes, …")
 
     p = cmd("term", cmd_term, "record a term: a method, data set, population, design, variable, concept or "
                               "theory the study names (the claimset's definitions are exported from these)")
@@ -1449,6 +1499,13 @@ def add_parser(subparsers):
     p.add_argument("--independence", metavar="TEXT",
                    help="written after runs but not suggested by them: what it rests on instead, and why the runs "
                         "did not shape it (rule L31)")
+    p.add_argument("--basis", choices=sorted(_claimset.ENUM["basis"]),
+                   help="what the hypothesis rests on (required in confirmation, rule L40): literature, theory, "
+                        "supervisor, brief, review, exploration (suggested by the study's runs: with "
+                        "--from-exploration, which sets it) or other (say it with --basis-text)")
+    p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
+                   help="where: an event of the record (SR4, NT2), a DOI, a published claim")
+    p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")
     p.add_argument("--subject", metavar="TM|TEXT", help="about: what the hypothesis is about (a term ID or text)")
     p.add_argument("--relation", metavar="TEXT", help="about: what is asserted of the subject, e.g. \"has lower "
                                                        "error than\"")

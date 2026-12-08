@@ -306,7 +306,7 @@ class TestLabChecks(RuleCase):
     def test_new_result_is_not_flagged(self):
         rn, h = self.explored(0.1)
         pl = self.add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                               "decision": FREQ})
+                               "decision": FREQ, "new_data": "seeds 100-199"})
         self.go(0.12, plan=pl)
         self.assertEqual(self.flags_of(pl), [])
 
@@ -359,7 +359,7 @@ class TestCliWarnings(TestCli):
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model",
                      "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
-        self.run_cli("lab", "question", "Does X help?", "--by", "AC2")
+        self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC2")
         self.run_cli("lab", "note", "pilot", "--by", "AC2")
         self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--from-exploration",
                      "--prompted-by", "NT1", "--by", "AC2")
@@ -396,7 +396,8 @@ class TestCliWarnings(TestCli):
                            ("M3 monthly", "data")):
             self.run_cli("lab", "term", term, "--kind", kind, "--definition", f"{term} as used here.", "--by", "AC2")
         code, out, err = self.run_cli("lab", "hypothesis", "[[TM1:X]] has lower [[TM3:MASE]] than [[TM2:Y]] on "
-                                      "[[TM5:M3 monthly]].", "--question", "Q1", "--subject", "TM1", "--relation",
+                                      "[[TM5:M3 monthly]].", "--question", "Q1", "--basis", "brief", "--subject",
+                                      "TM1", "--relation",
                                       "has lower error than", "--object", "TM3", "--comparator", "TM2",
                                       "--condition", "TM5", "--by", "AC2")
         self.assertEqual((code, out), (0, "H2"))
@@ -413,8 +414,8 @@ class TestCliWarnings(TestCli):
                                     "--choice", "measure|MASE|supervisor")
         self.assertEqual((code, err), (0, ""))
         # L21: a term named in about must be marked in the statement; setup names only terms
-        code, _, err = self.run_cli("lab", "hypothesis", "X beats Y.", "--question", "Q1", "--subject", "TM1",
-                                    "--relation", "beats", "--by", "AC2")
+        code, _, err = self.run_cli("lab", "hypothesis", "X beats Y.", "--question", "Q1", "--basis", "brief",
+                                    "--subject", "TM1", "--relation", "beats", "--by", "AC2")
         self.assertEqual(code, 1)
         self.assertIn("L21", err)
         code, _, err = self.run_cli(*base, "--studied", "H2")

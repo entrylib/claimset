@@ -42,8 +42,8 @@ class TestChoiceOption(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         code, out, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",
                                       "--analysis", "a", "--framework", "deterministic", "--quantity", "q=q",
                                       "--supported", "q > 0", "--not-supported", "q < 0",

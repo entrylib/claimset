@@ -80,7 +80,8 @@ class TestExtensions(LabCase):
             self.lab.append("extension", {"name": "qualitative", "version": "0.1"}, by=self.agent)
         self.assertEqual(cm.exception.rule, "L30")
         with self.assertRaises(LabError) as cm:            # qualitative has no block on a question
-            self.lab.append("question", {"text": "Q?", "ext": {"qualitative": {}}}, by=self.agent)
+            self.lab.append("question", {"text": "Q?", "stage": "exploration", "ext": {"qualitative": {}}},
+                            by=self.agent)
         self.assertEqual(cm.exception.rule, "L30")
         with self.assertRaises(LabError) as cm:            # linguistics is not declared
             self.lab.append("term", {"term": "t", "kind": "concept", "definition": "d",

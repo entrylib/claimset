@@ -539,7 +539,7 @@ class TestPinnedLabRecord(unittest.TestCase):
             make_repo(tmp)
             lab = Lab.create(Path(tmp) / "lab", "Study", repository="https://github.com/o/r")
             human = lab.append("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"}, by="AC1")["id"]
-            q = lab.append("question", {"text": "Q?"}, by=human)["id"]
+            q = lab.append("question", {"text": "Q?", "stage": "exploration"}, by=human)["id"]
             h = lab.append("hypothesis", {"statement": "H.", "question": q, "origin": "a_priori"}, by=human)["id"]
             lab.append("status", {"target": h, "to": "abandoned", "rationale": "out of scope"}, by=human)
             anchor_mod.save_config(lab, {"anchor": {"service": "git_remote", "remote": "origin",
@@ -561,8 +561,8 @@ class TestExportCli(TestCli):
         self.run_cli("lab", "init", "--title", "Study", "--repository", "https://example.org/repo")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         self.run_cli("lab", "status", "H1", "abandoned", "--why", "out of scope")
         out_file = Path(self.tmp.name) / "draft.json"
         code, out, err = self.run_cli("lab", "export", "-o", str(out_file))

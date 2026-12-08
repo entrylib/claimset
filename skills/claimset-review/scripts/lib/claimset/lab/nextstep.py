@@ -30,12 +30,21 @@ def steps(events, actor=None, anchored=True, drafts=None):
         out.append(("register the person who supervises the study, with their own words",
                     f'claimset lab actor --kind human --name "<their name>" --orcid <iD> --words "<their reply, '
                     f'verbatim>" --given-at <when> --channel chat {by}'))
+    staged = any(q.get("stage") for q in s["questions"]) or not s["questions"] and _staged(events)
     if not s["questions"] and not any(e["type"] == "question" for e in drafted):
-        out.append(("agree the research question with the supervisor, with what you expect and how each expectation "
-                    "will be tested, in a draft that is recorded only once they agree (lab record §3.6): draft the "
-                    "question, its terms, the hypotheses and their plans with --draft, show the draft, and revise it "
-                    "until they agree",
-                    f'claimset lab question "<the question>" --draft {dname} {by}'))
+        if staged:
+            out.append(("agree the research questions with the supervisor in a draft, recorded only once they agree "
+                        "(lab record §3.6): draft each question with the stage you propose, exploration unless the "
+                        "study already holds a basis for a hypothesis on it (the literature, a theory, the "
+                        "supervisor, the brief), and for a question in confirmation its hypotheses (--basis) and "
+                        "their plans; show the draft, grouped by stage, and revise it until they agree",
+                        f'claimset lab question "<the question>" --stage exploration --draft {dname} {by}'))
+        else:
+            out.append(("agree the research question with the supervisor, with what you expect and how each "
+                        "expectation will be tested, in a draft that is recorded only once they agree (lab record "
+                        "§3.6): draft the question, its terms, the hypotheses and their plans with --draft, show the "
+                        "draft, and revise it until they agree",
+                        f'claimset lab question "<the question>" --draft {dname} {by}'))
     for name, d in drafts:
         kinds = {}
         for e in d:
@@ -51,18 +60,42 @@ def steps(events, actor=None, anchored=True, drafts=None):
     asked = {h["question"] for h in s["hypotheses"]} | {p["question"] for p in s["plans"] if p["kind"] == "estimation"}
     asked |= {(e.get("body") or {}).get("question") for e in drafted if e["type"] in ("hypothesis", "plan")}
     ran = bool(s["runs"]["total"])
+    stage = {q["id"]: q.get("stage") for q in s["questions"]}
     for q in s["questions"]:
+        if q["id"] not in asked and q.get("stage") == "exploration":
+            if not ran:                     # a study that has explored may end there (lab record §5.3)
+                out.append((f"explore {q['id']}: run the analyses as exploratory and record what they suggest (a note; "
+                            f"a hypothesis --from-exploration); when the supervisor agrees that a hypothesis is ready "
+                            f"to be tested, move {q['id']} to confirmation with their words",
+                            f"claimset lab run {by} -- <the analysis>; then: claimset lab stage {q['id']} {by} "
+                            f'--on-behalf-of {human} --words "<their reply>"'))
+            continue
         if q["id"] not in asked:
             out.append((f"state what you expect for {q['id']}" + (
                             ": runs were made already, so say whether one suggested it (rule L31)" if ran else
                             ", before any run informs it; or, to report a value rather than decide a hypothesis, "
                             "plan its estimate (claimset lab plan --kind estimation)"),
                         f'claimset lab hypothesis "<the statement>" --question {q["id"]} --draft {dname} '
+                        + ('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
+                           if q.get("stage") else "")
                         + ('--from-exploration --prompted-by <the run or result that suggested it> (or '
-                           '--independence "<what it rests on instead>") ' if ran else "") + by))
+                           + ('--basis …' if q.get("stage") else '--independence "<what it rests on instead>"')
+                           + ') ' if ran else "") + by))
     planned = {h for p in s["plans"] if p["kind"] != "exploratory" for h in p["hypotheses"]}
     planned |= {h for e in drafted if e["type"] == "plan" for h in (e.get("body") or {}).get("hypotheses") or []}
     loose = [h["id"] for h in s["hypotheses"] if h["status"] in ("proposed", "testing") and h["id"] not in planned]
+    exploring = {}
+    for h in s["hypotheses"]:
+        if h["id"] in loose and stage.get(h["question"]) == "exploration":
+            exploring.setdefault(h["question"], []).append(h["id"])
+    for q, hs in exploring.items():
+        out.append((f"{', '.join(hs)} came out of the exploration of {q}. Ask {human} whether {q} moves to "
+                    f"confirmation, for a planned test on data the exploration did not see; or record "
+                    f"{', '.join(hs)} as exploration (a status, with the runs that suggest it), and the study may end "
+                    f"there",
+                    f'claimset lab stage {q} {by} --on-behalf-of {human} --words "<their reply>" --summary "<what '
+                    f'the exploration found>"'))
+    loose = [h for h in loose if h not in {x for hs in exploring.values() for x in hs}]
     if loose:
         out.append((f"agree the design of the test of {', '.join(loose)} with the supervisor, one topic at a time "
                     f"(what is compared, the data, the measures, the test and its level, what counts as supported), "
@@ -99,6 +132,14 @@ def steps(events, actor=None, anchored=True, drafts=None):
     if not anchored:
         out.append(("anchor the record, so its time is attested", "claimset lab anchor"))
     return out
+
+
+def _staged(events):
+    """Whether the record was begun under lab record v0.25 or later, whose questions have stages."""
+    from .core import STAGES_VERSION, version_tuple
+    init = next((e for e in events if isinstance(e, dict) and e.get("type") == "init"), None)
+    v = (init or {}).get("body", {}).get("lab_spec_version") if isinstance((init or {}).get("body"), dict) else None
+    return v is not None and version_tuple(v) >= STAGES_VERSION
 
 
 def line(events, actor=None, anchored=True, drafts=None):

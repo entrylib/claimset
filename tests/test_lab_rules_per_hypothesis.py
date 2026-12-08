@@ -103,9 +103,9 @@ class TestCliRules(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "X improves Y.", "--question", "Q1")
-        self.run_cli("lab", "hypothesis", "X improves Y a lot.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "X improves Y.", "--question", "Q1", "--basis", "brief")
+        self.run_cli("lab", "hypothesis", "X improves Y a lot.", "--question", "Q1", "--basis", "brief")
         code, out, err = self.run_cli(
             "lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "H2", "--design", "d", "--analysis", "a",
             "--framework", "deterministic", "--parameter", "threshold=0.1", "--quantity", "s=share",

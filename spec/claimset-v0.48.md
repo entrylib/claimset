@@ -1,6 +1,6 @@
-# Claimset — Specification v0.47 (draft)
+# Claimset — Specification v0.48 (draft)
 
-Status: working draft · Date: 2026-12-04 · Supersedes v0.46 (`spec/claimset-v0.46.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.24.md`), revision specification (`spec/claimset-revision-v0.8.md`), extensions (`spec/extensions/`)
+Status: working draft · Date: 2026-12-08 · Supersedes v0.47 (`spec/claimset-v0.47.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.25.md`), revision specification (`spec/claimset-revision-v0.8.md`), extensions (`spec/extensions/`)
 
 Claimset is an open format for reporting a study as claims, each with its evidence, written for LLM readers. A claimset published on a registry is an entry; EntryLib (entrylib.org) is one such registry, which complements journals: a journal publishes a paper, the registry makes a claimset an accountable entry.
 
@@ -11,7 +11,16 @@ Bugs are corrected in the text of a version and in the validator; a correction n
 - 2026-11-24. Warnings 17 and 24 read the numbers of a statement with its formulas taken out, but took out only formulas written `$…$`: a formula displayed with `$$…$$` was read as text, so a number inside it (an exponent, a coefficient) was warned as a number no result records. A displayed formula is now taken out as an inline one is, in this version and every version from the baseline.
 - 2026-11-20. Rule 106 required the artefact holding a table's rows to give a relative path, and §3.13 has the platform replace every packaged file's relative `uri` with its permanent location at publication, so a claimset with a table held in a file could not be published: the platform found its own published file invalid. In a published file, the artefact gives the file's `https` location, ending in `.csv`; before publication, a relative path in the package, as before.
 
-## Changes since v0.46
+## Changes since v0.47
+
+A study often begins by exploring: reading the literature, deriving what follows from a model, trying analyses, with no hypothesis yet to test. Only then are hypotheses fixed and tested. A lab record (v0.24) labelled each run and each claim exploratory or confirmatory, but had no notion of where a study stood: its path started every study with a hypothesis and a confirmatory plan, so agents wrote hypotheses they did not yet hold, and a hypothesis that exploration suggested could be tested on the data the exploration had seen, with only a warning when it was planned. Lab record v0.25 gives each of a study's questions a **stage**, `exploration` or `confirmation`; a question moves to confirmation once, by the supervisor's word, and only then may a confirmatory test or a planned estimate answer it. Every hypothesis tested in confirmation says what it rests on (its **basis**). This version carries both into the claimset. Optional; every file valid under v0.47 is valid under v0.48 once its `schema_version` is raised.
+
+- §3.3, §3.3.3: a claim may give `stage`, the stage its question was in when the evidence of the claim was made (`exploration` or `confirmation`; new rule 114). A claim's `hypothesis` may give `basis`, what the hypothesis rests on: `{kind, ref, text}`, where `kind` is `literature`, `theory`, `supervisor`, `brief`, `review`, `exploration` or `other` (new rule 115).
+- §3.1.1: `exploration.stages` lists the stage each question of the study is in and since when, with the anchor of that time (new rule 116): a reader sees that a question left exploration before its hypotheses were fixed and its tests planned.
+- §3.3.3: new test flag `exploration_data_reused`: a test of a hypothesis that exploration suggested, on data the exploration may have seen. Lab export writes all three.
+- Neither the stage nor the basis changes what a claim's `planning` says.
+
+## Changes in v0.47 (since v0.46)
 
 One word, "paper", meant three things: the research, the file that reports it, and what a registry published. It also named the source publications claimsets are converted from. A reader could not tell which was meant, and a field such as `paper.id` mixed what the authors write with what the platform assigns.
 
@@ -638,7 +647,7 @@ Top-level layout:
 
 ```json
 {
-  "schema_version": "0.47",
+  "schema_version": "0.48",
   "@context": "optional",
   "study": {},
   "entry": {},
@@ -739,7 +748,7 @@ data/
 
 ### 2.6 Specification versions and compatibility
 
-`schema_version` (required, top level) is the version of this specification the file follows: `"0.47"`.
+`schema_version` (required, top level) is the version of this specification the file follows: `"0.48"`.
 
 - **Baseline.** The baseline is the first version the platform accepts: **v0.39**, set when the platform launched on 2026-11-09. A file following an earlier version is refused (rule 79) and brought to the current version by `claimset migrate`.
 - **Every version from the baseline is accepted, for good.** A file is checked by the rules of the version it follows, never by rules added later. A validator of a later version keeps the rules of every earlier version from the baseline and applies the ones the file's version calls for. A file valid under its version when it was published is valid under it in every later validator.
@@ -946,6 +955,13 @@ Contributors are listed in the top-level `contributors` list (§3.11), not in `s
            "other_claimsets": [{"name": "eigen-checker-cpp", "questions": ["Q2"]}]}
 ```
 
+- `stages` (optional, from v0.48): the stage each of the study's questions is in, and since when: each `{question, stage, since, since_anchor}`, the question's lab-record ID, `exploration` or `confirmation`, when it entered that stage (ISO 8601, UTC: for a question that moved to confirmation, the time of the move; otherwise, when the question was recorded) and how that time is anchored (as `planned_at_anchor`, §3.3; required for `confirmation`). A reader sees that a question left exploration before its hypotheses were fixed and its tests planned.
+
+```json
+"stages": [{"question": "Q1", "stage": "exploration", "since": "2026-12-01T09:12:00Z"},
+           {"question": "Q2", "stage": "confirmation", "since": "2026-12-05T14:03:00Z", "since_anchor": "git_remote"}]
+```
+
 The counts cover what was recorded. Exploration is recorded where its results informed decisions, not step by step, so the counts are lower bounds of the exploration; the counts of planned tests are complete.
 
 Retracted claimsets are never deleted. All their claims inherit the retraction status for readers and the platform. A converted claimset whose source is retracted is shown with the source's retraction, whatever its own status.
@@ -1079,8 +1095,9 @@ A definition explains in full only a term the study introduces or uses in its ow
 | `relations` | list | Typed links to claims or works outside this claimset, and to other claims of this claimset (§3.7); required for refutations and replications |
 | `verification` | enum | Formal claims proved or argued in this claimset, required: `machine_checked` · `agent_checked` · `peer_checked` · `disputed` · `unchecked` (§5) |
 | `checks` | list | Independent checks of this claim and their outcomes (§5): re-derivations of formal claims, reproductions of empirical ones |
-| `hypothesis` | object | `{lab_event, outcome}`: the hypothesis this claim tests, and its outcome `supported` · `not_supported` · `inconclusive`. `lab_event`, the hypothesis event of the lab record, only in claims exported from a lab record (§3.3.3) |
+| `hypothesis` | object | `{lab_event, outcome, basis}`: the hypothesis this claim tests, and its outcome `supported` · `not_supported` · `inconclusive`. `lab_event`, the hypothesis event of the lab record, only in claims exported from a lab record (§3.3.3). `basis` (optional, from v0.48): what the hypothesis rests on, `{kind, ref, text}` (§3.3.3, *Stages*; rule 115) |
 | `planning` | enum | `confirmatory` · `confirmatory_with_deviations` · `planned_estimate` · `exploratory` (§3.3.3). Required for a principal claim (from v0.46, rule 110) and for a claim that carries a hypothesis |
+| `stage` | enum | Optional (from v0.48). `exploration` · `confirmation`: the stage the claim's question was in when its evidence was made (§3.3.3, *Stages*; rule 114) |
 | `planning_changed` | object | Optional (from v0.46). `{from, reason}`: the planning the claim was created with, when it differs from `planning`, and why it changed (§3.3.3, rule 111) |
 | `exploration` | object | Optional (from v0.46), on an exploratory claim. The plan that designed the exploration: `{lab_plan}` (a lab-record plan of kind `exploratory`) or `{registration}` (a reference's ID), with the claim's `planned_at` and `planned_at_anchor` (§3.3.3, rule 112) |
 | `planned_at` | datetime | When the plan that tested this claim was recorded (ISO 8601, UTC): the lab-record plan's time, or the registration's date. May be left out for a registered test whose date is not at hand (rule 43) |
@@ -1135,6 +1152,10 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 - `confirmatory_with_deviations`: as above, but the test deviated from the plan; each deviation is recorded as a limitation of category `deviation` (§3.9).
 - `planned_estimate`: a value whose estimation the plan fixed in advance (what, how, on what data), recorded before the data were seen, with no rule that would call it supported or not: an effect size, an accuracy, a share (*Planned estimates*, below). The plan is a lab-record plan (`estimate.lab_plan`) or a registration (`estimate.registration`).
 - `exploratory`: every other case, including results found while exploring, and hypotheses the claimset states without a lab-record plan or a registration, however early they were formed: nothing outside the claimset records when.
+
+**Stages and the basis of a hypothesis** (from v0.48). A study's questions are answered in two stages. In **exploration**, the study looks: it reads the literature, derives what follows from its model, tries analyses and records what it finds, with no hypothesis it must test. In **confirmation**, it tests hypotheses fixed in advance, or estimates values fixed in advance, by plans recorded before the data that decide them. A question begins in one of them and moves from exploration to confirmation once (lab record v0.25 §5.3, §5.23). A study may answer each question in either stage, or in both in turn; a study that only explores is a complete study.
+- `stage` on a claim: the stage its question was in when the claim's evidence was made: for a planned test or estimate, when its first deciding run started; otherwise when the claim's result was recorded. A formal proof decided by a plan may be made in either stage. A claim without `stage` does not say.
+- `hypothesis.basis`: what a hypothesis rests on: `{"kind": "literature", "ref": "entrylib:2026.000014@v2#C3"}`. `kind` is one of `literature` (a published result or theory, cited), `theory` (a derivation or model, the study's own or another's), `supervisor` (the knowledge of the person who supervises), `brief` (the task the study was given), `review` (a review comment the test answers), `exploration` (the study's own exploration suggested it; it is tested only on what the exploration did not see) and `other` (anything else, said in `text`). `ref` (optional) names where: a reference (`B4`), a published claim, a lab-record event or run; `text` (optional; required for `other`) says it in words. Readers weigh a hypothesis by its basis: one the exploration suggested is worth as much as what its test used that the exploration did not.
 
 **Every principal claim states its planning** (from v0.46). A reader, the platform and a rubric read from it what the study tested and what it found; a claim that does not say leaves them to guess. The planning is set when the claim is created (in a claimset lab, when its hypothesis or plan is recorded) and is the final one: the one the study reports and readers see.
 
@@ -1195,7 +1216,7 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 - `verdict`: `computed` (the rules are expressions and the outcome was computed from the recorded results by the lab tool) · `judged` (the rules are text and the outcome was stated by the writer, who said which rule the evidence met).
 - `runs`: how many runs decided the test. `lab_plan`: the plan's lab-record ID, when there is one. `registration`: the ID of the registration in `references` (§3.13), when the test was registered outside the lab record: `"B7"` (in files before v0.39, the registration's URI). A confirmatory test names its plan: `lab_plan`, `registration`, or both when a lab-record plan was also registered (rule 81).
 - `addresses`: optional list of the global IDs of review comments (`doi:…@v1/RV1.c6`) whose resolution test this test ran (revision §4.2). The test's rules are then the comment's: `supported` its `withdrawn` rule, `not_supported` its `upheld` rule.
-- `flags`: optional list of weaknesses of the test, as the lab record finds them (lab record §5.7.5): `code_changed_after_plan` (the analysis code changed between the plan and the test) · `holdout_used_elsewhere` (data held out for the test was also used in other runs) · `reproduces_prompting_result` (a result the decision rule uses has the same quantity, conditions and value as a result of a run that suggested the hypothesis: the test may have repeated the exploration rather than tested the hypothesis on anything new) · `sources_captured_after_plan` (a deciding run read a captured source recorded after the plan: the plan did not fix the material tested) · `diagnostic_missing` (a deciding run did not report a diagnostic the plan required of it, such as a convergence check, a residual test or a coverage count: the result may rest on a fit that was never checked; from v0.42). Flags of tests over coded material are in the qualitative extension (`ext.qualitative.test_flags`).
+- `flags`: optional list of weaknesses of the test, as the lab record finds them (lab record §5.7.5): `code_changed_after_plan` (the analysis code changed between the plan and the test) · `holdout_used_elsewhere` (data held out for the test was also used in other runs) · `reproduces_prompting_result` (a result the decision rule uses has the same quantity, conditions and value as a result of a run that suggested the hypothesis: the test may have repeated the exploration rather than tested the hypothesis on anything new) · `sources_captured_after_plan` (a deciding run read a captured source recorded after the plan: the plan did not fix the material tested) · `diagnostic_missing` (a deciding run did not report a diagnostic the plan required of it, such as a convergence check, a residual test or a coverage count: the result may rest on a fit that was never checked; from v0.42) · `exploration_data_reused` (the hypothesis came from the study's exploration, and the test used neither data held out from that exploration nor data the plan says are new: it may only repeat what the exploration saw; from v0.48). Flags of tests over coded material are in the qualitative extension (`ext.qualitative.test_flags`).
 
 **Planned estimates (`estimate`).** A plan may fix what will be estimated instead of a hypothesis to decide: the quantity, the design, the analysis and the data, before the data are seen. The claim reports the values, with `planning: planned_estimate` and `estimate`, and has no `hypothesis` and no `test`: nothing is supported or refuted.
 
@@ -2021,6 +2042,9 @@ The file records identifier type and venue facts for cited works only. Trust in 
 111. A claim's `planning_changed` (§3.3.3, from v0.46), when present, is an object with the fields `from` and `reason` and no others: `from` is a value of `planning` other than the claim's own `planning`, and `reason` a string with text.
 112. A claim's `exploration` (§3.3.3, from v0.46), when present, is on a claim whose `planning` is `exploratory`; it is an object with exactly one of `lab_plan` (a lab-record plan's ID, as `test.lab_plan`) and `registration` (the ID of an item of `references`), and no other field; and the claim has `planned_at` and `planned_at_anchor`.
 113. The study and the entry (§3.1, from v0.47). The file has a top-level `study`, an object, and no `paper`; `entry`, when present, is an object. `entry` holds only the fields of the entry table of §3.1 (`id`, `version`, `previous_version`, `changes`, `answers`, `correction_reason`, `based_on`, `status`, `status_notice`, `date`), and `study` holds none of them. A file of v0.46 or earlier has `paper` instead, checked by its own version's rules (§2.6).
+114. A claim's `stage` (§3.3.3, from v0.48), when present, is `exploration` or `confirmation`.
+115. A hypothesis's `basis` (§3.3.3, from v0.48), when present, is an object with the field `kind` and optionally `ref` and `text`, and no others. `kind` is one of `literature`, `theory`, `supervisor`, `brief`, `review`, `exploration`, `other`; `ref` and `text`, when present, are non-empty strings; a basis of kind `other` has `text`.
+116. `study.exploration.stages` (§3.1.1, from v0.48), when present, is a non-empty list of objects with the fields `question`, `stage`, `since` and `since_anchor`, and no others. `question` is a non-empty string, and no question is listed twice; `stage` is `exploration` or `confirmation`; `since` is a date and time (ISO 8601); `since_anchor` is one of the values of `planned_at_anchor`, and is required when `stage` is `confirmation`.
 
 ### 10.4 Warnings (file accepted, warning recorded)
 
@@ -2150,7 +2174,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
 
 ```json
 {
-  "schema_version": "0.47",
+  "schema_version": "0.48",
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
@@ -2252,7 +2276,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
 
 ```json
 {
-  "schema_version": "0.47",
+  "schema_version": "0.48",
   "entry": {
     "id": "doi:10.0000/claimset.2026.000456",
     "version": 1,

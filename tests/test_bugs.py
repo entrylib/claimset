@@ -1,7 +1,9 @@
 """Bugs fixed in the validator of every version (current and frozen): a value of the wrong type is reported, never a
 crash (rule 86 as the last resort), a percentage in a statement matches a value recorded in percent, names with
 digits are not numbers (warning 17), and warning 13 reads the assessment rationale (errata of 2026-11-12); a
-recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13)."""
+recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13); a table ID that is a
+list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
+2026-12-08)."""
 
 import copy
 import json
@@ -60,6 +62,17 @@ class TestWrongTypes(unittest.TestCase):
             c = next(c for c in d["claims"] if c.get("role") == "principal")
             c["planning"], c["assessments"] = "exploratory", 7
             self.assertNotIn("86", rules(validate(d)), v)
+
+    def test_a_table_id_that_is_a_list_is_reported_by_its_rule(self):
+        """Warning 24 looked a table's ID up among the tables a support's results name, and failed on an ID that is a
+        list (rule 86); found by tools/fuzz_types.py once an example's evidence held a table."""
+        for v in VERSIONS:
+            d = TestManyTableRows.tabled(TestManyTableRows("setUp"), v)
+            e = next(e for e in d["evidence"] if e.get("tables"))
+            e["tables"][0]["id"] = ["T1"]
+            r = validate(d)
+            self.assertTrue(r.errors, v)
+            self.assertNotIn("86", rules(r), v)
 
     def test_rule_86_when_nothing_else_does(self):
         with mock.patch.object(current, "_validate", side_effect=TypeError("unhashable type: 'list'")):
@@ -221,3 +234,26 @@ class TestManyTableRows(unittest.TestCase):
         e = next(e for e in d["evidence"] if e.get("tables"))
         e["tables"][0]["rows"][-1]["id"] = "r0"                   # the same list, one row renamed
         self.assertIn("38", rules(validate(d)))
+
+
+class TestSubfieldInTheSkillsCopy(unittest.TestCase):
+    """The validator bundled with the skills stopped with an error on a claimset of a frozen version that gives a
+    subfield: run from the skill's `versions/` folder, the frozen validator could not import the list of subfields
+    (erratum of 2026-12-08, v0.44 to v0.47). It finds it beside the bundled validator, in every version."""
+
+    def test_every_version_with_a_subfield_validates_in_the_skill(self):
+        import subprocess
+        import tempfile
+        script = ROOT / "skills" / "claimset-submit" / "scripts" / "validate.py"
+        for v in VERSIONS:
+            if tuple(map(int, v.split("."))) < (0, 44):
+                continue
+            d = load(v)
+            head = d["study"] if "study" in d else d["paper"]
+            head.setdefault("classification", {})["subfield"] = "openalex:subfields/2613"
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "paper.claimset.json"
+                path.write_text(json.dumps(d), encoding="utf-8")
+                out = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
+            self.assertNotIn("Traceback", out.stderr, v)
+            self.assertIn("Statistics and Probability", out.stdout + out.stderr, v)

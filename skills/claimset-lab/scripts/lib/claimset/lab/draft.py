@@ -273,16 +273,42 @@ def _rule(d):
     return out
 
 
+def _basis(b):
+    return ", ".join(str(b[k]) for k in ("kind", "ref", "text") if b.get(k))
+
+
+def _stages(events):
+    """The drafted questions grouped by the stage proposed for each, with what each question in confirmation rests
+    on, for the supervisor to confirm in one reply (§3.6, *Stages*)."""
+    qs = [e for e in events if e["type"] == "question" and (e.get("body") or {}).get("stage")]
+    if not qs:
+        return []
+    out = ["Stages proposed, to confirm or change in one reply:"]
+    for stage, why in (("exploration", "explored first, with no hypothesis it must test"),
+                       ("confirmation", "tested by planned tests, on what its hypotheses rest on")):
+        group = [q for q in qs if q["body"]["stage"] == stage]
+        if not group:
+            continue
+        out.append(f"  {stage} ({why}):")
+        for q in group:
+            bases = [f"{h['id']}: {_basis(h['body']['basis'])}" for h in events if h["type"] == "hypothesis"
+                     and (h.get("body") or {}).get("question") == q["id"] and isinstance(h["body"].get("basis"), dict)]
+            out.append(f"    {q['id']} {_plain(q['body'].get('text'))}" + (f" (rests on {'; '.join(bases)})"
+                                                                            if bases else ""))
+    return out + [""]
+
+
 def render(lab, name, by=None):
     events = load(lab, name)
     st, problems, events = simulate(lab, events, by)
     lines = [f"Draft '{name}' of study {st.study or '(unnamed)'}: {len(events)} events, not recorded. The IDs are "
              f"those the record would give them now; recording may change them.", ""]
+    lines += _stages(events)
     agent = []
     for e in events:
         b, t, i = e.get("body") or {}, e["type"], e["id"]
         if t == "question":
-            lines.append(f"{i}  Question: {b.get('text')}")
+            lines.append(f"{i}  Question" + (f" ({b['stage']})" if b.get("stage") else "") + f": {b.get('text')}")
         elif t == "term":
             lines.append(f"{i}  Term ({b.get('kind')}) {b.get('term')}: {b.get('definition')}")
         elif t == "hypothesis":
@@ -292,6 +318,7 @@ def render(lab, name, by=None):
             elif b.get("independence"):
                 origin = f"a priori: {b['independence']}"
             lines.append(f"{i}  Hypothesis ({origin}; question {b.get('question')}"
+                         + (f"; rests on {_basis(b['basis'])}" if isinstance(b.get("basis"), dict) else "")
                          + (f"; corrects {e['supersedes']}" if e.get("supersedes") else "") + f"): "
                          + _plain(b.get("statement")))
         elif t == "assumption":

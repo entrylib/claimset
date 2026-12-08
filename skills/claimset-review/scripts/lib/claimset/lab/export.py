@@ -20,7 +20,7 @@ from . import tables as _tables
 from . import record as _record
 from .core import (FLAGS, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
-                   final_repeat, plan_flags, verify, void_decisions)
+                   final_repeat, plan_flags, question_stage, stage_moves, verify, void_decisions)
 
 FINAL = {"supported", "not_supported", "inconclusive", "revised", "abandoned"}
 OUTCOMES = ("supported", "not_supported", "inconclusive")
@@ -1567,6 +1567,8 @@ class _Exporter:
         self.round_values()
         self.tables_to_files()
         study = self.export_study(lab_aid)
+        if self.st.v025:
+            self.export_stages(study)
         not_claimed = self.resolve_not_claimed()
         if not_claimed:
             study["exploration"]["not_claimed"] = not_claimed
@@ -1584,6 +1586,51 @@ class _Exporter:
         if used:
             draft["extensions"] = used
         return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files}
+
+    def export_stages(self, study):
+        """Stages (lab record §9, from v0.25): each claim's `stage`, its hypothesis's `basis`, and the stage of each
+        question the claimset covers, since when and under which anchor (`exploration.stages`)."""
+        st = self.st
+        for c in self.claims:
+            hyp = c.get("hypothesis") if isinstance(c.get("hypothesis"), dict) else None
+            h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
+            plan = (c.get("test") or c.get("estimate") or {}).get("lab_plan")
+            if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
+                hyp["basis"] = dict(h["body"]["basis"])
+            question, upto = None, None
+            p = st.get(plan) if isinstance(plan, str) else None
+            if p is not None:
+                if not is_withheld(p):
+                    question = p["body"].get("question")
+                d = st.deciding_runs(plan)
+                if d and d[1]:
+                    upto = st.pos.get(d[1][0]["id"])
+            if h is not None and not is_withheld(h):
+                question = h["body"].get("question")
+                if upto is None:
+                    status = self.statuses.get(st.root(h["id"]))
+                    upto = st.pos.get(status["id"]) if status else st.pos.get(h["id"])
+            stage = question_stage(st, question, upto) if isinstance(question, str) else None
+            if stage is not None:
+                c["stage"] = stage
+        roots = self.questions if self.questions is not None else \
+            [e["id"] for e in self.roots if e["type"] == "question"]
+        stages = []
+        for q in roots:
+            first = st.get(q)
+            stage = question_stage(st, q)
+            if first is None or stage is None:
+                continue
+            moves = stage_moves(st, q)
+            entry = {"question": q, "stage": stage, "since": moves[0]["at"] if moves else first["at"]}
+            if stage == "confirmation":
+                ev = moves[0] if moves else first
+                usable = sorted((a for a in self.anchors if isinstance(a, dict) and covers(a, ev)
+                                 and isinstance(a.get("at"), str)), key=lambda a: a["at"])
+                entry["since_anchor"] = usable[0].get("service", "none") if usable else "none"
+            stages.append(entry)
+        if stages:
+            study["exploration"]["stages"] = stages
 
     def export_results_csv(self):
         """Every result of the record, at full precision, as a CSV beside the claimset (§9), named by the evidence
@@ -1747,7 +1794,7 @@ def export(lab, chosen=None, results_path=None):
 
 #: What a completed claimset keeps exactly as export wrote it from the record (lab record §9): the record decides
 #: them, and completing the claimset never changes them.
-RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor")
+RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor", "stage")
 TEST_FIELDS = ("framework", "parameters", "supported", "not_supported", "flags", "verdict", "registration")
 ESTIMATE_FIELDS = ("runs", "lab_plan", "flags", "not_obtained")
 
@@ -1801,6 +1848,14 @@ def _at_least(version, least):
         return False
 
 
+def _without_stages(c):
+    """A claim without what v0.48 added to it: its `stage` and its hypothesis's `basis`."""
+    c = {k: v for k, v in c.items() if k != "stage"}
+    if isinstance(c.get("hypothesis"), dict):
+        c["hypothesis"] = {k: v for k, v in c["hypothesis"].items() if k != "basis"}
+    return c
+
+
 def check(lab, doc, chosen=None):
     """What a completed claimset changed of what export takes from the record (lab record §9): the claims of the
     record's planned tests, hypotheses and planned estimates, their outcome, planning, test and estimate, the
@@ -1830,6 +1885,8 @@ def check(lab, doc, chosen=None):
         if not designed_fields:                 # a file of an earlier claimset version cannot hold them
             c = {k: v for k, v in c.items() if k not in ("exploration", "planning_changed")
                  and not (k in ("planned_at", "planned_at_anchor") and "exploration" in c)}
+        if not _at_least(doc.get("schema_version"), "0.48"):       # nor the stages (v0.48)
+            c, got = _without_stages(c), _without_stages(got)
         for f in RECORD_FIELDS + ("exploration",):
             if got.get(f) != c.get(f):
                 out.append(f"{got.get('id')}.{f} is {json.dumps(got.get(f))}, but the record gives "
@@ -1850,6 +1907,8 @@ def check(lab, doc, chosen=None):
         covers = dict(a["covers"])
         covers["other_claimsets"] = covers.pop("other_papers")
         a = dict(a, covers=covers)
+    if not _at_least(doc.get("schema_version"), "0.48"):         # a file before v0.48 has no stages
+        a, b = ({k: v for k, v in x.items() if k != "stages"} if isinstance(x, dict) else x for x in (a, b))
     a, b = _by_event(a, doc), _by_event(b, fresh)
     if a != b:
         where = "paper" if has_paper_object(doc) else "study"

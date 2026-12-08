@@ -45,7 +45,9 @@ class Case(unittest.TestCase):
                                      by="AC1")["id"]
         self.agent = self.lab.append("actor", {"kind": "agent", "name": "Agent", "models": MODEL},
                                      by=self.owner)["id"]
-        self.q = self.lab.append("question", {"text": "Does X help?"}, by=self.agent)["id"]
+        # formal plans are exempt from the stages (lab record v0.25, L39): the question can stay in exploration
+        stage = {"stage": "exploration"} if self.lab.state().v025 else {}
+        self.q = self.lab.append("question", {"text": "Does X help?", **stage}, by=self.agent)["id"]
         self.script = self.dir / "s.py"
         self.script.write_text(SCRIPT)
 
@@ -325,7 +327,8 @@ class TestReadingView(Case):
 
     def test_the_trail_of_a_planned_estimate(self):
         estimands = {"d": {"variable": "mean difference"}}
-        body = {"kind": "estimation", "question": self.q, "design": "d", "analysis": "a", "estimands": estimands}
+        q = self.lab.append("question", {"text": "How large is it?", "stage": "confirmation"}, by=self.agent)["id"]
+        body = {"kind": "estimation", "question": q, "design": "d", "analysis": "a", "estimands": estimands}
         first = self.lab.append("plan", body, by=self.agent)["id"]
         pl = self.lab.append("plan", {**body, "design": "d, worded better"}, by=self.agent, supersedes=first)["id"]
         self.lab.append("hypothesis", {"statement": "Unrelated.", "question": self.q, "origin": "a_priori"},
@@ -333,7 +336,7 @@ class TestReadingView(Case):
         run = self.run_(plan=pl)["run"]["id"]
         self.lab.append("note", {"text": "Seed chosen at random.", "refers_to": [run]}, by=self.owner)
         ids = lab_view.plan_trail_ids(self.lab.read(), pl)
-        self.assertEqual([i[:2] for i in ids], ["Q1", "PL", "PL", "RN", "NT"])
+        self.assertEqual([i[:2] for i in ids], ["Q2", "PL", "PL", "RN", "NT"])
         claimset = {"claims": [{"id": "C1", "planning": "planned_estimate", "estimate": {"lab_plan": pl}}]}
         text = lab_view.claim_trail(self.lab.read(), claimset, "C1")
         self.assertIn(f"TRAIL OF {first} (claim C1; plan as revised in {pl})", text)

@@ -9,8 +9,8 @@ claimset setup --study forecasting --title "Working title" --repository https://
 claimset lab actor --kind agent --name "Claude Code" --label "research" --model "Anthropic|Claude Opus|5.5"   # -> AC1; the harness is recorded too
 export CLAIMSET_ACTOR=AC1
 # what will be tested is agreed with the supervisor in a draft, outside the record
-claimset lab question "Does X improve Y?" --draft plan
-claimset lab hypothesis "X improves Y on monthly series." --question Q1 --draft plan
+claimset lab question "Does X improve Y?" --stage confirmation --draft plan   # the stage the agent proposes
+claimset lab hypothesis "X improves Y on monthly series." --question Q1 --basis literature --basis-ref doi:10.… --draft plan
 claimset lab plan --kind confirmatory --hypotheses H1 --design "…" --analysis "…" \
     --framework frequentist --parameter alpha=0.05 --parameter test="paired t-test" --parameter sides=greater \
     --parameter correction=none --parameter sample="400 series, fixed" \
@@ -35,6 +35,8 @@ claimset lab plan --kind estimation --question Q1 --design "…" --analysis "…
 claimset lab run --plan PL2 -- python3 estimate.py
 claimset lab verdict PL2     # the value each estimand binds; no verdict
 ```
+
+**Exploration and confirmation.** Each question is in one of two stages, proposed by the agent in the draft (exploration first) and confirmed by the supervisor with the rest of it. In exploration the study looks, with exploratory runs and hypotheses `--from-exploration`, and plans no test or estimate; data meant for the tests can be held out of it (`claimset lab question … --holdout FILE`). In confirmation every hypothesis says what it rests on (`--basis`: literature, theory, supervisor, brief, review, exploration or other), and confirmatory and estimation plans are written; proofs (`--framework formal`) may be planned in either stage. A question moves to confirmation once, with the supervisor's word: `claimset lab stage Q1 --summary "…" --on-behalf-of AC2 --words "Yes, test it."`. A study may end after either stage, and each claim says the stage of its question.
 
 A hypothesis written after the first run says where it comes from: `--from-exploration --prompted-by RN1.3`, or `--independence "…"` (what it rests on instead).
 

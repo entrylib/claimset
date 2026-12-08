@@ -43,8 +43,8 @@ class TestCommandLine(TestCli):
                      "--record-source", "self_reported")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.",
                      "--given-at", "2026-11-12T10:00:00Z", "--by", "AC1")
-        self.run_cli("lab", "question", "Does X help?", "--by", "AC1")
-        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--by", "AC1")
+        self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC1")
+        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "brief", "--by", "AC1")
 
     def plan(self, *extra):
         return self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",

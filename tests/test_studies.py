@@ -82,7 +82,7 @@ class TestLayout(InRepo):
         self.assertEqual(layout.find_lab(study="two"), self.top / "claimset" / "two" / "lab")
         os.environ["CLAIMSET_STUDY"] = "one"
         self.assertEqual(layout.find_lab(), self.top / "claimset" / "one" / "lab")
-        code, out, _ = self.cli("lab", "question", "Q?", "--by", "AC1", "--study", "two")
+        code, out, _ = self.cli("lab", "question", "Q?", "--stage", "confirmation", "--by", "AC1", "--study", "two")
         self.assertEqual((code, out), (0, "Q1"))
 
     def test_build_files_leave_the_studies_out(self):
@@ -250,7 +250,7 @@ class TestMove(InRepo):
         make_repo(self.top)
         lab = Lab.create(self.top / ".claude" / "lab", "Old study")
         human = lab.append("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"}, by="AC1")["id"]
-        q = lab.append("question", {"text": "Q?"}, by=human)["id"]
+        q = lab.append("question", {"text": "Q?", "stage": "exploration"}, by=human)["id"]
         lab.append("hypothesis", {"statement": "H.", "question": q, "origin": "a_priori"}, by=human)
         anchor_mod.save_config(lab, {"anchor": {"service": "git_remote", "remote": "origin"}})
         first = anchor_mod.anchor(lab)

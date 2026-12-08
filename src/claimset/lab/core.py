@@ -28,6 +28,7 @@ PREFIX = {
     "plan": "PL", "approval": "AP", "run": "RN", "result": "RS", "decision": "DC",
     "deviation": "DV", "check": "CK", "artefact": "AR", "note": "NT", "merge": "MG",
     "paper": "PA", "claimset": "CS", "relocation": "MV", "term": "TM", "source": "SR", "extension": "EX",
+    "stage": "SG",
 }
 INIT_ID = "INIT"
 
@@ -50,7 +51,7 @@ for _name, _version, _mod in _extension_modules():
 IMPLEMENTED = {"init", "actor", "question", "hypothesis", "status", "assumption",
                "decision", "check", "artefact", "note", "plan", "approval", "run", "result",
                "deviation", "merge", "paper", "claimset", "relocation", "term", "source",
-               "extension"} | set(EXTENSION_EVENTS)
+               "extension", "stage"} | set(EXTENSION_EVENTS)
 
 #: Event types that are written only to the main log, never to an agent log (§3.5).
 MAIN_ONLY = {"init", "actor", "merge", "paper", "claimset", "relocation", "extension"}
@@ -125,6 +126,8 @@ ENUM = {
     "rights_holder": {"study", "third_party"},
     # `measure` (lab record v0.12) is read as `variable` (v0.13)
     "term_kind": _C["definition_kind"] | {"measure"},
+    "stage": _C["stage"],
+    "basis": _C["basis"],
 }
 SETUP_ROLES = _claimset.SETUP_ROLES
 ABOUT_SLOTS = _claimset.ABOUT_SLOTS
@@ -149,6 +152,9 @@ RESULTS_FILE_VERSION = (0, 23)
 #: The first version whose event naming a claimset drawn from the record is `claimset` (prefix CS); records begun
 #: earlier name it in a `paper` event (prefix PA) (§5.17).
 CLAIMSET_EVENT_VERSION = (0, 24)
+#: The first version whose questions have a stage, moved by `stage` events, and whose hypotheses give their basis
+#: (§5.3, §5.4, §5.23, L38-L41).
+STAGES_VERSION = (0, 25)
 #: The two kinds of the event that names a claimset drawn from the record (§5.17).
 CLAIMSET_EVENTS = ("claimset", "paper")
 
@@ -214,6 +220,10 @@ ASK_VOID = ("A defect in the code made this plan's runs meaningless, and the new
 ASK_REWORDED = ("The new plan's analysis is worded differently from the first plan's. I will show you both texts. Do they "
                 "describe the same steps? If they do, and you agree that the first plan is void, please say so in your "
                 "own words; I record them as you give them, and the claimset quotes both texts.")
+ASK_STAGE = ("Moving this question from exploration to confirmation is your decision: from then on its hypotheses are "
+             "fixed and tested by planned tests, and the move cannot be undone. I will describe what the exploration "
+             "found and the hypotheses I propose to test. Shall I move it? Please answer in your own words; I record "
+             "them as you give them.")
 ASK_L6 = ("The result that suggested this hypothesis cannot also be the evidence that confirms it. Shall I plan a new "
           "test on new data, or report the finding as exploration?")
 
@@ -389,6 +399,12 @@ class State:
         """Whether the record was begun under v0.22 or later (or its version is withheld): estimation plans, a plan's
         diagnostics and rule L31 apply."""
         return self.spec_version is None or self.spec_version >= ESTIMATION_VERSION
+
+    @property
+    def v025(self):
+        """Whether the record was begun under v0.25 or later: questions have stages and hypotheses tested in
+        confirmation give their basis (L38-L41)."""
+        return self.spec_version is not None and self.spec_version >= STAGES_VERSION
 
     @property
     def strict(self):
@@ -946,8 +962,127 @@ def actor_notes(state, events):
     return notes
 
 
+def _before_v025(state, body, etype, fields):
+    """Refuse fields from lab record v0.25 in a record begun under an earlier version."""
+    if state.spec_version is not None and state.spec_version < STAGES_VERSION:
+        for f in fields:
+            if body.get(f) is not None:
+                raise LabError("schema", f"{etype}: {f} is from lab record v0.25; this record was begun under an "
+                                         f"earlier version")
+        return True
+    return False
+
+
+def stage_moves(state, qid, upto=None):
+    """The visible `stage` events that moved the question `qid` (any version of it), in order; with `upto` (a
+    position in the log), only those written at or before it."""
+    root = state.root(qid)
+    out = []
+    for e in state.events:
+        if not isinstance(e, dict) or e.get("type") != "stage" or is_withheld(e):
+            continue
+        if upto is not None and state.pos.get(e.get("id"), 0) > upto:
+            continue
+        q = e["body"].get("question") if isinstance(e.get("body"), dict) else None
+        if isinstance(q, str) and state.get(q) is not None and state.root(q) == root:
+            out.append(e)
+    return out
+
+
+def question_stage(state, qid, upto=None):
+    """The stage of a question (§5.3, L38): `confirmation` once a `stage` event moved it, otherwise the stage it
+    began in (`exploration` when the record gives none). None when the question is withheld or unknown. With `upto`
+    (a position in the log), the stage it was in then."""
+    if stage_moves(state, qid, upto):
+        return "confirmation"
+    first = state.get(state.root(qid)) if isinstance(qid, str) else None
+    if first is None or is_withheld(first) or first.get("type") != "question":
+        return None
+    latest = state.latest(qid)
+    stage = latest["body"].get("stage") if not is_withheld(latest) else first["body"].get("stage")
+    return stage if stage in ENUM["stage"] else "exploration"
+
+
+def exploratory_inputs(state):
+    """{hash: run ID} of the files the visible exploratory runs declared as input data (L41)."""
+    out = {}
+    for e in state.events:
+        if isinstance(e, dict) and e.get("type") == "run" and not is_withheld(e) \
+                and isinstance(e.get("body"), dict) and e["body"].get("label") == "exploratory":
+            for d in e["body"].get("data") or []:
+                if isinstance(d, dict) and isinstance(d.get("hash"), str):
+                    out.setdefault(d["hash"], e["id"])
+    return out
+
+
+def held_out(state):
+    """{hash: question root} of the files the questions hold out of their exploration (§5.3, L41): the latest visible
+    version of each question."""
+    out = {}
+    for e in state.events:
+        if not isinstance(e, dict) or e.get("type") != "question" or e.get("id") in state.superseded_by \
+                or is_withheld(e) or not isinstance(e.get("body"), dict):
+            continue
+        for d in e["body"].get("holdout") or []:
+            if isinstance(d, dict) and isinstance(d.get("hash"), str):
+                out.setdefault(d["hash"], state.root(e["id"]))
+    return out
+
+
+def _check_files(body, field, etype):
+    """A list of {path, hash}, non-empty."""
+    v = body.get(field)
+    if not isinstance(v, list) or not v:
+        raise LabError("schema", f"{etype}: {field} must be a non-empty list of {{path, hash}}")
+    for d in v:
+        if not isinstance(d, dict) or not isinstance(d.get("path"), str) or not d["path"].strip() \
+                or not HASH_RE.match(str(d.get("hash", ""))):
+            raise LabError("schema", f"{etype}: each {field} entry needs a path and a sha256 hash")
+    return v
+
+
 def check_question(state, body, by, eid):
     _req(body, "text", "question")
+    if _before_v025(state, body, "question", ("stage", "holdout")):
+        return
+    stage = _enum(body, "stage", "stage", "question", required=False)
+    if stage is None and state.v025:
+        raise LabError("L38", "question: give the stage it begins in (--stage exploration|confirmation): "
+                              "exploration, unless the study already holds a basis for a hypothesis on it (the "
+                              "literature, a theory, the supervisor, the brief, a review comment)")
+    sup = state.checking.get("supersedes")
+    if stage is not None and isinstance(sup, str) and state.get(sup) is not None:
+        now = question_stage(state, sup)
+        if now is not None and stage != now:
+            raise LabError("L38", f"question: {state.root(sup)} is in {now}, and a correction keeps the stage its "
+                                  f"question is in; a question moves to confirmation by a stage event (`claimset lab "
+                                  f"stage`), and never back")
+    if body.get("holdout") is not None:
+        read = exploratory_inputs(state)
+        for d in _check_files(body, "holdout", "question"):
+            if d["hash"] in read:
+                raise LabError("L41", f"question: {d['path']} was read by exploratory run {read[d['hash']]}; data "
+                                      f"the exploration has seen cannot be held out of it")
+
+
+def check_stage(state, body, by, eid):
+    """Rule L38: a `stage` event moves a question in exploration to confirmation, once, by a person's word."""
+    if state.spec_version is not None and state.spec_version < STAGES_VERSION:
+        raise LabError("schema", "stage: stage events are from lab record v0.25; this record was begun under an "
+                                 "earlier version")
+    q = _ref(state, _req(body, "question", "stage"), "stage", "question", {"question"})
+    if body.get("to") != "confirmation":
+        raise LabError("L38", "stage: a question moves only to confirmation (to: confirmation)")
+    if body.get("summary") is not None and (not isinstance(body["summary"], str) or not body["summary"].strip()):
+        raise LabError("schema", "stage: summary must be non-empty text")
+    if state.checking.get("supersedes") is not None:
+        raise LabError("L38", "stage: a stage event is not corrected; a question moves once, and never back")
+    moved = stage_moves(state, q)
+    if moved:
+        raise LabError("L38", f"stage: {state.root(q)} was already moved to confirmation by {moved[0]['id']}")
+    if question_stage(state, q) == "confirmation":
+        raise LabError("L38", f"stage: {state.root(q)} began in confirmation; only a question in exploration moves")
+    _persons_word(state, body, by, "L38", "stage", "stage events", ask=ASK_STAGE)
 
 
 def check_term(state, body, by, eid):
@@ -1044,14 +1179,52 @@ def check_hypothesis(state, body, by, eid):
     independence = body.get("independence")
     if independence is not None and (not isinstance(independence, str) or not independence.strip()):
         raise LabError("schema", "hypothesis: independence must be non-empty text")
-    if state.v022 and origin != "from_exploration" and independence is None:
+    basis = body.get("basis")
+    staged = not _before_v025(state, body, "hypothesis", ("basis",))
+    if staged and basis is not None:
+        check_basis(state, basis, origin)
+    rests_elsewhere = isinstance(basis, dict) and basis.get("kind") not in (None, "exploration")
+    if state.v022 and origin != "from_exploration" and independence is None and not rests_elsewhere:
         runs = runs_before_hypothesis(state)
         if runs:
             shown = ", ".join(runs[:5]) + (", …" if len(runs) > 5 else "")
             raise LabError("L31", f"hypothesis: runs were made before it ({shown}). Say where it comes from: "
                                   f"from them (--from-exploration --prompted-by <the run or result that suggested "
-                                  f"it>), or, if it does not rest on them, why (--independence \"…\": what it "
-                                  f"rests on instead, and why the runs did not shape it)")
+                                  f"it>), or, if it does not rest on them, what it rests on instead "
+                                  + ("(--basis literature|theory|supervisor|brief|review|other, with --basis-ref or "
+                                     "--basis-text)" if state.v025 else
+                                     "and why the runs did not shape it (--independence \"…\")"))
+    if staged and basis is None and state.v025 and question_stage(state, body["question"]) == "confirmation":
+        raise LabError("L40", f"hypothesis: {state.root(body['question'])} is in confirmation, so the hypothesis "
+                              f"says what it rests on: --basis literature|theory|supervisor|brief|review|"
+                              f"exploration|other, with --basis-ref (where) or --basis-text (what)")
+
+
+def is_record_id(state, ref):
+    """Whether `ref` has the form of an ID of this record (an event type's prefix and a number, §4.2)."""
+    m = ID_RE.match(ref) if isinstance(ref, str) else None
+    return bool(m) and m.group(2) in set(PREFIX.values())
+
+
+def check_basis(state, basis, origin):
+    """What a hypothesis rests on (§5.4, L40): {kind, ref, text}."""
+    if not isinstance(basis, dict) or not basis or set(basis) - {"kind", "ref", "text"}:
+        raise LabError("L40", "hypothesis: basis is {kind, ref, text}: what the hypothesis rests on")
+    if basis.get("kind") not in ENUM["basis"]:
+        raise LabError("L40", f"hypothesis: basis.kind is one of {', '.join(sorted(ENUM['basis']))}, not "
+                              f"{basis.get('kind')!r}")
+    for f in ("ref", "text"):
+        if f in basis and (not isinstance(basis[f], str) or not basis[f].strip()):
+            raise LabError("L40", f"hypothesis: basis.{f} must be non-empty text")
+    if basis["kind"] == "other" and "text" not in basis:
+        raise LabError("L40", "hypothesis: a basis of kind other says in words what the hypothesis rests on "
+                              "(--basis-text)")
+    ref = basis.get("ref")
+    if is_record_id(state, ref) and state.get(ref) is None:
+        raise LabError("L40", f"hypothesis: basis.ref names {ref}, which is not an earlier event of the record")
+    if (basis["kind"] == "exploration") != (origin == "from_exploration"):
+        raise LabError("L40", "hypothesis: a basis of kind exploration is a hypothesis the study's exploration "
+                              "suggested (--from-exploration --prompted-by …), and such a hypothesis has that basis")
 
 
 def runs_before_hypothesis(state):
@@ -1120,7 +1293,7 @@ COMMENT_ID_RE = re.compile(r"^\S+@v[1-9]\d*/RV[1-9]\d*\.c[1-9]\d*$")
 
 #: The core's test flags, in the order they are reported (their meanings: claimset §3.3.3).
 FLAGS = ("code_changed_after_plan", "holdout_used_elsewhere", "reproduces_prompting_result", "sources_captured_after_plan",
-         "diagnostic_missing")
+         "diagnostic_missing", "exploration_data_reused")
 assert set(FLAGS) == _C["test_flag"]
 
 
@@ -1218,10 +1391,42 @@ def plan_flags(state, plan_version, runs, lab=None, notes=None):
         flags.append("sources_captured_after_plan")
     if missing_diagnostics(state, plan_version, runs):
         flags.append("diagnostic_missing")
+    if state.v025 and exploration_reused(state, plan_version, runs):
+        flags.append("exploration_data_reused")
     for _name, impl, _mod in state.declared():
         if impl is not None and hasattr(impl, "plan_flags"):
             flags += impl.plan_flags(state, plan_version, runs)
     return flags
+
+
+def explored(state, hypothesis):
+    """Whether the study's own exploration suggested a hypothesis (its basis, or its origin)."""
+    if hypothesis is None or is_withheld(hypothesis):
+        return False
+    b = hypothesis["body"]
+    return b.get("origin") == "from_exploration" or (isinstance(b.get("basis"), dict)
+                                                     and b["basis"].get("kind") == "exploration")
+
+
+def exploration_reused(state, plan_version, runs):
+    """Flag `exploration_data_reused` (§5.7.5, from v0.25): the plan tests a hypothesis its exploration suggested,
+    says no `new_data`, and no deciding run read a file held out from the exploration (by the plan, or by the
+    hypothesis's question) that no exploratory run read."""
+    b = plan_version["body"]
+    if b.get("kind") != "confirmatory" or b.get("new_data"):
+        return False
+    hyps = [state.latest(h) for h in b.get("hypotheses") or [] if isinstance(h, str) and state.get(h) is not None]
+    hyps = [h for h in hyps if explored(state, h)]
+    if not hyps:
+        return False
+    held = {d.get("hash") for d in b.get("holdout") or [] if isinstance(d, dict)}
+    questions = {state.root(h["body"]["question"]) for h in hyps
+                 if isinstance(h["body"].get("question"), str) and state.get(h["body"]["question"]) is not None}
+    held |= {k for k, q in held_out(state).items() if q in questions}
+    unseen = held - set(exploratory_inputs(state))
+    used = {d.get("hash") for r in runs if not is_withheld(r) for d in r["body"].get("data") or []
+            if isinstance(d, dict)}
+    return not (used & unseen)
 
 
 def sources_after_plan(state, plan_version, runs):
@@ -1847,6 +2052,8 @@ def check_plan(state, body, by, eid):
                                                   f"codebook (a term with --include)")
         else:
             _req(body, "criterion", "plan")
+    if state.v025 and kind in PLANNED_KINDS:
+        check_plan_stage(state, body, kind, hyps)
     if kind != "estimation" and (body.get("estimands") is not None or body.get("question") is not None):
         raise LabError("schema", f"plan: estimands and question belong to an estimation plan, not a {kind} one")
     for d in body.get("data") or []:
@@ -1902,6 +2109,45 @@ def check_plan(state, body, by, eid):
         for d in holdout:
             if not isinstance(d, dict) or not d.get("path") or not HASH_RE.match(str(d.get("hash", ""))):
                 raise LabError("schema", "plan: each holdout entry needs a path and a sha256 hash")
+
+
+def decided_by_proof(state, body, hyps):
+    """Whether every hypothesis a confirmatory plan names is decided by a rule of framework `formal` (L39)."""
+    d = body.get("decision")
+    if not isinstance(d, dict) or not hyps:
+        return False
+    return all(_decision.effective(d, h, state.same_hypothesis).get("framework") == "formal" for h in hyps)
+
+
+def check_plan_stage(state, body, kind, hyps):
+    """Rules L39 and L40 for a confirmatory or estimation plan in a record begun under v0.25 or later."""
+    ask = ("This question is still being explored. A planned test or estimate answers a question in confirmation, "
+           "and moving it there is your decision. I will describe what the exploration found and what I propose to "
+           "test. Shall I move it to confirmation? Please answer in your own words; I record them as you give them.")
+    if kind == "estimation":
+        q = body.get("question")
+        if isinstance(q, str) and question_stage(state, q) == "exploration":
+            raise LabError("L39", f"plan: {state.root(q)} is in exploration; an estimation plan answers a question in "
+                                  f"confirmation. Move it with the supervisor's word (`claimset lab stage "
+                                  f"{state.root(q)} --on-behalf-of … --words \"…\"`), or estimate in an exploratory "
+                                  f"plan", ask=ask)
+        return
+    if decided_by_proof(state, body, hyps):
+        return
+    for h in hyps:
+        hyp = state.latest(h)
+        if hyp is None or is_withheld(hyp):
+            continue
+        q = hyp["body"].get("question")
+        if isinstance(q, str) and question_stage(state, q) == "exploration":
+            raise LabError("L39", f"plan: {h} answers {state.root(q)}, which is in exploration; a confirmatory plan "
+                                  f"tests hypotheses of a question in confirmation. Move it with the supervisor's "
+                                  f"word (`claimset lab stage {state.root(q)} --on-behalf-of … --words \"…\"`), or "
+                                  f"run the analysis as exploration (--kind exploratory)", ask=ask)
+        if hyp["body"].get("basis") is None:
+            raise LabError("L40", f"plan: {h} gives no basis; a hypothesis tested in confirmation says what it rests "
+                                  f"on. Correct it with --basis (`claimset lab hypothesis … --supersedes "
+                                  f"{hyp['id']} --basis …`)")
 
 
 def check_estimation_plan(state, body):
@@ -2096,6 +2342,12 @@ def check_run(state, body, by, eid):
                                      "written by the tool (§5.10)")
         if res["path"] not in {o.get("path") for o in body.get("outputs") or [] if isinstance(o, dict)}:
             raise LabError("L36", f"run: its results file {res['path']} is not among its outputs")
+    if label == "exploratory" and state.v025:
+        held = held_out(state)
+        for d in body.get("data") or []:
+            if d["hash"] in held:
+                raise LabError("L41", f"run: {d['path']} is held out of the exploration of {held[d['hash']]}; an "
+                                      f"exploratory run does not read it. Run on the data the exploration may see")
     plan_id = body.get("plan")
     if plan_id is not None:
         _ref(state, plan_id, "run", "plan", {"plan"})
@@ -2184,6 +2436,7 @@ BODY_CHECKS = {
     "deviation": check_deviation, "merge": check_merge, "paper": check_paper,
     "claimset": check_claimset, "relocation": check_relocation,
     "term": check_term, "source": check_source, "extension": check_extension,
+    "stage": check_stage,
 }
 
 
