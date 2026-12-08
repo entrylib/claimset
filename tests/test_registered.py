@@ -16,7 +16,7 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
-from shapes import old_shape  # noqa: E402
+from shapes import inlined, old_shape, planned, with_plans  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-registered.json").read_text(encoding="utf-8"))
 FROM_LAB = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
@@ -83,8 +83,8 @@ class TestRules44And46(unittest.TestCase):
         self.assertIn("44", rules(validate(d)))
 
     def test_registered_tests_are_not_counted_against_the_exploration(self):
-        d = copy.deepcopy(FROM_LAB)
-        self.assertEqual(validate(d).errors, [])
+        d = inlined(FROM_LAB)                   # each claim's test on the claim; `planned` writes it in plans
+        self.assertEqual(validate(planned(d)).errors, [])
         extra = copy.deepcopy(next(c for c in d["claims"] if c.get("test")))
         extra["id"] = "C99"
         del extra["hypothesis"]["lab_event"]
@@ -94,9 +94,9 @@ class TestRules44And46(unittest.TestCase):
         extra.pop("depends_on", None)
         d["claims"].append(extra)
         d.setdefault("references", []).append({"id": "B99", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"})
-        self.assertEqual(validate(d).errors, [])
+        self.assertEqual(validate(planned(d)).errors, [])
         extra["hypothesis"]["lab_event"] = "H99"                 # the same claim from a lab record is counted
-        self.assertIn("46", rules(validate(d)))
+        self.assertIn("46", rules(validate(planned(d))))
 
 
 class TestRule43(unittest.TestCase):
@@ -185,7 +185,7 @@ class TestEarlierVersions(unittest.TestCase):
     def test_migrate_turns_the_uri_into_a_reference(self):
         d = self.v038()
         out, done, todo = migrate(d)
-        c = next(x for x in out["claims"] if x["id"] == "C2")
+        c = next(x for x in with_plans(out)["claims"] if x["id"] == "C2")
         self.assertEqual(c["test"]["registration"], "B1")
         self.assertEqual(out["references"], [{"id": "B1", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"}])
         self.assertIn("C2.test.registration: https://doi.org/10.17605/OSF.IO/ABCDE -> reference B1", done)

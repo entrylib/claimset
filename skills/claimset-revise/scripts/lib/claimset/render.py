@@ -419,7 +419,7 @@ def _claim(c, inherited=()):
                 f"planned {c['planned_at']}" if c.get("planned_at") else "",
                 f"anchor {c['planned_at_anchor']}" if c.get("planned_at_anchor") else ""]
         if any(plan):
-            lines.append("  plan: " + _join(plan))
+            lines.append(_plan_head(c) + _join(plan))
     e = c.get("estimate")
     if isinstance(e, dict):
         missing = set(e.get("not_obtained") or [])
@@ -436,8 +436,14 @@ def _claim(c, inherited=()):
                 f"planned {c['planned_at']}" if c.get("planned_at") else "",
                 f"anchor {c['planned_at_anchor']}" if c.get("planned_at_anchor") else ""]
         if any(plan):
-            lines.append("  plan: " + _join(plan))
+            lines.append(_plan_head(c) + _join(plan))
     return lines
+
+
+def _plan_head(c):
+    """The start of a claim's plan line (spec §2.3): the plan's ID from v0.48, which claims decided by one plan
+    share."""
+    return f"  plan {c['plan']}: " if isinstance(c.get("plan"), str) else "  plan: "
 
 
 def _table(eid, t, labels=None):

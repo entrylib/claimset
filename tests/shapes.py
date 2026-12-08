@@ -3,7 +3,9 @@ holds what v0.47 splits into `study` and `entry` (claimset spec §3.1), for test
 from the current examples."""
 
 
-from claimset.validate import with_derived_values
+import copy
+
+from claimset.validate import SCHEMA_VERSION, with_derived_values
 
 
 def _sync(dst, src):
@@ -26,11 +28,62 @@ def _sync(dst, src):
                 dst[i] = v
 
 
+def _without_plans(doc):
+    """`doc`, read with its plans (`with_derived_values`), without what v0.48 added for them: the list `plans`, a
+    claim's `plan`, and a `not_claimed` entry's `plan` (claimset §3.3.3)."""
+    doc.pop("plans", None)
+    for c in doc.get("claims") or []:
+        if isinstance(c, dict):
+            c.pop("plan", None)
+    study = doc.get("study") if isinstance(doc.get("study"), dict) else {}
+    for x in (study.get("exploration") or {}).get("not_claimed") or [] if isinstance(study.get("exploration"),
+                                                                                      dict) else []:
+        if isinstance(x, dict):
+            x.pop("plan", None)
+    return doc
+
+
+def planned(doc):
+    """A copy of a claimset of v0.48 built in the shape of v0.47, each claim with its test, estimate, exploration
+    and plan's time, written as v0.48 writes them: in `plans`, each claim naming its plan, as `claimset migrate` does
+    (claimset §3.3.3). For tests that build a claim's test on the claim. A file of another version is returned as
+    it is."""
+    from claimset.migrate import plans_once
+    if not isinstance(doc, dict) or doc.get("schema_version") != SCHEMA_VERSION:
+        return doc
+    out = copy.deepcopy(doc)
+    plans_once(out, [], [])
+    return out
+
+
+def plan_of(doc, cid):
+    """The plan (an item of `plans`) that claim `cid` of a claimset of v0.48 names."""
+    c = next(c for c in doc["claims"] if c.get("id") == cid)
+    return next(p for p in doc["plans"] if p.get("id") == c.get("plan"))
+
+
+def with_plans(doc):
+    """A copy of a claimset of v0.48 read with its plans, as `with_derived_values` reads it: each claim that names a
+    plan with its test, estimate or exploration and the plan's time beside its `plan` (claimset §3.3.3). For tests
+    that read what an export or a migration planned."""
+    from claimset.validate import _with_plans
+    return _with_plans(copy.deepcopy(doc))
+
+
+def inlined(doc):
+    """A copy of a claimset of v0.48 with each claim's plan on the claim (its test, estimate, exploration and the
+    plan's time, as v0.47 wrote them), and no `plans`: the shape `planned` takes, for tests that change a claim's
+    test."""
+    from claimset.validate import _with_plans
+    out = _with_plans(copy.deepcopy(doc))
+    return _without_plans(out)
+
+
 def old_shape(doc, version):
     """Set `doc`'s schema_version to `version` (before 0.47) and, in place, join its `study` and `entry` into `paper`
     (`lab_study` back to `study`, `covers.other_claimsets` back to `other_papers`), with the values a file of v0.48
     derives written where earlier files wrote them (`with_derived_values`). Returns `doc`."""
-    _sync(doc, with_derived_values(doc))
+    _sync(doc, _without_plans(with_derived_values(doc)))
     study, entry = doc.pop("study", None), doc.pop("entry", None)
     paper = {}
     if isinstance(entry, dict):
@@ -61,7 +114,7 @@ def v047(doc):
     v0.47 wrote them (`with_derived_values`), without what v0.48 added (`exploration.stages`, a hypothesis's
     `basis`, `study.corrections`). For tests of rules that hold by construction from v0.48, which v0.47's validator
     still checks. Returns `doc`."""
-    _sync(doc, with_derived_values(doc))
+    _sync(doc, _without_plans(with_derived_values(doc)))
     doc["schema_version"] = "0.47"
     study = doc.get("study") if isinstance(doc.get("study"), dict) else {}
     study.pop("corrections", None)

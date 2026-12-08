@@ -188,6 +188,12 @@
       "hypothesis": {
         "outcome": "supported"
       },
+      "plan": "G1"
+    }
+  ],
+  "plans": [
+    {
+      "id": "G1",
       "planned_at": "2026-01-15T00:00:00Z",
       "planned_at_anchor": "registry",
       "test": {

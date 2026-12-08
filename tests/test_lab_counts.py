@@ -15,6 +15,7 @@ from claimset.lab.export import _blob_pattern, export
 from claimset.lab.run import count_run
 
 from test_lab import LabCase, TestCli
+from shapes import with_plans
 
 THREADS = [  # (handle, published, text): five threads asking for arranging, from four authors and four years
     ("ann", "2014-03-02", "Could MuseScore arrange this piano piece for brass quintet automatically?"),
@@ -109,7 +110,8 @@ class TestCountedTests(CountCase):
         self.assertTrue(verify(self.lab)["ok"], verify(self.lab)["errors"])
         flags = plan_flags(st, st.plan_rule_version(pl), [out["run"]])
         self.assertIn("coded_before_plan", flags)                 # coded, then planned: the flag says so
-        claim = next(c for c in export(self.lab)["draft"]["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
+        claim = next(c for c in with_plans(export(self.lab)["draft"])["claims"]
+                     if c.get("hypothesis", {}).get("lab_event") == h)
         self.assertEqual(claim["test"]["quantities"]["years"], {"variable": "count: years"})
         self.assertEqual(claim["ext"]["qualitative"]["counts"]["years"]["distinct_by"], "year")
         self.assertIn("coded_before_plan", claim["ext"]["qualitative"]["test_flags"])   # the extension's flag

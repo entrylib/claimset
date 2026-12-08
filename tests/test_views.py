@@ -34,6 +34,7 @@ def unresolved(doc, written):
     bad = {}
     for name, text in written.items():
         shown = set(re.findall(r"^\s*([A-Z]\d+)\b", text, re.MULTILINE))
+        shown |= set(re.findall(r"^\s*plan (G\d+):", text, re.MULTILINE))    # a claim's plan, shown with it
         for m in ID.finditer(text):
             oid = m.group(1)
             if oid in objects and oid not in shown and views.file_name(oid) not in written:

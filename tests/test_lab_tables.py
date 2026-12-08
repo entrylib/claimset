@@ -16,6 +16,7 @@ from claimset.lab.run import run_command
 
 from test_lab import PlanRunCase, TestCli
 from test_lab_export import validate
+from shapes import with_plans
 
 # The fifteen numbers of evidence E12 of entrylib:2026.000001 v1, as its run wrote them
 E12 = {"adam_select": {"m4 cov80": 0.7460771604938237, "m4 mce": 0.02235705823668769,
@@ -134,7 +135,7 @@ class TestExport(PlanRunCase):
         (t,) = ev["tables"]
         self.assertEqual(len(t["rows"]), 2)
         self.assertIn("D1", t["columns"])                                     # "m4 mce" is the term's variable
-        claim = draft["claims"][0]
+        claim = with_plans(draft)["claims"][0]
         self.assertEqual(claim["support"][0]["results"], ["E1.T1"])          # the status named the run
         self.assertEqual(claim["test"]["quantities"]["ms"]["variable"], "D1")
         r1, r2 = t["rows"]

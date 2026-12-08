@@ -42,7 +42,12 @@ Only what is mechanical is changed:
   `analytic_flexibility` gets category `deviation` (lab record erratum of 2026-12-08). A claim that cited the
   estimate of evidence that holds nothing else cites its one result. A claim of an entry is not `cited` support
   (§3.15, rule 125): such support becomes a `depends_on` naming its versioned ID and an entry of `cited_claims`
-  (`cited_entries`); a target without its version, and a claim left with no support, are listed;
+  (`cited_entries`); a target without its version, and a claim left with no support, are listed. A plan is
+  written once (§3.3.3, `plans_once`): the claims whose tests, estimates or explorations name one lab-record plan,
+  or one registration, or, naming neither, are the same, become one item of `plans` that each names in `plan`
+  (with its own `rules` when the plan decided each hypothesis by its own); claims whose copies of a plan disagree
+  are listed, unchanged, never merged by a guess; an entry of `not_claimed` names its plan in place of its
+  `lab_plan`;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -298,7 +303,194 @@ def migrate(doc):
                     "first, at most five (§3.1, warning 39)")
     written_once(out, done, todo)
     cited_entries(out, done, todo)
+    plans_once(out, done, todo)
     return out, done, todo
+
+
+def _plan_key(c, kind):
+    """What makes claims one plan: the lab-record plan their body names; else the registration, with the kind of
+    body (a registration may fix tests and estimates); else the body and time themselves."""
+    body = as_dict(c.get(kind))
+    if isinstance(body.get("lab_plan"), str) and body["lab_plan"]:
+        return ("lab plan", body["lab_plan"])
+    if isinstance(body.get("registration"), str) and body["registration"]:
+        return ("registration", body["registration"], kind)
+    return ("same", kind, json.dumps([body, c.get("planned_at"), c.get("planned_at_anchor")], sort_keys=True))
+
+
+def _one_plan(cs, kind):
+    """The plan of claims grouped by `_plan_key`: (plan without its ID, {claim ID: its rules}, []), or (None, None,
+    [what differs]) when the claims' copies of the plan disagree."""
+    from .validate import with_rules
+    differ = []
+    for f in ("planned_at", "planned_at_anchor"):
+        if len({json.dumps(c.get(f)) for c in cs}) > 1:
+            differ.append(f)
+    kinds = {next((k for k in ("test", "estimate", "exploration") if isinstance(c.get(k), dict)), None) for c in cs}
+    if len(kinds) > 1:
+        return None, None, ["what the plan fixed (a test on some claims, an estimate or an exploration on others)"]
+    plan = {f: cs[0][f] for f in ("planned_at", "planned_at_anchor") if f in cs[0]}
+    if kind != "test":
+        if len({json.dumps(c[kind], sort_keys=True) for c in cs}) > 1:
+            fields = sorted({f for c in cs for f in c[kind]
+                             if len({json.dumps(x[kind].get(f), sort_keys=True) for x in cs}) > 1})
+            differ += [f"{kind}.{f}" for f in fields]
+        plan[kind] = cs[0][kind]
+        return (None, None, differ) if differ else (plan, {}, [])
+    tests = [{k: v for k, v in c["test"].items() if k != "verdict"} for c in cs]
+    shared = {}
+    for f in ("runs", "lab_plan", "registration", "addresses", "flags"):
+        values = {json.dumps(t.get(f), sort_keys=True) for t in tests}
+        if len(values) > 1:
+            differ.append(f"test.{f}")
+        elif f in tests[0]:
+            shared[f] = tests[0][f]
+    quantities = {}
+    for t in tests:
+        for name, q in as_dict(t.get("quantities")).items():
+            if name in quantities and quantities[name] != q:
+                differ.append(f"test.quantities.{name}")
+            quantities.setdefault(name, q)
+    if differ:
+        return None, None, sorted(set(differ), key=differ.index)
+    test = {}
+    rules = {}
+    own = ("framework", "parameters", "supported", "not_supported")
+    if len({json.dumps([t.get(f) for f in own], sort_keys=True) for t in tests}) == 1:
+        test.update({f: tests[0][f] for f in own if f in tests[0]})
+    else:
+        frameworks = {json.dumps(t.get("framework")) for t in tests}
+        if len(frameworks) == 1 and "framework" in tests[0]:
+            test["framework"] = tests[0]["framework"]
+        params = [as_dict(t.get("parameters")) for t in tests]
+        common = {k: v for k, v in params[0].items() if all(k in p and p[k] == v for p in params[1:])}
+        if common:
+            test["parameters"] = common
+        for c, t, p in zip(cs, tests, params):
+            r = {}
+            if "framework" not in test and "framework" in t:
+                r["framework"] = t["framework"]
+            mine = {k: v for k, v in p.items() if k not in common}
+            if mine:
+                r["parameters"] = mine
+            r.update({f: t[f] for f in ("supported", "not_supported") if f in t})
+            rules[c.get("id")] = r
+    if quantities:
+        test["quantities"] = quantities
+    test.update(shared)
+    test = {k: test[k] for k in dict.fromkeys([*tests[0], *test]) if k in test}       # in the order it was written
+    plan["test"] = test
+    for c, t in zip(cs, tests):                       # each claim reads back the test it gave
+        read = with_rules(test, rules.get(c.get("id")))
+        if read != t:
+            own, got = set(as_dict(t.get("quantities"))), set(as_dict(read.get("quantities")))
+            if own - got:
+                differ.append(f"the quantities of {c.get('id')} that its own rules do not use "
+                              f"({', '.join(sorted(own - got))})")
+            elif got - own:
+                differ.append(f"test.quantities ({', '.join(sorted(got - own))}, which {c.get('id')} does not give)")
+            else:
+                differ.append(f"what {c.get('id')} reads from the plan")
+    return (None, None, differ) if differ else (plan, rules, [])
+
+
+def plans_once(out, done, todo):
+    """v0.48 (§3.3.3, *Plans*): a plan is written once, in `plans`, and each claim it decided names it. The claims
+    whose tests (estimates, explorations) name one lab-record plan, or one registration, or, naming neither, are the
+    same, become one plan; claims whose copies of a plan disagree are listed, unchanged, for the writer to decide.
+    Each entry of `not_claimed` names its plan by `plan` in place of `lab_plan`."""
+    from .validate import PLANNED_CLAIM_FIELDS, plan_lab_plan
+    claims = [c for c in as_list(out.get("claims")) if isinstance(c, dict)]
+    plans = [p for p in as_list(out.get("plans")) if isinstance(p, dict)]
+    numbers = [int(p["id"][1:]) for p in plans if isinstance(p.get("id"), str) and re.match(r"^G\d+$", p["id"])]
+    next_id = [max(numbers, default=0)]
+
+    def new_id():
+        next_id[0] += 1
+        return f"G{next_id[0]}"
+
+    groups = {}
+    kind_of = {}                                        # what each claim's plan fixed, for not_claimed below
+    for c in claims:
+        kinds = [k for k in ("test", "estimate", "exploration") if isinstance(c.get(k), dict)]
+        kind = kinds[0] if kinds else None
+        kind_of[c.get("id")] = kind
+        if len(kinds) > 1:
+            todo.append(f"claims:{c.get('id')}: gives {' and '.join(kinds)}: a plan fixed one of them (§3.3.3, "
+                        f"rule 117). Keep what its plan fixed, then run `claimset migrate` again")
+            continue
+        if kind is None:
+            if any(f in c for f in ("planned_at", "planned_at_anchor")):
+                todo.append(f"claims:{c.get('id')}: planned_at with no test, estimate or exploration: the time of a "
+                            f"plan goes with what the plan fixed, in plans (§3.3.3); give the plan, or remove it")
+            continue
+        groups.setdefault(_plan_key(c, kind), (kind, []))[1].append(c)
+    made = []
+    for key, (kind, cs) in groups.items():
+        ids = ", ".join(str(c.get("id")) for c in cs)
+        if any("verdict" in as_dict(c.get("test")) for c in cs):
+            todo.append(f"claims {ids}: their plan is written once, in plans, when the test's verdict above is "
+                        f"settled: run `claimset migrate` again")
+            continue
+        plan, rules, differ = _one_plan(cs, kind)
+        if plan is None:
+            what = f"lab plan {key[1]}" if key[0] == "lab plan" else f"registration {key[1]}" \
+                if key[0] == "registration" else "the same plan"
+            todo.append(f"claims {ids}: their {kind}s name {what}, but differ in {'; '.join(differ)}. A plan is "
+                        f"written once (plans, §3.3.3), and v0.48 refuses a {kind} on a claim (rule 128): "
+                        + ("make the copies agree, then run `claimset migrate` again"
+                           if key[0] == "lab plan" else
+                           "make the copies agree, then run `claimset migrate` again; or, if they are different plans "
+                           "of one registration, list each in plans and name it in its claims' plan"))
+            continue
+        pid = new_id()
+        plan = {"id": pid, **plan}
+        plans.append(plan)
+        made.append(pid)
+        for c in cs:
+            for f in PLANNED_CLAIM_FIELDS:
+                c.pop(f, None)
+            c["plan"] = pid
+            if rules.get(c.get("id")):
+                c["rules"] = rules[c["id"]]
+        named = f" (lab plan {key[1]})" if key[0] == "lab plan" else f" (registration {key[1]})" \
+            if key[0] == "registration" else ""
+        done.append(f"claims {ids}: {kind}, planned_at and planned_at_anchor -> plans:{pid}{named}; each names it in "
+                    f"plan" + (", with its own rules" if rules else ""))
+    by_lab = {plan_lab_plan(p): p["id"] for p in plans if plan_lab_plan(p)}
+    exp = as_dict(as_dict(out.get("study")).get("exploration"))
+    for i, x in enumerate(as_list(exp.get("not_claimed"))):
+        if not isinstance(x, dict) or not isinstance(x.get("lab_plan"), str) or not x["lab_plan"]:
+            continue
+        lp = x["lab_plan"]
+        if lp not in by_lab:
+            # a verdict is a test's; else the plan is of the kind of the plan that repeated it, whose claim `into` is
+            kind = "test" if "outcome" in x else kind_of.get(x.get("into")) if isinstance(x.get("into"), str) \
+                else None
+            if kind not in ("test", "estimate"):
+                todo.append(f"study.exploration.not_claimed[{i}]: lab_plan {lp} -> plan: list its plan in plans, "
+                            f"{{id, test: {{lab_plan: {lp}}}}} for a test or {{id, estimate: {{lab_plan: {lp}}}}} "
+                            f"for an estimate, and name it here in plan in place of lab_plan (§3.1.1, rule 127)")
+                continue
+            pid = new_id()
+            plans.append({"id": pid, kind: {"lab_plan": lp}})
+            by_lab[lp] = pid
+            made.append(pid)
+        entry = {("plan" if k == "lab_plan" else k): (by_lab[lp] if k == "lab_plan" else v) for k, v in x.items()}
+        x.clear()
+        x.update(entry)
+        done.append(f"study.exploration.not_claimed[{i}]: lab_plan {lp} -> plan {by_lab[lp]}")
+    if made:
+        keyed = {}
+        for k, v in out.items():
+            if k != "plans":
+                keyed[k] = v
+            if k == "claims":
+                keyed["plans"] = plans
+        if "plans" not in keyed:
+            keyed["plans"] = plans
+        out.clear()
+        out.update(keyed)
 
 
 def cited_entries(out, done, todo):

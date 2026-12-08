@@ -1078,7 +1078,7 @@ def check_revision(record, revision, response, lab=None):
 def _strong_rebuttal(cid, evidence, revision, lab_file):
     """Whether a rebuttal cites the work of a confirmatory plan that ran the comment's test (W-R2)."""
     for c in _as_list(revision.get("claims")):
-        test = _as_dict(_as_dict(c).get("test"))
+        test = _as_dict(_validate.claim_test(revision, c))      # from v0.48, its plan's (claimset §3.3.3)
         if cid in _as_list(test.get("addresses")):
             cited = {_as_dict(s).get("evidence") for s in _as_list(c.get("support"))}
             if cited & set(evidence):

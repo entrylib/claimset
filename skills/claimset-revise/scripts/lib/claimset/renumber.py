@@ -11,7 +11,7 @@ Two orders (`order`):
   group by the first place the claimset makes the claim (its earliest source span); claims without spans keep their
   file order within their group. Definitions keep their order and lose their gaps.
 
-Either way, warrants follow the order of the claims that use them; limitations and open questions keep their order
+Either way, warrants and plans (from v0.48) follow the order of the claims that use them; limitations and open questions keep their order
 and lose their gaps. Every reference in the file is rewritten: ID fields, lists of IDs, the dimensions and values of
 observations (table columns, row labels, cells and the keys and values of conditions), the targets of relations
 within the claimset (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names (spec §8 rule 13:
@@ -137,6 +137,16 @@ def plan(doc, order=None):
     for key, prefix in (("limitations", "L"), ("open_questions", "O")):
         for n, x in enumerate(doc.get(key) or [], 1):
             mapping[x["id"]] = f"{prefix}{n}"
+    # plans (§3.3.3, from v0.48): in the order of the claims that name them, then of not_claimed, then of the file
+    plans = [p["id"] for p in doc.get("plans") or [] if isinstance(p, dict) and isinstance(p.get("id"), str)]
+    exp = study_of(doc).get("exploration") if isinstance(study_of(doc).get("exploration"), dict) else {}
+    used = []
+    for pid in [c.get("plan") for c in claims] + [x.get("plan") for x in exp.get("not_claimed") or []
+                                                   if isinstance(x, dict)] + plans:
+        if pid in plans and pid not in used:
+            used.append(pid)
+    for n, pid in enumerate(used, 1):
+        mapping[pid] = f"G{n}"
     return mapping
 
 
@@ -181,9 +191,16 @@ def renumber(doc, order=None):
     """(renumbered document, old-to-new map). Claims, warrants and definitions are written in their new order.
     `order`: `sections` or `role` (module docstring); by default `sections` when the claimset has sections."""
     mapping = plan(doc, order)
-    out = rewrite(doc, mapping)
+    plan_ids = {p.get("id") for p in doc.get("plans") or [] if isinstance(p, dict)}
+    out = rewrite(doc, {k: v for k, v in mapping.items() if k not in plan_ids})
+    # a plan's ID is named only by the claims and not_claimed entries it decided (§3.3.3), never in a text or table
+    exp = study_of(out).get("exploration") if isinstance(study_of(out).get("exploration"), dict) else {}
+    for key, items in (("id", out.get("plans")), ("plan", out.get("claims")), ("plan", exp.get("not_claimed"))):
+        for x in items or []:
+            if isinstance(x, dict) and isinstance(x.get(key), str) and x[key] in plan_ids:
+                x[key] = mapping[x[key]]
     order = {new: i for i, new in enumerate(mapping.values())}
-    for key in ("claims", "warrants", "definitions"):
+    for key in ("claims", "plans", "warrants", "definitions"):
         if key in out:
             out[key] = sorted(out[key], key=lambda o: order.get(o.get("id") if isinstance(o, dict) else None,
                                                                      len(order)))

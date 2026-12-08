@@ -8,6 +8,7 @@ earlier records, the run's result events (counted, with their first and last IDs
 
 import re
 
+from ..validate import claim_estimate
 from .core import ID_RE, State, header_hash, is_withheld
 from .export import CREDIT_ORDER, credit_role
 from .summary import _text
@@ -386,7 +387,7 @@ def claim_trail(events, claimset, claim_id):
     hyp = claim.get("hypothesis") if isinstance(claim.get("hypothesis"), dict) else {}
     if isinstance(hyp.get("lab_event"), str):
         return trail(events, hyp["lab_event"], title=f"claim {claim_id}")
-    est = claim.get("estimate") if isinstance(claim.get("estimate"), dict) else {}
+    est = claim_estimate(claimset, claim) or {}               # from v0.48, its plan's (claimset §3.3.3)
     if isinstance(est.get("lab_plan"), str):
         return plan_trail(events, est["lab_plan"], title=f"claim {claim_id}")
     return None

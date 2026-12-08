@@ -16,9 +16,9 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
-from shapes import old_shape, v047  # noqa: E402
+from shapes import inlined, old_shape, planned, v047  # noqa: E402
 
-LAB_EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
+LAB_EXAMPLE = inlined(json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8")))
 VARIABLE = "mean relative MASE reduction, method M vs seasonal naive"
 
 
@@ -43,7 +43,7 @@ def claim(d, cid="C4"):
 
 
 def errors(d, rule=None, published=False):
-    found = validate(d, published=published).errors
+    found = validate(planned(d), published=published).errors
     return [e for e in found if rule is None or e["rule"] == rule]
 
 
@@ -125,7 +125,7 @@ class TestEstimandsBind(unittest.TestCase):
 
 class TestAroundIt(unittest.TestCase):
     def test_an_unanchored_plan_is_flagged(self):
-        r = validate(estimate_doc())
+        r = validate(planned(estimate_doc()))
         self.assertIn("unanchored_plan", r.computed["C4"]["verifiability_flags"])
 
     def test_a_test_may_be_flagged_diagnostic_missing(self):
@@ -143,9 +143,10 @@ class TestAroundIt(unittest.TestCase):
         self.assertTrue(errors(d, "47"))
 
     def test_the_reading_view_shows_it(self):
-        text = render(estimate_doc())
+        text = render(planned(estimate_doc()))
         self.assertIn("planned estimate: lower = " + VARIABLE, text)
-        self.assertIn("plan: lab plan PL4", text)
+        self.assertRegex(text, r"plan G\d+: lab plan PL4")
+        self.assertIn("plan: lab plan PL4", render(v047(estimate_doc())))
 
     def test_migrate_from_0_41(self):
         d = copy.deepcopy(LAB_EXAMPLE)

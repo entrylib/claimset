@@ -24,6 +24,12 @@ from claimset.render import render
 
 from test_lab_export import ExportCase, rule, validate
 from test_lab_v022 import ESTIMANDS
+from shapes import with_plans
+
+
+def plan_named(doc, lab_plan):
+    """The ID of the plan of `doc`'s plans recorded as `lab_plan` in the lab record (claimset v0.48 §3.3.3)."""
+    return next(p["id"] for p in doc["plans"] if _cv.plan_lab_plan(p) == lab_plan)
 
 WHY = "The scripts read the coding pass as a number; every count came out 0, so the runs measured nothing."
 DEFECT = "The script compared the pass, stored as text, with the number 1, and skipped every case."
@@ -224,15 +230,17 @@ class TestVoidExport(VoidCase):
         self.draft = self.out["draft"]
 
     def test_the_void_plan_gives_no_claim(self):
-        plans = [(c.get("test") or {}).get("lab_plan") for c in self.draft["claims"]]
+        plans = [(_cv.claim_test(self.draft, c) or {}).get("lab_plan") for c in self.draft["claims"]]
         self.assertEqual(plans, [self.pl2])
 
     def test_it_is_listed_with_its_runs_and_the_repeats_claim(self):
         exp = self.draft["study"]["exploration"]
         cid = self.claim(self.out, self.h)["id"]
         self.assertEqual(exp["not_claimed"], [{
-            "lab_event": self.h, "lab_plan": self.pl1, "outcome": "not_supported", "because": "defective",
-            "into": cid, "runs": [self.rn1], "why": f"{WHY} {DEFECT}", "statement": "X improves Y."}])
+            "lab_event": self.h, "plan": plan_named(self.draft, self.pl1), "outcome": "not_supported",
+            "because": "defective", "into": cid, "runs": [self.rn1], "why": f"{WHY} {DEFECT}",
+            "statement": "X improves Y."}])
+        self.assertEqual(_cv.claim_test(self.draft, {"plan": exp["not_claimed"][0]["plan"]})["lab_plan"], self.pl1)
         self.assertNotIn("tests", exp)              # v0.48: counted from the claims and not_claimed
         self.assertEqual(_cv.exploration_counts(self.draft)["tests"],
                          {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
@@ -291,8 +299,9 @@ class TestVoidChain(VoidCase):
         self.assertEqual(final_repeat(self.lab.state(), self.pl1), pl3)
         out = export(self.lab)
         cid = self.claim(out, self.h)["id"]
-        self.assertEqual([(c.get("test") or {}).get("lab_plan") for c in out["draft"]["claims"]], [pl3])
-        nc = out["draft"]["study"]["exploration"]["not_claimed"]
+        self.assertEqual([(_cv.claim_test(out["draft"], c) or {}).get("lab_plan") for c in out["draft"]["claims"]],
+                         [pl3])
+        nc = with_plans(out["draft"])["study"]["exploration"]["not_claimed"]
         self.assertEqual([(x["lab_plan"], x["into"], x["runs"]) for x in nc],
                          [(self.pl1, cid, [self.rn1]), (self.pl2, cid, [self.rn2])])
         lims = [x for x in out["draft"]["limitations"] if cid in x["affects"]]
@@ -316,11 +325,15 @@ class TestVoidEstimation(ExportCase):
         self.add("decision", {"text": WHY, "affects": [pl1, pl2],
                               "void": {"plan": pl1, "repeated_by": pl2, "defects": [dv]}}, by=self.human)
         out = export(self.lab)
-        claims = [c for c in out["draft"]["claims"] if c.get("estimate")]
-        self.assertEqual([c["estimate"]["lab_plan"] for c in claims], [pl2])
-        nc = out["draft"]["study"]["exploration"]["not_claimed"]
-        self.assertEqual(nc, [{"lab_event": self.q, "lab_plan": pl1, "because": "defective", "into": claims[0]["id"],
-                               "runs": [rn1], "why": f"{WHY} {DEFECT}", "statement": "Does X help?"}])
+        draft = out["draft"]
+        claims = [c for c in draft["claims"] if _cv.claim_estimate(draft, c)]
+        self.assertEqual([_cv.claim_estimate(draft, c)["lab_plan"] for c in claims], [pl2])
+        nc = draft["study"]["exploration"]["not_claimed"]
+        self.assertEqual(nc, [{"lab_event": self.q, "plan": plan_named(draft, pl1), "because": "defective",
+                               "into": claims[0]["id"], "runs": [rn1], "why": f"{WHY} {DEFECT}",
+                               "statement": "Does X help?"}])
+        self.assertEqual(next(p for p in draft["plans"] if p["id"] == nc[0]["plan"]),
+                         {"id": nc[0]["plan"], "estimate": {"lab_plan": pl1}})     # what the record fixed of it
         self.assertTrue(_cv.claim_limitations(out["draft"], claims[0]))
         rep = validate(out["draft"])
         self.assertFalse([e for e in rep.errors if e["rule"] in ("11", "99")], rep.errors)
