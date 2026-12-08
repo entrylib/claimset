@@ -131,6 +131,28 @@ class TestClaimView(unittest.TestCase):
         self.assertIn("  E1.R1 ", text)                          # a result: one line, in the claim's file
         self.assertNotIn("| r1 |", text)
 
+    def test_the_results_cited_are_in_the_evidence_s_order_whatever_the_hash_seed(self):
+        """A bug of claimset 0.47 and earlier: the results a claim cites were listed in the order of a set, which
+        changed with Python's hash seed, so that the same file gave a different claim file at each run."""
+        doc = copy.deepcopy(load("submission-from-lab.json"))
+        e1 = next(e for e in doc["evidence"] if e["id"] == "E1")
+        first = e1["results"][0]
+        e1["results"] = [dict(first, id=f"R{n}", value=n / 10) for n in range(1, 13)]
+        c2 = next(c for c in doc["claims"] if c["id"] == "C2")
+        c2["support"][0]["results"] = [f"E1.R{n}" for n in (9, 2, 11, 5, 1, 7)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "doc.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            code = ("import json, sys; from claimset import views; "
+                    "print(views.claim_view(json.load(open(sys.argv[1])), 'C2'))")
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+            texts = {subprocess.run([sys.executable, "-c", code, str(path)], capture_output=True, text=True, check=True,
+                                    env=dict(env, PYTHONHASHSEED=str(seed))).stdout for seed in range(6)}
+        self.assertEqual(len(texts), 1)
+        text = texts.pop()
+        cited = [m for m in re.findall(r"^  E1\.(R\d+) ", text, re.MULTILINE)]
+        self.assertEqual(cited, ["R1", "R2", "R5", "R7", "R9", "R11"])
+
     def test_names_only_the_definitions_it_uses(self):
         doc = load("submission-native.json")
         text = views.claim_view(doc, "C2")

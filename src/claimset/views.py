@@ -285,10 +285,11 @@ def _evidence_part(P, eid, parts):
         else:
             which = f"rows {_range(rows)}" + (f" of {n}" if isinstance(n, int) else "")
         lines.append(f"  {eid}.{tid} {' '.join(_s(t.get('description')).split())}: {which}")
-    for rid in [p for p, _ in parts if p in results]:
+    cited = [rid for rid in results if (rid, None) in parts]       # in the evidence's order: `parts` is a set
+    for rid in cited:
         one = dict(e, results=[results[rid]], tables=[])
         lines += [x for x in _evidence(one)[1:] if x.lstrip().startswith(f"{eid}.{rid} ")]
-    keyed = [r for p, _ in parts if p in results for r in [results[p]]]
+    keyed = [results[rid] for rid in cited]
     if keyed:                        # the key under the results it cites (§2.3, from v0.45)
         lines += _key(_keyed([{"variable": r.get("variable"), "conditions": r.get("conditions"),
                                "value": r.get("value")} for r in keyed], P.labels), P.labels)
