@@ -1,6 +1,7 @@
 """The kinds of things added in spec v0.39 (§3.2, *Things and their roles*): rule 63 accepts them, warning 28 counts
 them as parts of a study, files before v0.39 keep their kinds, and the lab record accepts them as term kinds."""
 
+import os
 import copy
 import json
 import sys
@@ -9,8 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(ROOT / "tests"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.lab import core  # noqa: E402
 from claimset.validate import ENUM, validate  # noqa: E402
 
@@ -32,7 +35,7 @@ def with_term(kind, in_setup):
     d = copy.deepcopy(NATIVE)
     d["definitions"].append({"id": "D9", "term": "the thing", "kind": kind, "definition": "A thing the study names.",
                              "identifiers": [NEW.get(kind, "wikidata:Q42")]})
-    c = next(c for c in d["claims"] if c["role"] == "principal")
+    c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
     c["about"]["conditions"] = list(c["about"].get("conditions") or []) + ["D9"]
     c["statement"] = c["statement"].rstrip(".") + ", for [[D9:the thing]]."
     if in_setup:

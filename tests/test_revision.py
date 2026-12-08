@@ -12,9 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset import revision as rv
-from claimset.validate import validate
+from claimset.validate import validate, with_platform_values
 
 ROOT = Path(__file__).resolve().parents[1]
 DOI = "doi:10.0000/claimset.2026.000123"
@@ -94,7 +95,6 @@ def revision_v2(v1):
     claims = {c["id"]: c for c in d["claims"]}
     claims["C2"]["statement"] = ("[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive "
                                  "method]] on every store network series of the [[D4:UK monthly retail sales]].")
-    claims["C2"]["limitations"] = ["L1", "L2"]
     claims["C3"]["check"] = "tested"
     claims["C3"]["check_evidence"] = "E2"
     d["limitations"].append({"id": "L2", "category": "sampling", "statement": "The series of E1 share the "
@@ -115,7 +115,7 @@ def response_rp1(v1, rv1):
             "responds_to": [{"review": f"{V1}/RV1", "hash": rv.doc_hash(rv1)}],
             "entries": [
                 {"comment": f"{V1}/RV1.c1", "response": "accepted_as_limitation", "limitation": "L2",
-                 "changes": ["C2.limitations"]},
+                 "changes": ["L2"]},
                 {"comment": f"{V1}/RV1.c2", "response": "rebutted", "evidence": ["E2"],
                  "changes": ["C3.check", "C3.check_evidence", "E2"],
                  "argument": "The largest cross-series correlation is 0.12, below the test's 0.3."},
@@ -132,9 +132,7 @@ def publish(record_dir, n, submission, previous, response):
                                      answers=f"{DOI}@v{n}/{response['id']}")
     d["study"].setdefault("classification", {}).update({k: previous["study"]["classification"][k]
                                                    for k in ("subfield", "topics")})
-    rep = validate(d, published=True)
-    for c in d["claims"]:
-        c.update(rep.computed[c["id"]])
+    d = with_platform_values(d, validate(d, published=True).computed)
     folder = Path(record_dir) / f"v{n}"
     folder.mkdir(parents=True)
     (folder / "claimset.json").write_text(json.dumps(d), encoding="utf-8")
@@ -490,18 +488,16 @@ class TestRevisionCheck(RecordCase):
         write(self.dir / "v2" / "reviews" / "RV2.json", self.re_review())
         v3 = copy.deepcopy(self.v2)
         v3["limitations"] = [l for l in v3["limitations"] if l["id"] != "L2"]
-        v3["claims"][2]["limitations"] = ["L1"]
         (self.dir / "v3").mkdir()
         pub3 = copy.deepcopy(self.pub2)
         pub3["limitations"] = [l for l in pub3["limitations"] if l["id"] != "L2"]
-        next(c for c in pub3["claims"] if c["id"] == "C2")["limitations"] = ["L1"]
+        pub3 = with_platform_values(pub3)
         pub3["entry"].update(version=3, previous_version=f"{DOI}@v2", answers=f"{DOI}@v3/RP2")
         write(self.dir / "v3" / "claimset.json", pub3)
         rec = self.record()
         v4 = copy.deepcopy(self.v2)          # brings L2 back
         rp = {"schema": "claimset-response", "id": "RP3", "revises": {"version": f"{DOI}@v3", "hash": rec.current.hash},
-              "responds_to": [], "entries": [], "other_changes": [{"path": "L2", "reason": "r"},
-                                                                  {"path": "C2.limitations", "reason": "r"}]}
+              "responds_to": [], "entries": [], "other_changes": [{"path": "L2", "reason": "r"}]}
         rep, _ = rv.check_revision(rec, v4, rp)
         self.assertIn("R16", rules(rep))
 
@@ -745,9 +741,10 @@ class TestLabAnswersAReview(RecordCase):
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model",
                      "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
-        self.run_cli("lab", "question", "Are M's errors independent across series?", "--by", "AC2")
+        self.run_cli("lab", "question", "Are M's errors independent across series?", "--stage", "confirmation",
+                     "--by", "AC2")
         self.run_cli("lab", "hypothesis", "Method M's forecast errors are at most weakly correlated across series.",
-                     "--question", "Q1", "--by", "AC2")
+                     "--question", "Q1", "--basis", "review", "--basis-ref", "RV1.c2", "--by", "AC2")
         cid = f"{V1}/RV1.c2"
         code, _, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--comment",
                                     cid, "--analysis", "largest absolute correlation", "--by", "AC2")

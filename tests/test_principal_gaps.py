@@ -2,6 +2,7 @@
 it. From a pilot in which smaller models completed claimsets whose principal claims had no scope and no limitation
 (entrylib:2026.000005, C9), and the hand-over list `claimset validate` prints."""
 
+import os
 import contextlib
 import copy
 import io
@@ -12,7 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.validate import print_report, validate  # noqa: E402
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
@@ -23,7 +26,7 @@ def warned(d, rule):
 
 
 def principal(d):
-    return next(c for c in d["claims"] if c.get("role") == "principal")
+    return next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
 
 
 class TestW47(unittest.TestCase):
@@ -40,7 +43,7 @@ class TestW47(unittest.TestCase):
     def test_other_claims_are_not_asked(self):
         d = copy.deepcopy(NATIVE)
         for c in d["claims"]:
-            if c.get("role") != "principal":
+            if _cv.claim_role(d, c) != "principal":
                 c.pop("scope", None)
         self.assertEqual(warned(d, "W47"), [])
 

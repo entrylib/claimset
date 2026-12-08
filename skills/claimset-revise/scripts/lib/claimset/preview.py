@@ -5,7 +5,8 @@ that will be published (its write-up and its record), without the scores. It is 
 here alone, so that the rest of the package (and the copies bundled with the skills) runs on the standard library; the
 format package itself draws no page.
 
-    preview(path, folder=".", open_pages=False) -> {"page": path, "fingerprint": hex, "warnings": n}
+    preview(path, folder=".", open_pages=False) -> {"page": path, "fingerprint": hex, "warnings": n, "entrylib":
+                                                    [{where, what}], "entrylib_note": why it was not searched}
     check(path, said, folder=".")                 -> records that the preview was checked, and what was said
     previewed(doc, folder=".")                    -> whether this claimset has been previewed here
     checked(doc, folder=".")                      -> whether its preview has been checked
@@ -145,7 +146,11 @@ def preview(path, folder=".", open_pages=False):
     note = ("<p class=\"muted\">Drawn by <code>claimset preview</code> on this machine, without the scores "
             "(<code>claimset score</code> gives them). Check every claim, its evidence and its figures as a reader "
             "will see them before submitting: the switch above shows the write-up and its record.</p>")
-    html = entrylib_pages.preview_page(doc, fmt=FORMAT, note=note,
+    # the file as it will be published (what the platform writes into it, §2.2), with every value written once
+    # also where the pages read it in files of every version (validate.with_derived_values)
+    from .validate import with_derived_values, with_platform_values
+    shown = with_derived_values(with_platform_values(doc, rep.computed))
+    html = entrylib_pages.preview_page(shown, fmt=FORMAT, note=note,
                                        file_url=_embedded(where, entrylib_pages.file_url))
     out = Path(where) / f"{stem}.preview.html"
     out.write_text(html, encoding="utf-8")
@@ -160,7 +165,10 @@ def preview(path, folder=".", open_pages=False):
             webbrowser.open(out.resolve().as_uri())
         except (OSError, webbrowser.Error):                 # no browser here (a sandbox): the path is printed
             pass
-    return {**pages, "fingerprint": fp, "warnings": len(rep.warnings)}
+    # what the claimset states that EntryLib already publishes: cite it or say how it differs (claimset §3.15)
+    from .search import compare
+    close, why = compare(json.loads(json.dumps(doc)))
+    return {**pages, "fingerprint": fp, "warnings": len(rep.warnings), "entrylib": close, "entrylib_note": why}
 
 
 def _record(fp, path, pages, version, folder="."):
@@ -218,7 +226,21 @@ def describe(out, path):
             f"with a switch between them and its figures embedded:\n  {out['page']}\nShow it to the person who "
             f"answers for the claimset. When they have checked it, record what they said:\n"
             f"  claimset preview {path} --checked \"<their words>\"\n`claimset submit` takes the claimset then, not "
-            f"before. A change to it needs a new preview and a new check.")
+            f"before. A change to it needs a new preview and a new check." + entrylib(out))
+
+
+def entrylib(out):
+    """What the preview found on EntryLib, as `claimset preview` prints it: the claims and definitions close to the
+    claimset's, each to cite or to set apart; a note when EntryLib could not be searched."""
+    from .search import BY_HAND
+    if out.get("entrylib"):
+        return ("\nEntryLib already publishes claims or definitions close to this claimset's. Before submitting, "
+                "cite each one it rests on or states again, or say how the claimset's differs:\n"
+                + "\n".join(f"  - {i['where']}: {i['what']}" for i in out["entrylib"]))
+    note = out.get("entrylib_note")
+    if note and "($CLAIMSET_SEARCH)" not in note:
+        return f"\nEntryLib could not be searched for claims close to this claimset's ({note.split('. ')[0]}): {BY_HAND}."
+    return ""
 
 
 def describe_check(path):

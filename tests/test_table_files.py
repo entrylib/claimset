@@ -2,6 +2,7 @@
 table keeps its rows in a CSV file of the package. From a simulation study whose claimset held tables of 864, 210 and
 105 rows, and whose reading view ran to 1,899 lines."""
 
+import os
 import copy
 import csv
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.lab.export import TABLE_ROWS_INLINE, export  # noqa: E402
 from claimset.lab.run import run_command  # noqa: E402

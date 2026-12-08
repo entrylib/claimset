@@ -1,6 +1,7 @@
 """Limits and ranges as values (spec v0.39 §3.4): rule 66 and rule 48 as revised, quantities that read them
 (rule 47), rule 82 (no interval or uncertainty on them), the lab's reading of them and the reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.lab import decision  # noqa: E402
 from claimset.render import render  # noqa: E402

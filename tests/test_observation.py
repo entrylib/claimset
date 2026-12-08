@@ -1,6 +1,7 @@
 """Observation evidence (spec v0.39 §3.4, *Profile observation*; §4 `empirical_obs`): rule 89, rule 10 for the new
 support kind, warnings 37 and 8, and the reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
@@ -24,7 +26,7 @@ def doc():
                            "description": "Western blot of RAC2 after knockdown, with a loading control."})
     d["definitions"].append({"id": "D9", "term": "knockdown of RAC2", "kind": "intervention",
                              "definition": "siRNA against RAC2."})
-    d["evidence"].append({"id": "E9", "profile": "observation", "data_origin": "primary", "preregistered": False,
+    d["evidence"].append({"id": "E9", "profile": "observation", "data_origin": "primary",
                           "description": "Western blot after knockdown.", "setup": {"studied": ["D9"]},
                           "records": [{"kind": "image", "artefact": "A9", "description": "The blot"}],
                           "results": [{"id": "R1", "variable": "RAC2 band reduced", "value": True,
@@ -33,7 +35,7 @@ def doc():
     d["claims"].append({"id": "C9", "statement": "The [[D9:knockdown of RAC2]] reduced the RAC2 protein.",
                         "about": {"subject": "D9", "relation": "reduces", "object": "the RAC2 protein",
                                   "comparator": None, "conditions": []},
-                        "type": "descriptive", "role": "secondary", "novelty": "not_applicable",
+                        "type": "descriptive", "novelty": "not_applicable",
                         "support": [{"kind": "empirical_obs", "evidence": "E9", "results": ["E9.R1"]}],
                         "provenance": "author_stated"})
     return d

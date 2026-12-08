@@ -3,6 +3,7 @@
 nothing had warned. Code is not mathematics: code spans and blocks are skipped, and programming operators
 (`!=`, `>=`, `==`) are never warned."""
 
+import os
 import copy
 import json
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import math_as_text, validate  # noqa: E402
 
@@ -53,19 +55,20 @@ class TestMathOutsideFormulae(unittest.TestCase):
                        "rule": "substitution"},
                       {"id": "S2", "statement": "\\eta_{t+h|t} = y_{t+h} - \\mu_{t+h|t} \\text{ for } h \\ge 1", "by": [],
                        "rule": "definition"}]
-        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1000/x", "corrections": [
+        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1000/x"}
+        d["study"]["corrections"] = [                  # v0.48: one list, against the published paper here
             {"kind": "misprint", "field": f"{c['id']}.statement", "where": "Section 2",
              "printed": "log GV = log s_1²", "recorded": "$\\log GV = h \\log s_1^2$",
-             "reason": "The determinant of an $h \\times h$ matrix.", "found_by": d["contributors"][0]["id"]}]}
+             "reason": "The determinant of an $h \\times h$ matrix.", "found_by": d["contributors"][0]["id"]}]
         w = warned(d)
         cid = c["id"]
         for where in (f"claims:{cid}.statement", f"claims:{cid}.summary", f"claims:{cid}.scope.conditions[0]",
                       f"claims:{cid}.checks[0].notes", f"evidence:{e['id']}.steps[0].statement",
-                      "study.published_as.corrections[0].printed"):
+                      "study.corrections[0].printed"):
             self.assertIn(where, w)
-        self.assertNotIn("study.published_as.corrections[0].recorded", w)
+        self.assertNotIn("study.corrections[0].recorded", w)
         self.assertNotIn(f"evidence:{e['id']}.steps[1].statement", w)  # one bare formula (§3.4)
-        self.assertNotIn("study.published_as.corrections[0].reason", w)
+        self.assertNotIn("study.corrections[0].reason", w)
         d2 = copy.deepcopy(EXAMPLE)
         d2["claims"][0]["statement"] = "The forecast grows when α > 1."
         self.assertEqual([x for x in validate(d2).errors], [])           # a warning: the file stays valid

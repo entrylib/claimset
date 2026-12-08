@@ -1,6 +1,7 @@
 """What a computed test's quantities bind (claimset v0.41 §3.3.3, rules 91 and 92; v0.40 as amended on 2026-11-11,
 warnings 41 and 42): result entries and table cells, the outcome the rules give on them, and rebinding."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as V  # noqa: E402
 from claimset.lab import decision  # noqa: E402
@@ -26,7 +28,8 @@ def cell(method, horizon="1-3", **extra):
 def doc(quantities, supported="m < n", not_supported="m >= n", outcome="supported", table=None, version=None):
     """The example with claim C2's test on E1's table: `m` and `n` are method M's and the naive method's MASE."""
     d = copy.deepcopy(LAB)
-    if version:
+    if version:                         # with each value v0.48 derives where earlier versions wrote it
+        d = V.with_derived_values(d)
         d["schema_version"] = version
     c2 = next(c for c in d["claims"] if c["id"] == "C2")
     c2["test"].update(quantities=quantities, supported=supported, not_supported=not_supported)

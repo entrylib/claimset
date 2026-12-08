@@ -5,6 +5,7 @@ record's first exploratory run. From a pilot of agents of three sizes (entrylib:
 import os
 import sys
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import nextstep
 from claimset.lab.core import (Lab, LabError, bind_estimands, first_run_notice, missing_diagnostics, plan_flags,
                                verify)
@@ -100,7 +101,7 @@ class TestEstimationPlans(ExportCase):
         pl = self.estimation(estimands=dict(ESTIMANDS, gone={"variable": "coverage"}))
         self.run_("0.08", "monthly", plan=pl)
         out = export(self.lab)
-        c = next(c for c in out["draft"]["claims"] if c.get("planning") == "planned_estimate")
+        c = next(c for c in out["draft"]["claims"] if "estimate" in c)
         self.assertEqual(c["estimate"]["lab_plan"], pl)
         self.assertEqual(c["estimate"]["not_obtained"], ["gone"])
         self.assertNotIn("hypothesis", c)
@@ -111,7 +112,6 @@ class TestEstimationPlans(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["role"] = "principal"
         c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None, "conditions": []}
         c["scope"] = {"conditions": ["monthly series"]}
         draft["study"]["contributions"] = [c["id"]]
@@ -182,14 +182,14 @@ class TestCommandLine(TestCli):
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model", "P|M|1|m")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "Yes.", "--by", "AC1")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "How accurate is it?")
+        self.run_cli("lab", "question", "How accurate is it?", "--stage", "confirmation")
         code, _, err = self.run_cli("lab", "run", "--", sys.executable, script)
         self.assertIn("claimset: notice: RN1 is exploratory", err)
         self.assertIn("rule L31", self.hint)
         code, _, err = self.run_cli("lab", "hypothesis", "It is accurate.", "--question", "Q1")
         self.assertEqual(code, 1)
         self.assertIn("[L31]", err)
-        code, out, _ = self.run_cli("lab", "hypothesis", "It is accurate.", "--question", "Q1",
+        code, out, _ = self.run_cli("lab", "hypothesis", "It is accurate.", "--question", "Q1", "--basis", "brief",
                                     "--independence", "The supervisor's question, asked before any run.")
         self.assertEqual(code, 0)
         code, out, err = self.run_cli("lab", "plan", "--kind", "estimation", "--question", "Q1", "--design", "d",
@@ -207,8 +207,8 @@ class TestCommandLine(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         code, _, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",
                                     "--analysis", "a", "--estimand", "acc=accuracy")
         self.assertEqual(code, 1)
@@ -221,7 +221,7 @@ class TestNext(TestCli):
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model", "P|M|1|m")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "Yes.", "--by", "AC1")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "How accurate?")
+        self.run_cli("lab", "question", "How accurate?", "--stage", "confirmation")
         self.run_cli("lab", "plan", "--kind", "estimation", "--question", "Q1", "--design", "d", "--analysis", "a",
                      "--estimand", "acc=accuracy")
         lab = Lab(os.environ["CLAIMSET_LAB"])

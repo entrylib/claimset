@@ -1,6 +1,7 @@
 """Typed uncertainty (spec v0.39 §3.4): rule 82, rule 47 as revised (a quantity's field), warnings 17 and 35, the
 reading view, and results with uncertainty in the lab record."""
 
+import os
 import copy
 import json
 import sys
@@ -9,8 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(ROOT / "tests"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.lab import decision  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import QUANTITY_FIELDS, validate  # noqa: E402
@@ -69,6 +72,9 @@ class TestRule82(unittest.TestCase):
     def test_on_the_estimate(self):
         d = copy.deepcopy(NATIVE)
         d["evidence"][0]["uncertainty"] = [{"kind": "se", "value": 0.015}]
+        self.assertEqual(rules(validate(d)), ["118"])     # v0.48: an estimate is a result (§3.4)
+        d = json.loads((ROOT / "tests" / "compat" / "0.47" / "submission-native.json").read_text(encoding="utf-8"))
+        d["evidence"][0]["uncertainty"] = [{"kind": "se", "value": 0.015}]
         self.assertEqual(validate(d).errors, [])
         d["evidence"][0]["uncertainty"] = [{"kind": "se"}]
         self.assertEqual(rules(validate(d)), ["82"])
@@ -95,7 +101,7 @@ class TestWarning35(unittest.TestCase):
 
     def test_converted_papers_may_not_know(self):
         d, _ = with_result({"uncertainty": [{"kind": "unspecified", "value": 0.4}]})
-        d["study"]["origin"] = "converted"
+        d["study"]["converted_from"] = {}          # converted (v0.48); only W35's scope is tested
         self.assertNotIn("W35", warnings(validate(d)))
 
 
@@ -103,7 +109,7 @@ class TestStatementNumbers(unittest.TestCase):
     def test_warning_17_finds_the_uncertainty(self):
         d, _ = with_result({"uncertainty": [{"kind": "stat", "value": 0.4}, {"kind": "sys", "value": 0.3,
                                                                               "label": "energy scale"}]})
-        c = next(c for c in d["claims"] if c["role"] == "principal")
+        c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
         c["statement"] = "The mass of the new boson is 126.0 GeV, ± 0.4 (stat) ± 0.3 (sys)."
         c["support"] = [{"kind": "empirical_quant", "evidence": "E1", "results": ["E1.R1"]}]
         self.assertNotIn("W17", warnings(validate(d)))

@@ -3,6 +3,7 @@ planned estimate may fix a grid of values, one per setting, and report them all.
 estimands each named a variable without the conditions that pick one value: export reported them as not obtained,
 though the runs had given them all, and the validator refused that (study measure-rankings, plan PL1.R4)."""
 
+import os
 import copy
 import io
 import json
@@ -11,6 +12,7 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.export import check, export
 from claimset.migrate import migrate
 from claimset.render import render
@@ -92,7 +94,7 @@ class TestTheLab(ExportCase):
                                                                                "conditions": {"size": 10}}})
         self.run_("0", "x", plan=pl)
         out = export(self.lab)
-        c = next(c for c in out["draft"]["claims"] if c.get("planning") == "planned_estimate")
+        c = next(c for c in out["draft"]["claims"] if "estimate" in c)
         self.assertEqual(c["estimate"]["estimands"]["share"].get("table"), True)
         self.assertNotIn("table", c["estimate"]["estimands"]["first"])
         self.assertNotIn("not_obtained", c["estimate"])
@@ -104,7 +106,6 @@ class TestTheLab(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["role"] = "principal"
         c["about"] = {"subject": "X", "relation": "chosen at", "object": "Y", "comparator": None, "conditions": []}
         c["scope"] = {"conditions": ["the grid"]}
         draft["study"]["contributions"] = [c["id"]]
@@ -124,7 +125,7 @@ class TestTheLab(ExportCase):
     def test_a_marked_table_estimand_is_accepted_by_the_record(self):
         pl = self.estimation({"share": {"variable": "share chosen", "table": True}})
         self.run_("0", "x", plan=pl)
-        c = next(c for c in export(self.lab)["draft"]["claims"] if c.get("planning") == "planned_estimate")
+        c = next(c for c in export(self.lab)["draft"]["claims"] if "estimate" in c)
         self.assertTrue(c["estimate"]["estimands"]["share"]["table"])
 
 

@@ -1,6 +1,7 @@
 """The reading view follows the paper's sections, a definition may hold a table, and the reading view gives an
 artefact's version (claimset spec v0.44 as amended on 2026-11-23: §2.3, §3.2, rule 108, Appendix D)."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import render as render_module  # noqa: E402
 from claimset.render import render  # noqa: E402

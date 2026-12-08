@@ -14,6 +14,8 @@ import json
 import os
 import unittest
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
+from claimset import validate as _cv  # noqa: E402
 from claimset import cli
 from claimset.lab.core import LabError, final_repeat, verify, void_decisions
 from claimset.lab.export import check as export_check
@@ -231,12 +233,14 @@ class TestVoidExport(VoidCase):
         self.assertEqual(exp["not_claimed"], [{
             "lab_event": self.h, "lab_plan": self.pl1, "outcome": "not_supported", "because": "defective",
             "into": cid, "runs": [self.rn1], "why": f"{WHY} {DEFECT}", "statement": "X improves Y."}])
-        self.assertEqual(exp["tests"], {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
+        self.assertNotIn("tests", exp)              # v0.48: counted from the claims and not_claimed
+        self.assertEqual(_cv.exploration_counts(self.draft)["tests"],
+                         {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
         self.assertEqual(exp["runs"]["confirmatory"], 2)
 
     def test_the_repeats_claim_has_the_limitation(self):
         c = self.claim(self.out, self.h)
-        lim = next(x for x in self.draft["limitations"] if x["id"] in c.get("limitations", []))
+        lim = next(x for x in self.draft["limitations"] if x["id"] in _cv.claim_limitations(self.draft, c))
         self.assertEqual((lim["category"], lim["impact"], lim["mitigation"], lim["affects"]),
                          ("deviation", "could_bias_magnitude", "partial", [c["id"]]))
         for part in (self.pl1, self.pl2, self.rn1, DEFECT, "planned after the void runs and before its own"):
@@ -317,7 +321,7 @@ class TestVoidEstimation(ExportCase):
         nc = out["draft"]["study"]["exploration"]["not_claimed"]
         self.assertEqual(nc, [{"lab_event": self.q, "lab_plan": pl1, "because": "defective", "into": claims[0]["id"],
                                "runs": [rn1], "why": f"{WHY} {DEFECT}", "statement": "Does X help?"}])
-        self.assertTrue(claims[0].get("limitations"))
+        self.assertTrue(_cv.claim_limitations(out["draft"], claims[0]))
         rep = validate(out["draft"])
         self.assertFalse([e for e in rep.errors if e["rule"] in ("11", "99")], rep.errors)
         self.assertEqual(export_check(self.lab, copy.deepcopy(out["draft"])), [])

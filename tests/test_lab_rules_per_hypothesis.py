@@ -1,9 +1,11 @@
 """Rules for each hypothesis of a plan (lab record spec v0.16 §5.7.1; rules L15, L17; export §9)."""
 
+import os
 import json
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import decision as dec
 from claimset.lab.core import verify
 from claimset.lab.export import export
@@ -103,9 +105,9 @@ class TestCliRules(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "X improves Y.", "--question", "Q1")
-        self.run_cli("lab", "hypothesis", "X improves Y a lot.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "X improves Y.", "--question", "Q1", "--basis", "brief")
+        self.run_cli("lab", "hypothesis", "X improves Y a lot.", "--question", "Q1", "--basis", "brief")
         code, out, err = self.run_cli(
             "lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "H2", "--design", "d", "--analysis", "a",
             "--framework", "deterministic", "--parameter", "threshold=0.1", "--quantity", "s=share",

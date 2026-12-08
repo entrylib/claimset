@@ -9,13 +9,16 @@ claim is its file among the split views (views.claim_view).
 
 import re
 
-from .validate import entry_of, study_of
+import json
+
+from .validate import cited, cited_label, entry_of, study_of, with_derived_values
 
 #: Lists of a claimset whose objects a bundle may hold, in reading order.
 LISTS = ("claims", "definitions", "evidence", "warrants", "limitations", "artefacts", "references")
 #: The fields through which an object rests on other claims.
 CLAIM_LINKS = ("depends_on", "assumptions")
-ID_IN_TEXT = re.compile(r"(?<![\w.])([A-Z]\d+)(?![\d])")
+#: An ID of the claimset in a text; not the local part of an entry's ID (`2026.000013@v6#C4`, §3.15).
+ID_IN_TEXT = re.compile(r"(?<![\w.#])([A-Z]\d+)(?![\d])")
 
 
 def _ids_in(x, known, skip_keys=()):
@@ -35,7 +38,9 @@ def _ids_in(x, known, skip_keys=()):
 
 def claim_bundle(doc, claim_id):
     """The bundle of one claim: a dict with the claimset's header, the claim's ID, and the objects it rests on. Raises
-    KeyError if the claimset has no such claim."""
+    KeyError if the claimset has no such claim. A value a file of v0.48 or later writes once (a claim's role and
+    limitations, which the platform assigns) is in the bundle where it always was, computed from the whole file."""
+    doc = with_derived_values(doc)
     where = {}
     for lst in LISTS:
         for x in doc.get(lst) or []:
@@ -50,9 +55,9 @@ def claim_bundle(doc, claim_id):
             continue
         keep.add(oid)
         lst, obj = where[oid]
-        cited = {i for i in _ids_in(obj, where, skip_keys=("id", "relations")) if where[i][0] != "claims"}
-        cited |= {i for k in CLAIM_LINKS for i in obj.get(k) or [] if isinstance(i, str) and i in where}
-        queue += sorted(cited - keep)
+        names = {i for i in _ids_in(obj, where, skip_keys=("id", "relations")) if where[i][0] != "claims"}
+        names |= {i for k in CLAIM_LINKS for i in obj.get(k) or [] if isinstance(i, str) and i in where}
+        queue += sorted(names - keep)
     study, entry = study_of(doc), entry_of(doc)
     out = {"bundle_of": claim_id, "schema_version": doc.get("schema_version"),
            "study": {k: study[k] for k in ("title", "licence", "converted_from") if k in study},
@@ -65,6 +70,18 @@ def claim_bundle(doc, claim_id):
             items.sort(key=lambda x: x.get("id") != claim_id)
         if items:
             out[lst] = items
+    # the cited claims and definitions of other entries that the bundle's objects name (§3.15, from v0.48)
+    held = [x for lst in LISTS for x in out.get(lst, [])]
+    text = json.dumps(held)
+    rests = {t for x in out.get("claims", []) for t in list(x.get("depends_on") or [])
+             + [((x.get("hypothesis") or {}).get("basis") or {}).get("ref")
+                if isinstance(x.get("hypothesis"), dict) and isinstance(x["hypothesis"].get("basis"), dict) else None]
+             if isinstance(t, str)}
+    for key, named in (("cited_definitions", lambda t: f"[[{cited_label(t)}:" in text or f'"{t}"' in text),
+                       ("cited_claims", lambda t: t in rests)):
+        items = [x for t, x in cited(doc, key).items() if named(t)]
+        if items:
+            out[key] = items
     return out
 
 

@@ -10,11 +10,13 @@ in a folder. The claimset itself holds no address.
 
 import re
 
-from .validate import entry_of, study_of
-from .render import (_artefact, _claim, _corrections, _declarations, _definition, _evidence, _key, _keyed,
-                     _is_assumption, _join, _limitation, _open_question, _s, _warrant, inherited_assumptions, key_labels)
+from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, study_of, with_derived_values
+from .render import (_artefact, _cited_claim, _cited_definition, _claim, _corrections, _declarations, _definition,
+                     _evidence, _key, _keyed, _is_assumption, _join, _limitation, _open_question, _s, _warrant,
+                     inherited_assumptions, key_labels)
 
-ID = re.compile(r"(?<![\w.])([A-Z]\d+)(?![\d])")
+#: An ID of the claimset named in a text; not the local part of an entry's ID (`2026.000013@v6#C4`, §3.15).
+ID = re.compile(r"(?<![\w.#])([A-Z]\d+)(?![\d])")
 CITED = re.compile(r"^(E\d+)\.((?:T\d+|R\d+))(?:\.(r\d+))?$")
 HANDOFF = ("If you cannot open links found in this text, give the person you are helping the addresses of the files "
            "that would answer their question, each on its own line, and let them choose which to paste back to you.")
@@ -33,6 +35,7 @@ class _Claimset:
     """The claimset, indexed for the views."""
 
     def __init__(self, doc, base="", whole=None):
+        doc = with_derived_values(doc)          # each value where a reader of every version finds it
         self.doc, self.base = doc, base or ""
         self.whole = whole or f"{self.base}claimset.txt"
         self.study, self.entry = study_of(doc), entry_of(doc)
@@ -47,6 +50,7 @@ class _Claimset:
                           and isinstance(x.get("id"), str)}
         self.corrections, self.against = _corrections(self.study)
         self.labels = key_labels(doc)
+        self.cited_claims, self.cited_defs = cited(doc), cited(doc, "cited_definitions")      # §3.15, from v0.48
 
     def url(self, oid):
         name = file_name(oid)
@@ -190,6 +194,9 @@ def overview(doc, base="", whole=None, score=None, claim_scores=None):
         counts.append(_count(len(nc), "result") + " not claimed")
     if P.corrections:
         counts.append(_count(len(P.corrections), "correction") + f" of {P.against}")
+    for objs, noun in ((P.cited_claims, "cited claim"), (P.cited_defs, "cited definition")):
+        if objs:                    # another entry's, shown in the files of the claims that name them (§3.15)
+            counts.append(_count(len(objs), noun) + " of other entries")
     out += ["", "ALSO IN THE CLAIMSET: " + _join(counts)]
     out += ["", "READ ON (each file names the files of what it cites)"]
     out += [f"  {k}: {P.url(k)}" for k in principal]
@@ -309,8 +316,7 @@ def claim_view(doc, claim_id, base="", whole=None):
                  list(x.get("assumptions") or []) + list(inherited_assumptions(x, P.defs, P.evid))]
         if users:
             out += ["", "CLAIMS RESTING ON IT: " + " · ".join(_label(P, k) for k in users)]
-    lims = [x for x in c.get("limitations") or [] if x in P.lims]
-    lims += [k for k, x in P.lims.items() if claim_id in (x.get("affects") or []) and k not in lims]
+    lims = [x for x in claim_limitations(P.doc, c) if x in P.lims]
     if lims:
         out += ["", "LIMITATIONS"]
         out += [line for k in lims for line in _limitation(P.lims[k])]
@@ -333,8 +339,7 @@ def claim_view(doc, claim_id, base="", whole=None):
     arts = [a for a in dict.fromkeys(arts + P.ids_in_text(*_text_of_claim(c))) if a in P.arts]
     if arts:
         out += ["", "ARTEFACTS"] + [line for a in arts for line in _art(P.arts[a])]
-    w = c.get("warrant")
-    if isinstance(w, str) and w in P.warrants:
+    for w in (w for w in claim_warrants(c) if w in P.warrants):
         out += ["", "WARRANT"] + _warrant(P.warrants[w])
     refs = [s.get("reference") for s in c.get("support") or [] if isinstance(s, dict) and s.get("reference") in P.refs]
     refs += [r.get("reference") for r in c.get("relations") or [] if isinstance(r, dict) and r.get("reference") in P.refs]
@@ -348,6 +353,16 @@ def claim_view(doc, claim_id, base="", whole=None):
     related = list(dict.fromkeys(related))
     if related:
         out += ["", "RELATED CLAIMS: " + " · ".join(f"{_label(P, k)} {P.url(k)}" for k in related)]
+    basis = (c.get("hypothesis") or {}).get("basis") if isinstance(c.get("hypothesis"), dict) else None
+    rests = list(c.get("depends_on") or []) + [(basis or {}).get("ref") if isinstance(basis, dict) else None]
+    rests = list(dict.fromkeys(t for t in rests if isinstance(t, str) and t in P.cited_claims))
+    texts = _text_of_claim(c)
+    slots = [x for v in about.values() for x in (v if isinstance(v, list) else [v])]
+    terms = [t for t in P.cited_defs if t in slots or any(f"[[{cited_label(t)}:" in x for x in texts)]
+    if rests or terms:              # in full: they have no file of their own (§2.3, §3.15)
+        out += ["", "CITED (claims and definitions of other entries, as published there)"]
+        out += [line for t in terms for line in _cited_definition(P.cited_defs[t])]
+        out += [line for t in rests for line in _cited_claim(P.cited_claims[t])]
     return _finish(P, out)
 
 

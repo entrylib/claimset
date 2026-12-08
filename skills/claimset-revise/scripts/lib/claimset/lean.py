@@ -20,6 +20,11 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from .validate import claim_limitations
+except ImportError:                     # run as a script beside validate.py (the submit skill)
+    from validate import claim_limitations
+
 LINK = re.compile(r"\[\[([A-Z]+\d+(?:\.[A-Za-z0-9]+)*):([^\]]*)\]\]")
 WORD = re.compile(r"[a-z0-9]+")
 MIN_WORDS = 6          # shorter sentences ("It is 0.5.") repeat by nature
@@ -177,7 +182,7 @@ def added(doc, published):
                     (x.get("reference") or x.get("target")) for x in before.get("relations") or []}:
                 out.append({"category": "added", "where": f"{c.get('id')}.relations[{i}]",
                             "text": r.get("note") or "", "detail": f"a relation the published {c.get('id')} did not have"})
-        new_lims = [x for x in c.get("limitations") or [] if x not in (before.get("limitations") or [])]
+        new_lims = [x for x in claim_limitations(doc, c) if x not in claim_limitations(published, before)]
         if new_lims:
             out.append({"category": "added", "where": f"{c.get('id')}.limitations", "text": ", ".join(new_lims),
                         "detail": f"limitations attached to {c.get('id')} that its published version did not have"})

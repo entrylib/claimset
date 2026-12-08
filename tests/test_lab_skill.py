@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.cli import build_parser
 from claimset.lab import guard
 

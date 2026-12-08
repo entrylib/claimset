@@ -20,7 +20,7 @@ from . import tables as _tables
 from . import record as _record
 from .core import (FLAGS, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
-                   final_repeat, plan_flags, verify, void_decisions)
+                   final_repeat, plan_flags, question_stage, searched, stage_moves, verify, void_decisions)
 
 FINAL = {"supported", "not_supported", "inconclusive", "revised", "abandoned"}
 OUTCOMES = ("supported", "not_supported", "inconclusive")
@@ -157,6 +157,9 @@ class _Exporter:
         self.contributors, self.models, self.claims, self.evidence = [], [], [], []
         self.warrants = []
         self.limitations, self.artefacts, self.references = [], [], []
+        # the claims and definitions of entries the study rests on (§5.20; claimset §3.15): target -> entry
+        self.cited_claims, self.cited_definitions = {}, {}
+        self.unsearched_ids = []        # claims whose novelty waits for a search of EntryLib (L43)
         self.person, self.evidence_of_run = {}, {}
         self.results_of = {}
         for e in st.result_events():          # result events, or from v0.23 the rows of results files (§5.10)
@@ -166,6 +169,24 @@ class _Exporter:
     # -- helpers
     def todo(self, where, what):
         self.completion.append({"where": where, "what": what})
+
+    def cited_of(self, ref):
+        """The cited_claims or cited_definitions entry a source event captured (capture --cite, §5.20), or None."""
+        e = self.st.get(ref) if isinstance(ref, str) else None
+        if e is None or e["type"] != "source":
+            return None
+        cur = self.st.latest(e["id"])
+        if is_withheld(cur):
+            return None
+        from .sources import cited_item
+        return cited_item(self.lab, cur)
+
+    def cite(self, item):
+        """List a claim or definition of an entry once, by its target (claimset §3.15); its target."""
+        t = item["target"]
+        into = self.cited_claims if "#C" in t else self.cited_definitions
+        into.setdefault(t, item)
+        return t
 
     def versions(self, eid):
         st = self.st
@@ -403,7 +424,7 @@ class _Exporter:
         st = self.st
         cid = f"C{len(self.claims) + 1}"
         self.mapping[cid] = version["id"]
-        claim = {"id": cid, "type": "descriptive", "role": "supporting", "novelty": "no_prior_found", "support": [],
+        claim = {"id": cid, "type": "descriptive", "novelty": "no_prior_found", "support": [],
                  "provenance": "author_stated", "hypothesis": {"lab_event": version["id"], "outcome": outcome}}
         if is_withheld(version):
             self.todo(f"claims.{cid}.statement", f"hypothesis {version['id']} is withheld; write the statement of {cid}")
@@ -413,9 +434,13 @@ class _Exporter:
             if isinstance(version["body"].get("about"), dict):
                 claim = dict({k: claim[k] for k in ("id", "statement")}, about=dict(version["body"]["about"]),
                              **{k: v for k, v in claim.items() if k not in ("id", "statement")})
-        cited_runs, cited_results, other, premises = [], [], [], []
+        cited_runs, cited_results, other, premises, entries = [], [], [], [], []
         for ref in list(status["body"].get("evidence") or []):
             ev = st.get(ref)
+            item = self.cited_of(ref)
+            if item is not None and "#C" in item["target"]:     # a claim of an entry it rests on (§5.20, §9)
+                entries.append(self.cite(item))
+                continue
             if ev is not None and ev["type"] == "hypothesis":     # a premise: linked once every claim exists (§9)
                 if st.root(ev["id"]) not in premises:
                     premises.append(st.root(ev["id"]))
@@ -449,21 +474,40 @@ class _Exporter:
             if cited or whole:
                 support["results"] = cited or whole
             claim["support"].append(support)
-        elif not premises:
+        elif not premises and not entries:
             self.todo(f"claims.{cid}.support", f"no run lies behind status {status['id']}; give {cid} its support")
-        if premises:
+        if premises or entries:
             claim["_premises"] = (premises, status)
+        if entries:
+            claim["depends_on"] = list(dict.fromkeys(list(claim.get("depends_on") or []) + entries))
         claim["_targets"] = set(self.versions(version["id"])) | set(self.versions(status["id"])) | set(cited_runs) | {
             x["id"] for r in cited_runs for x in self.results_of.get(r, [])}
         if outcome == "not_supported":
             self.todo(f"claims.{cid}.statement", f"{cid} is a negative result: rewrite the statement of "
                                                  f"{version['id']} to say plainly what was not found, and under what "
                                                  f"conditions")
-        self.todo(f"claims.{cid}", f"confirm the type (exported as descriptive) and role of {cid}, and give its "
-                                   f"scope; its novelty is exported as no_prior_found: look for the closest earlier "
+        self.todo(f"claims.{cid}", f"confirm the type (exported as descriptive) of {cid}, list it in "
+                                   f"study.contributions if it is a principal claim, and give its scope; its novelty is exported as no_prior_found: look for the closest earlier "
                                    f"result and cite it (a relation with a note on the difference), or relabel the "
                                    f"claim a replication or extension of it")
+        if st.v025 and not searched(st, version["id"]):
+            self.unsearched(claim)
         return claim, cited_runs
+
+    def unsearched(self, claim):
+        """L43 (records begun under v0.25 or later): a claim is labelled no_prior_found only once EntryLib was searched
+        for a claim stating it. With no search recorded, export leaves its novelty out, and the completion list asks for
+        the search; the search export runs itself (`claimset lab export`, §9) labels it when it can reach EntryLib."""
+        if claim.get("novelty") != "no_prior_found":
+            return
+        del claim["novelty"]
+        cid = claim["id"]
+        self.unsearched_ids.append(cid)
+        self.todo(f"claims.{cid}.novelty", f"EntryLib was not searched for a published claim stating {cid} (rule L43): "
+                                           f"search it (claimset search \"<the claim's words>\"; without the network, "
+                                           f"by hand on https://entrylib.org), then cite a claim that states it "
+                                           f"(cited_claims, depends_on), relate to one that is close, or label the "
+                                           f"claim no_prior_found")
 
     def mark_synthesis(self, claim, why):
         """The claim states what earlier work establishes (claimset v0.43 §3.7): its novelty is `synthesis`, and the
@@ -474,8 +518,8 @@ class _Exporter:
         cid = claim["id"]
         self.completion = [c for c in self.completion
                            if not (c["where"] == f"claims.{cid}" and "novelty is exported as" in c["what"])]
-        self.todo(f"claims.{cid}", f"confirm the type (exported as {claim.get('type')}) and role of {cid}, and give its "
-                                   f"scope; its novelty is exported as synthesis: {why}")
+        self.todo(f"claims.{cid}", f"confirm the type (exported as {claim.get('type')}) of {cid}, list it in "
+                                   f"study.contributions if it is a principal claim, and give its scope; its novelty is exported as synthesis: {why}")
 
     def synthesis_from_premises(self):
         """A claim whose only support is an argument from claims that are syntheses is one too (§9), unless the rule
@@ -516,7 +560,8 @@ class _Exporter:
         by_root = {self.st.root(c["hypothesis"]["lab_event"]): c["id"] for c in self.claims if c.get("hypothesis")}
         for c in self.claims:
             premises, status = c.get("_premises") or ((), None)
-            if not premises:
+            entries = [d for d in c.get("depends_on") or [] if d in self.cited_claims]
+            if not premises and not entries:
                 continue
             ids = [by_root[h] for h in premises if h in by_root and by_root[h] != c["id"]]
             missing = [h for h in premises if h not in by_root]
@@ -524,17 +569,21 @@ class _Exporter:
                 self.todo(f"claims.{c['id']}.depends_on", f"status {status['id']} cites {', '.join(missing)}, "
                                                           f"which have no claim (no final status); give them one or "
                                                           f"drop them")
-            if not ids:
+            if not ids and not entries:
                 continue
             c["depends_on"] = list(dict.fromkeys(list(c.get("depends_on") or []) + ids))
             c["_linked"] = True
             if not any(s.get("kind") != "argument" for s in c["support"]):
                 wid = f"W{len(self.warrants) + 1}"
-                self.warrants.append({"id": wid, "reasoning": "deductive", "premises": ids,
-                                      "text": status["body"].get("rationale") or ""})
+                warrant = {"id": wid, "reasoning": "deductive", "premises": ids,
+                           "text": status["body"].get("rationale") or ""}
+                if not ids:                     # it rests on cited claims alone, which its depends_on names
+                    del warrant["premises"]
+                self.warrants.append(warrant)
                 c["support"].append({"kind": "argument", "warrant": wid})
-                self.todo(f"warrants.{wid}", f"check the reasoning of {wid} ({c['id']} from {', '.join(ids)}): "
-                                             f"exported as deductive, with the rationale of {status['id']} as its text")
+                self.todo(f"warrants.{wid}", f"check the reasoning of {wid} ({c['id']} from "
+                                             f"{', '.join(ids + entries)}): exported as deductive, with the "
+                                             f"rationale of {status['id']} as its text")
                 self.done_support(c)
 
     # -- for the lab parts of extensions (their `export(exporter)`, called once the claimset is drafted)
@@ -620,11 +669,10 @@ class _Exporter:
     def add_deviation_limitation(self, claim, run, plan_version, dv):
         lid = f"L{len(self.limitations) + 1}"
         self.limitations.append({
-            "id": lid, "category": "analytic_flexibility",
+            "id": lid, "category": "deviation",
             "statement": f"Lab run {run['id']} deviated from plan {plan_version['id']}: {dv['body'].get('text')} "
                          f"Reason: {dv['body'].get('reason')}",
             "affects": [claim["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
-        claim.setdefault("limitations", []).append(lid)
         self.todo(f"limitations.{lid}", f"review the category, impact and wording of {lid}, exported from "
                                         f"deviation {dv['id']}")
 
@@ -666,7 +714,6 @@ class _Exporter:
             if lid is not None:
                 lim = next(x for x in self.limitations if x["id"] == lid)
                 lim["affects"].append(claim["id"])
-                claim.setdefault("limitations", []).append(lid)
                 continue
             v = dc["body"]["void"]
             decided = st.deciding_runs(void)
@@ -692,7 +739,6 @@ class _Exporter:
                                                 f"evidence of {lid}")
             self.limitations.append(lim)
             self.void_limitations[void] = lid
-            claim.setdefault("limitations", []).append(lid)
             self.todo(f"limitations.{lid}", f"say in {lid} what the void runs of {st.label(void)} ({runs}) could have "
                                             f"shown the authors before {st.label(root)} was planned (the results they "
                                             f"gave, anything seen in them), so a reader can judge whether the repeat "
@@ -755,7 +801,6 @@ class _Exporter:
                              if isinstance(q, dict) else q) for k, q in (rule.get("quantities") or {}).items()}
                 claim, _ = self.claim_from(version, verdict, outcome, [r["id"] for r in runs], quantities=bound)
                 devs = [(r, deviations[(root, r["id"])]) for r in runs if (root, r["id"]) in deviations]
-                claim["planning"] = "confirmatory_with_deviations" if devs else "confirmatory"
                 claim["planned_at"] = pv["at"]
                 claim["planned_at_anchor"] = self.anchor_before(pv, runs[0])
                 claim["test"] = {k: rule[k] for k in ("framework", "parameters", "quantities", "supported",
@@ -764,8 +809,7 @@ class _Exporter:
                     used = _decision.names_used(rule)   # this hypothesis's quantities, not its neighbours'
                     claim["test"]["quantities"] = {k: v for k, v in claim["test"]["quantities"].items()
                                                    if k in used}
-                claim["test"].update({"verdict": "computed" if _decision.computed(rule) else "judged",
-                                      "runs": pv["body"].get("runs", 1), "lab_plan": pv["id"]})
+                claim["test"].update({"runs": pv["body"].get("runs", 1), "lab_plan": pv["id"]})
                 self.test_quantities(claim, pv)
                 self.flags_onto(claim, claim["test"], pv, runs, "test")
                 if pv["body"].get("addresses"):
@@ -780,7 +824,6 @@ class _Exporter:
             if status is None or status["body"].get("to") not in OUTCOMES:
                 continue
             claim, cited_runs = self.claim_from(st.latest(h["id"]), status, status["body"]["to"])
-            claim["planning"] = "exploratory"
             if not st.strict:
                 self.legacy_planning(claim, h, cited_runs, deviations)
             else:                                       # claimset v0.46 §3.3.3
@@ -788,8 +831,9 @@ class _Exporter:
                 self.designed_exploration(claim, cited_runs)
             self.claims.append(claim)
         if self.withheld_deviations:
-            self.todo("claims[].planning", f"deviations {', '.join(self.withheld_deviations)} are withheld, so the "
-                                           f"planning labels do not take them into account; check them")
+            self.todo("limitations", f"deviations {', '.join(self.withheld_deviations)} are withheld, so no "
+                                     f"limitation is exported for them; add one of category deviation to each claim "
+                                     f"whose planned test they affect (its planning follows, claimset §3.3.3)")
 
     def planning_change(self, claim, h):
         """A hypothesis a confirmatory plan was to test, though no plan decided it, gives an exploratory claim that
@@ -980,9 +1024,9 @@ class _Exporter:
                 parts.append(f"{q.get('variable')}{field}{where} " + (f"was {value:g}" if value is not None
                                                                       else "was not obtained"))
             statement = "Under plan " + pv["id"] + ", " + "; ".join(parts) + "."
-            claim = {"id": cid, "statement": statement, "type": "descriptive", "role": "supporting",
+            claim = {"id": cid, "statement": statement, "type": "descriptive",
                      "novelty": "no_prior_found", "support": [], "provenance": "author_stated",
-                     "planning": "planned_estimate", "planned_at": pv["at"],
+                     "planned_at": pv["at"],
                      "planned_at_anchor": self.anchor_before(pv, runs[0])}
             estimate = {"estimands": estimands, "runs": pv["body"].get("runs", 1), "lab_plan": pv["id"]}
             if missing:
@@ -1020,14 +1064,17 @@ class _Exporter:
                          f"show it (claimset spec §3.3.3, §3.4 Tables and claims); if the plan meant one value, its "
                          f"estimand was ambiguous: say so"
                          if any(tables.values()) else ""))
-            self.todo(f"claims.{cid}", f"confirm the type (exported as descriptive) and role of {cid}, and give its "
-                                       f"scope; its novelty is exported as no_prior_found: look for the closest "
+            self.todo(f"claims.{cid}", f"confirm the type (exported as descriptive) of {cid}, list it in "
+                                       f"study.contributions if it is a principal claim, and give its scope; its novelty is exported as no_prior_found: look for the closest "
                                        f"earlier estimate and cite it")
+            if st.v025:                 # an estimate has no hypothesis, and so no search of its own (L43)
+                self.unsearched(claim)
             self.claims.append(claim)
 
     def legacy_planning(self, claim, h, cited_runs, deviations):
-        """Planning labels for records begun under v0.4: a confirmatory run in the status's evidence under a plan
-        naming the hypothesis."""
+        """The planned test of a claim of a record begun under v0.4: a confirmatory run in the status's evidence under a
+        plan naming the hypothesis gives `planned_at`, its anchor and a deviation's limitation; the claim's planning
+        follows from the `test` the authors state (claimset v0.48 §3.3.3)."""
         st = self.st
         hyp_ids = set(self.versions(h["id"]))
         tests = []
@@ -1041,7 +1088,6 @@ class _Exporter:
         chosen = clean[0] if clean else (tests[0] if tests else None)
         if not chosen:
             return
-        claim["planning"] = "confirmatory" if clean else "confirmatory_with_deviations"
         r, pv, _ = chosen
         claim["planned_at"] = pv["at"]
         self.todo(f"claims.{claim['id']}.test", f"plan {pv['id']} has no decision rule (it was written under lab "
@@ -1113,16 +1159,17 @@ class _Exporter:
             cur = st.latest(a["id"])
             self.mapping[cid] = cur["id"]
             if is_withheld(cur):
-                self.claims.append({"id": cid, "type": "descriptive", "role": "supporting",
+                self.claims.append({"id": cid, "type": "descriptive",
                                     "support": [{"kind": "assumption"}], "provenance": "author_stated"})
                 self.todo(f"claims.{cid}", f"assumption {cur['id']} is withheld; write the statement, category and "
                                            f"check of {cid}")
                 continue
             b = cur["body"]
-            claim = {"id": cid, "statement": b.get("statement"), "type": "descriptive", "role": "supporting",
-                     "support": [{"kind": "assumption"}],
-                     "assumption_category": b.get("category"), "check": b.get("check"),
+            claim = {"id": cid, "statement": b.get("statement"), "type": "descriptive",
+                     "support": [{"kind": "assumption"}], "assumption_category": b.get("category"),
                      "provenance": "author_stated"}
+            if b.get("category") != "axiom":            # an axiom is untestable (claimset v0.48 §3.8)
+                claim["check"] = b.get("check")
             ce = b.get("check_evidence")
             if ce:
                 ce_event = st.get(ce)
@@ -1217,6 +1264,8 @@ class _Exporter:
             if is_withheld(cur):
                 self.todo("artefacts", f"source {cur['id']} is withheld and is not exported")
                 continue
+            if self.cited_of(cur["id"]) is not None:     # an entry's claim or definition: cited, not data (§3.15)
+                continue
             b = cur["body"]
             files = {f.get("role"): f for f in b.get("files") or [] if isinstance(f, dict)}
             original = files.get("original") or {}
@@ -1308,9 +1357,6 @@ class _Exporter:
                 "mitigation": "none",
                 "statement": f"The {len(srcs)} sources of {ev['id']} were coded by one coder in one pass; agreement "
                              f"between coders was not assessed."})
-            for cl in self.claims:
-                if cl["id"] in affects:
-                    cl.setdefault("limitations", []).append(lid)
             self.todo(f"limitations.{lid}", f"review {lid}: exported because one coder coded the sources in one pass")
         counters = [self.st.get(r) for r in ev.get("lab_runs") or []]
         versions = sorted({(r["body"].get("parameters") or {}).get("counter") for r in counters
@@ -1351,7 +1397,7 @@ class _Exporter:
             final = self.statuses.get(h["id"])
             to = final["body"].get("to") if final else None
             counts[to if to in FINAL else "open"] += 1
-        out = dict({"total": sum(counts.values())}, **counts)
+        out = dict(counts)
         latest = [self.st.latest(h["id"]) or h for h in hyps]
         out["from_exploration"] = sum(1 for h in latest if not is_withheld(h)
                                       and (h.get("body") or {}).get("origin") == "from_exploration")
@@ -1364,7 +1410,7 @@ class _Exporter:
                 v = self.verdicts.get((h["id"], root))
                 if v is not None and v["body"].get("to") in counts:
                     counts[v["body"]["to"]] += 1
-        return dict({"total": sum(counts.values())}, **counts)
+        return counts
 
     def export_study(self, lab_aid):
         runs = [e for e in self.st.events if e["type"] == "run"]
@@ -1374,12 +1420,12 @@ class _Exporter:
             self.todo("study.exploration.runs", f"{len(runs) - len(visible)} runs are withheld; they are counted as "
                                                 f"exploratory and not failed; correct the counts if needed")
         all_questions = sum(1 for e in self.roots if e["type"] == "question")
+        # claimset v0.48 §3.1.1: the questions are those of `stages` (export_stages), the tests are counted from the
+        # claims and `not_claimed`, and no total is written
         exploration = {
             "lab_record": lab_aid,
-            "questions": len(self.questions) if self.questions is not None else all_questions,
             "hypotheses": self.hypothesis_counts(self.hyps),
-            "tests": dict({"total": sum(self.test_counts.values())}, **self.test_counts),
-            "runs": {"total": len(runs), "confirmatory": confirmatory, "exploratory": len(runs) - confirmatory,
+            "runs": {"confirmatory": confirmatory, "exploratory": len(runs) - confirmatory,
                      "failed": sum(r["body"].get("exit_status") != "success" for r in visible)},
         }
         if self.chosen:
@@ -1387,7 +1433,6 @@ class _Exporter:
                        "questions": [self.st.root(q) for q in (e.get("body") or {}).get("questions") or []]}
                       for root, e in self.st.claimsets.items() if root != self.chosen.get("_id")]
             exploration["covers"] = {
-                "questions": self.questions,
                 "lab": {"questions": all_questions, "hypotheses": self.hypothesis_counts(self.all_hyps),
                         "tests": self.test_counts_of(self.all_hyps)},
             }
@@ -1395,7 +1440,7 @@ class _Exporter:
                 exploration["covers"]["other_claimsets"] = sorted(others, key=lambda x: x["name"] or "")
         study = {"contributions": [], "autonomy": "unknown",
                  "contribution_record": "partial" if self.withheld_actors else "complete",
-                 "origin": "native", "exploration": exploration}
+                 "exploration": exploration}
         if self.st.study:
             study["lab_study"] = self.st.study
         title = (self.chosen or {}).get("title") or self.body("INIT").get("working_title")
@@ -1411,8 +1456,8 @@ class _Exporter:
                                                "(SPDX identifier)"},
             {"where": "contributors", "what": "ask who the guarantor is: one person, with an ORCID iD, who submits "
                                               "the claimset; give them the guarantor position"},
-            {"where": "study.contributions", "what": "choose the principal claims, set their role to principal and "
-                                                     "list them in priority order"},
+            {"where": "study.contributions", "what": "choose the principal claims and list them in priority order "
+                                                     "(a claim listed here is principal; claimset §3.1)"},
             {"where": "study.highlights", "what": "propose up to five principal claims and terms the claimset "
                                                  "introduces, in priority order, with a line on why each; ask the "
                                                  "guarantor to choose and record what they decide, or leave the "
@@ -1450,13 +1495,21 @@ class _Exporter:
         """Definitions from the record's terms (§5.19), in record order, and the term IDs in statements, abouts
         and setups replaced by definition IDs."""
         st = self.st
-        dmap, definitions = {}, []
+        dmap, definitions, cited_terms = {}, [], {}
         for e in self.roots:
             if e["type"] != "term":
                 continue
             cur = st.latest(e["id"])
             if is_withheld(cur):
                 self.todo("definitions", f"term {cur['id']} is withheld; define it if a claim needs it")
+                continue
+            item = self.cited_of(cur["body"].get("source"))
+            if item is not None and "#D" in item["target"]:      # an entry's definition, as published (§3.15)
+                target = self.cite(item)
+                for v in self.versions(e["id"]):
+                    dmap[v] = _claimset.cited_label(target)
+                    cited_terms[_claimset.cited_label(target)] = target
+                self.mapping[_claimset.cited_label(target)] = cur["id"]
                 continue
             did = f"D{len(definitions) + 1}"
             for v in self.versions(e["id"]):
@@ -1481,7 +1534,11 @@ class _Exporter:
             self.mapping[did] = cur["id"]
 
         def swap(v):
-            return dmap.get(v.strip(), v) if isinstance(v, str) and TERM_ID_RE.match(v.strip()) else v
+            """A term ID as its definition's ID; a cited definition's as its target (an `about` slot, §3.15)."""
+            if not (isinstance(v, str) and TERM_ID_RE.match(v.strip())):
+                return v
+            d = dmap.get(v.strip(), v)
+            return cited_terms.get(d, d)
         self.dmap = dmap
 
         for d in definitions:
@@ -1567,6 +1624,7 @@ class _Exporter:
         self.round_values()
         self.tables_to_files()
         study = self.export_study(lab_aid)
+        self.export_stages(study)
         not_claimed = self.resolve_not_claimed()
         if not_claimed:
             study["exploration"]["not_claimed"] = not_claimed
@@ -1580,10 +1638,55 @@ class _Exporter:
                  "warrants": self.warrants, "limitations": self.limitations, "artefacts": self.artefacts}
         if self.references:
             draft["references"] = self.references
+        for key, items in (("cited_definitions", self.cited_definitions), ("cited_claims", self.cited_claims)):
+            if items:                           # claimset §3.15: what the study uses of entries, as published
+                draft[key] = list(items.values())
         used = self.extensions_used(draft)
         if used:
             draft["extensions"] = used
-        return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files}
+        return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files,
+                "unsearched": self.unsearched_ids}
+
+    def export_stages(self, study):
+        """Stages (lab record §9, from v0.25): each claim's hypothesis's `basis`, and the stage of each question the
+        claimset covers, since when and under which anchor (`exploration.stages`). The stage is the question's, written
+        once; a claim gives none of its own (claimset v0.48 §3.3.3). `stages` lists every question the claimset
+        covers, which it counts (claimset v0.48 §3.1.1): a question of a record begun before v0.25, or a withheld one,
+        with its ID alone."""
+        st = self.st
+        for c in self.claims if st.v025 else ():
+            hyp = c.get("hypothesis") if isinstance(c.get("hypothesis"), dict) else None
+            h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
+            if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
+                hyp["basis"] = dict(h["body"]["basis"])
+                ref = hyp["basis"].get("ref")
+                item = self.cited_of(ref)
+                if item is not None and "#C" in item["target"]:     # a claim of an entry: by its ID (§3.15)
+                    hyp["basis"]["ref"] = self.cite(item)
+                elif isinstance(ref, str) and _claimset.cited_label(ref.strip()) and "#C" in ref:
+                    self.cite({"target": ref.strip()})
+                    self.todo(f"claims.{c['id']}.hypothesis.basis", f"{ref.strip()} is cited by its ID alone: copy "
+                                                                    f"its name and statement into cited_claims "
+                                                                    f"(claimset search --cite {ref.strip()})")
+        roots = self.questions if self.questions is not None else \
+            [e["id"] for e in self.roots if e["type"] == "question"]
+        stages = []
+        for q in roots:
+            first = st.get(q)
+            stage = question_stage(st, q) if st.v025 else None
+            if first is None or stage is None or is_withheld(first):
+                stages.append({"question": q})
+                continue
+            moves = stage_moves(st, q)
+            entry = {"question": q, "stage": stage, "since": moves[0]["at"] if moves else first["at"]}
+            if stage == "confirmation":
+                ev = moves[0] if moves else first
+                usable = sorted((a for a in self.anchors if isinstance(a, dict) and covers(a, ev)
+                                 and isinstance(a.get("at"), str)), key=lambda a: a["at"])
+                entry["since_anchor"] = usable[0].get("service", "none") if usable else "none"
+            stages.append(entry)
+        if stages:
+            study["exploration"]["stages"] = stages
 
     def export_results_csv(self):
         """Every result of the record, at full precision, as a CSV beside the claimset (§9), named by the evidence
@@ -1801,11 +1904,22 @@ def _at_least(version, least):
         return False
 
 
+def _without_stages(c):
+    """A claim without what v0.48 added to it: its hypothesis's `basis`."""
+    c = dict(c)
+    if isinstance(c.get("hypothesis"), dict):
+        c["hypothesis"] = {k: v for k, v in c["hypothesis"].items() if k != "basis"}
+    return c
+
+
 def check(lab, doc, chosen=None):
     """What a completed claimset changed of what export takes from the record (lab record §9): the claims of the
     record's planned tests, hypotheses and planned estimates, their outcome, planning, test and estimate, the
-    exploration counts, and the models of the agents that did the work. [message]; empty when it keeps them all."""
-    fresh = export(lab, chosen)["draft"]
+    exploration counts, and the models of the agents that did the work. [message]; empty when it keeps them all.
+    Both are read with the values a file of v0.48 derives (planning, a test's verdict, the exploration's counts)
+    filled in, so a file of any version is compared with what the record gives."""
+    fresh = _claimset.with_derived_values(export(lab, chosen)["draft"])
+    doc = _claimset.with_derived_values(doc)
     out = []
 
     def key(c):
@@ -1830,6 +1944,8 @@ def check(lab, doc, chosen=None):
         if not designed_fields:                 # a file of an earlier claimset version cannot hold them
             c = {k: v for k, v in c.items() if k not in ("exploration", "planning_changed")
                  and not (k in ("planned_at", "planned_at_anchor") and "exploration" in c)}
+        if not _at_least(doc.get("schema_version"), "0.48"):       # nor the stages (v0.48)
+            c, got = _without_stages(c), _without_stages(got)
         for f in RECORD_FIELDS + ("exploration",):
             if got.get(f) != c.get(f):
                 out.append(f"{got.get('id')}.{f} is {json.dumps(got.get(f))}, but the record gives "
@@ -1850,6 +1966,8 @@ def check(lab, doc, chosen=None):
         covers = dict(a["covers"])
         covers["other_claimsets"] = covers.pop("other_papers")
         a = dict(a, covers=covers)
+    if not _at_least(doc.get("schema_version"), "0.48"):         # a file before v0.48 has no stages
+        a, b = ({k: v for k, v in x.items() if k != "stages"} if isinstance(x, dict) else x for x in (a, b))
     a, b = _by_event(a, doc), _by_event(b, fresh)
     if a != b:
         where = "paper" if has_paper_object(doc) else "study"

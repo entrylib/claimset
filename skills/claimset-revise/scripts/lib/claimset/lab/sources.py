@@ -208,6 +208,83 @@ def capture(lab, by, file=None, url=None, fetch_url=False, method=None, retrieve
         raise
 
 
+#: The terms under which a claim or definition of an entry is quoted (§5.20): the registry asks that it be cited, by
+#: its versioned ID, as it publishes it (claimset §3.15).
+CITED_TERMS = ("published on a registry, quoted as published with its versioned ID, as the registry asks of a claim "
+               "or definition it cites (claimset §3.15)")
+CITED_FILE = "entry.json"
+
+
+def cite(lab, by, target, portal=None, words=None):
+    """Capture a claim or definition of an entry (§5.20; claimset §3.15): its words as the cited version publishes
+    them, fetched from EntryLib (`fetched`), or, without the network, as given (`words`: {name, statement} or {term,
+    definition, symbol, short}, copied from the entry by the researcher; `saved`). The original is `entry.json`, the
+    cited_claims or cited_definitions entry; the text, the statement or definition. Public, under the registry's
+    terms. An ID without its version is refused (L42)."""
+    import json
+    from .. import search as _search
+    target = str(target or "").strip()
+    m = _search.TARGET.match(target)
+    if not m:
+        raise LabError("L42", f"capture --cite: '{target}' is not the versioned ID of a claim or definition of an "
+                              f"entry (entrylib:2026.000013@v6#C4, …#D5): give the version you read")
+    need = ("name", "statement") if m["kind"] == "C" else ("term", "definition")
+    if words:
+        item = {"target": target}
+        item.update({k: v for k, v in words.items() if isinstance(v, str) and v.strip()})
+        missing = [k for k in need if k not in item]
+        if missing:
+            raise LabError("schema", f"capture --cite: give the {' and '.join(missing)} as the entry publishes them "
+                                     f"(--{' --'.join(missing)}), or capture it with the network")
+        method, retrieved = "saved", None
+    else:
+        try:
+            item = _search.fetch_cited(target, portal)
+        except _search.SearchError as exc:
+            raise LabError("schema", f"capture --cite: {exc} Or give its words as the entry publishes them: "
+                                     f"--{' --'.join(need)}") from None
+        method, retrieved = "fetched", lab.clock()
+    root = lab.root / SOURCES_DIR
+    root.mkdir(parents=True, exist_ok=True)
+    pending = root / f".pending-{uuid.uuid4().hex}"
+    pending.mkdir()
+    event = None
+    try:
+        (pending / CITED_FILE).write_text(json.dumps(item, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (pending / TEXT_FILE).write_text(item.get("statement") or item.get("definition") or "", encoding="utf-8")
+        files = [{"path": CITED_FILE, "hash": file_hash(pending / CITED_FILE), "role": "original"},
+                 {"path": TEXT_FILE, "hash": file_hash(pending / TEXT_FILE), "role": "text"}]
+        body = {"uri": target, "title": item.get("name") or item.get("term"), "method": method,
+                "retrieved_at": retrieved, "format": "application/json", "files": files, "visibility": "public",
+                "rights": {"holder": "third_party", "terms": CITED_TERMS},
+                "description": f"The {'claim' if m['kind'] == 'C' else 'definition'} {target}, as published."}
+        event = lab.append("source", {k: v for k, v in body.items() if v is not None}, by=by)
+        final = root / event["id"]
+        if final.exists():
+            raise LabError("L24", f"{final} already exists; the captured files are kept in {pending}")
+        pending.rename(final)
+        return event
+    except BaseException:
+        if event is None and pending.exists():
+            shutil.rmtree(pending, ignore_errors=True)
+        raise
+
+
+def cited_item(lab, source):
+    """The cited_claims or cited_definitions entry a source captured (§5.20, `capture --cite`), or None."""
+    import json
+    from .. import validate as _claimset
+    body = source["body"]
+    if not _claimset.cited_label(body.get("uri")) or body.get("format") != "application/json":
+        return None
+    files = {f.get("role"): f.get("path") for f in body.get("files") or [] if isinstance(f, dict)}
+    try:
+        item = json.loads((source_dir(lab, source) / files.get("original", CITED_FILE)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return item if isinstance(item, dict) and item.get("target") == body["uri"] else None
+
+
 def correct(lab, by, old_id, **changes):
     """A correction of a captured source's description (an archived copy found later, a date, the author): the
     same files, copied into the correction's folder, with the given fields changed (§5.20)."""

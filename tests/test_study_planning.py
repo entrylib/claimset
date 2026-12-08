@@ -1,5 +1,6 @@
 """EntryLib's good practice for planning a study: the copy the package carries, and `claimset guide study-planning`."""
 
+import os
 import importlib.util
 import json
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import bundle  # noqa: E402
 

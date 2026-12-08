@@ -3,6 +3,7 @@
 The claimset package only prepares the file and supplies the claims to compare with; the scoring is the rubric's, so a
 stub stands in for it here (the package does not depend on it), and the real one is used when it is installed."""
 
+import os
 import contextlib
 import copy
 import io
@@ -20,7 +21,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
+from claimset import validate as _cv  # noqa: E402
 from claimset import package  # noqa: E402
 from claimset import score as sc  # noqa: E402
 from claimset.cli import main  # noqa: E402
@@ -80,7 +83,10 @@ class TestPreparation(Files):
                 self.assertEqual((c["verifiability"], c["verifiability_flags"]),
                                  (computed[c["id"]]["verifiability"], computed[c["id"]]["verifiability_flags"]))
         self.assertEqual(doc, EXAMPLE)                                       # the file itself is not changed
-        self.assertEqual(with_verifiability(doc, {}), EXAMPLE)
+        for c in out["claims"]:                         # v0.48: every value the platform assigns (§2.2)
+            self.assertIn("role", c)
+        self.assertEqual(out["study"]["origin"], "native")
+        self.assertEqual(_cv.without_platform_values(with_verifiability(doc, {})), EXAMPLE)
 
     def test_the_rubric_scores_the_file_as_published(self):
         stub = stub_rubric()
@@ -90,7 +96,8 @@ class TestPreparation(Files):
         self.assertTrue(out["valid"])
         self.assertIsNone(stub.seen["find"])
         self.assertFalse(out["novelty_checked"])
-        self.assertEqual(stub.seen["doc"], with_verifiability(EXAMPLE))
+        # as published, with each value v0.48 writes once also where earlier files wrote it, for the rubric
+        self.assertEqual(stub.seen["doc"], _cv.with_derived_values(with_verifiability(EXAMPLE)))
         self.assertIn("REPORT 77 top=5", text)
         self.assertIn("Novelty: not checked", text)
         self.assertIn("Scoring is optional. Submit the claimset as it is", text)
@@ -136,7 +143,7 @@ class TestPreparation(Files):
             return plain(doc, find)
         stub.assess = assess
         d = copy.deepcopy(EXAMPLE)
-        c = next(c for c in d["claims"] if c.get("role") == "principal")
+        c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
         c["statement"] = c["statement"] + " It reached 0.123456."
         with mock.patch.dict(sys.modules, {"rubric": stub}):
             self.assertTrue(sc.score(self.write(d))["valid"])
@@ -166,9 +173,9 @@ class TestPreparation(Files):
         stub.assess = assess
         d = copy.deepcopy(EXAMPLE)
         target = "entrylib:2026.000014@v2#C3"
-        d.setdefault("references", []).append({"id": "B77", "target": target, "id_type": "claimset"})
-        c = next(c for c in d["claims"] if c.get("role") == "principal")
-        c["support"].append({"kind": "cited", "reference": "B77"})
+        d["cited_claims"] = [{"target": target, "name": "A published claim", "statement": "What it states."}]
+        c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
+        c["depends_on"] = c.get("depends_on", []) + [target]          # v0.48: a cited claim (§3.15)
         with mock.patch.dict(sys.modules, {"rubric": stub}):
             out = sc.score(self.write(d), cited=lambda t: 92 if t == target else None)
             self.assertTrue(out["valid"], out["errors"])

@@ -6,6 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical, content_hash, header_hash, verify
 from claimset.lab.run import run_command
@@ -153,7 +154,8 @@ class TestMerge(AgentCase):
     def test_each_agents_order_kept_even_if_clock_goes_back(self):
         times = iter(["2026-10-15T12:00:05Z", "2026-10-15T12:00:01Z"])
         self.lab.clock = lambda: next(times)
-        self.write(self.a, "hypothesis", {"statement": "Z", "question": self.q, "origin": "a_priori"})
+        self.write(self.a, "hypothesis", {"statement": "Z", "question": self.q, "origin": "a_priori",
+                                          "basis": {"kind": "brief"}})
         self.write(self.a, "note", {"text": "about Z", "refers_to": [f"{self.a}.H1"]})
         self.lab.clock = lambda: "2026-10-15T12:00:09Z"
         self.lab.merge(self.human, [self.a])
@@ -379,8 +381,9 @@ class TestWorkingCopies(unittest.TestCase):
         self.hum = self.labA.append("actor", {"kind": "human", "name": "H"}, by="AC1")["id"]
         self.ag = self.labA.append("actor", {"kind": "agent", "name": "A", "models": [
             {"provider": "p", "name": "n", "version": "1"}]}, by=self.hum)["id"]
-        q = self.labA.append("question", {"text": "q"}, by=self.hum)["id"]
-        self.h = self.labA.append("hypothesis", {"statement": "s", "question": q, "origin": "a_priori"},
+        q = self.labA.append("question", {"text": "q", "stage": "confirmation"}, by=self.hum)["id"]
+        self.h = self.labA.append("hypothesis", {"statement": "s", "question": q, "origin": "a_priori",
+                                                 "basis": {"kind": "brief"}},
                                   by=self.hum)["id"]
         anchor_mod.save_config(self.labA, {"anchor": {"service": "git_remote", "remote": "origin",
                                                       "branch": "claimset-lab"}})
@@ -437,12 +440,12 @@ class TestAgentCli(TestCli):
         for name in ("A", "B"):
             self.run_cli("lab", "actor", "--kind", "agent", "--name", name, "--model", "P|M|1", "--by", "AC1")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
         code, out, err = self.run_cli("lab", "start", "--by", "AC2")
         self.assertEqual(code, 0, err)
         self.assertIn("agents/AC2.jsonl", out)
         self.assertEqual(self.run_cli("lab", "start", "--by", "AC3")[0], 0)
-        self.assertEqual(self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--by", "AC2")[1], "AC2.H1")
+        self.assertEqual(self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief", "--by", "AC2")[1], "AC2.H1")
         self.assertEqual(self.run_cli("lab", "note", "n", "--by", "AC3")[1], "AC3.NT1")
         code, out, _ = self.run_cli("lab", "summary", "--by", "AC2")
         self.assertIn("Agent log of AC2", out)

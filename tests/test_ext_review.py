@@ -1,6 +1,7 @@
 """The review extension (spec/extensions/review-v0.1.md): its claimset rules and warnings, its lab events, flags,
 verification and export."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.lab import sources  # noqa: E402
 from claimset.lab.core import LabError, verify  # noqa: E402
@@ -152,8 +154,8 @@ class TestClaimsetRules(unittest.TestCase):
         principal.pop("ext", None)
         principal.update(id="C90", support=[s for s in premise["support"] if s.get("kind") != "cited"],
                          depends_on=[premise["id"]])
-        premise["role"] = "supporting"
-        d["claims"].append(principal)
+        d["claims"].append(principal)       # v0.48: the finding is the contribution, and the premise supports it
+        d["study"]["contributions"] = ["C90" if x == premise["id"] else x for x in d["study"]["contributions"]]
         self.assertNotIn("review.w3", warnings(validate(d)))
 
     def test_warning_4_read_not_said(self):

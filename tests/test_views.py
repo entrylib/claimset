@@ -1,6 +1,7 @@
 """Split views (spec §2.3, *Split views*): the overview, one file per claim, evidence object and definition, and the
 references; every ID a view names is shown in it or has a file."""
 
+import os
 import copy
 import json
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import views  # noqa: E402
 from claimset.claim import render_claim  # noqa: E402

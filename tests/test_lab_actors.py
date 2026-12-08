@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.core import Lab, LabError, verify
 
 from test_lab import TestCli, ticking_clock
@@ -68,7 +69,7 @@ class TestRegistration(ActorCase):
 
     def test_a_person_registered_by_the_agent_approves_through_it(self):
         jane = self.actor({"kind": "human", "name": "Jane Doe", "words": WORDS}, by=self.agent)["id"]
-        q = self.lab.append("question", {"text": "Q?"}, by=self.agent)["id"]
+        q = self.lab.append("question", {"text": "Q?", "stage": "exploration"}, by=self.agent)["id"]
         h = self.lab.append("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori"},
                             by=self.agent)["id"]
         pl = self.lab.append("plan", {"kind": "exploratory", "hypotheses": [h], "design": "d", "analysis": "a",

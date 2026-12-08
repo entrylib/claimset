@@ -1,8 +1,10 @@
 """Revision labels (lab record §4.3, as amended on 2026-11-15): a corrected event is named ROOT.Rk; every command
 accepts the label, a correction is printed with it, and an approval of an outdated plan revision is refused."""
 
+import os
 import unittest
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.core import Lab, LabError
 
 from test_lab import DECISION, TestCli, ticking_clock
@@ -43,8 +45,8 @@ class TestCommandLine(TestCli):
                      "--record-source", "self_reported")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.",
                      "--given-at", "2026-11-12T10:00:00Z", "--by", "AC1")
-        self.run_cli("lab", "question", "Does X help?", "--by", "AC1")
-        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--by", "AC1")
+        self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC1")
+        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "brief", "--by", "AC1")
 
     def plan(self, *extra):
         return self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",

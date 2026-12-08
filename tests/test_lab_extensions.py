@@ -1,11 +1,13 @@
 """Lab record v0.20: the claimset specification is the record's vocabulary (§2.1), extensions (§5.22, rule L30),
 results that name their `variable`, and records begun before v0.20, read in the forms written then."""
 
+import os
 import json
 import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import validate as claimset
 from claimset.lab import core, qualitative
 from claimset.lab.core import Lab, LabError, verify
@@ -80,7 +82,8 @@ class TestExtensions(LabCase):
             self.lab.append("extension", {"name": "qualitative", "version": "0.1"}, by=self.agent)
         self.assertEqual(cm.exception.rule, "L30")
         with self.assertRaises(LabError) as cm:            # qualitative has no block on a question
-            self.lab.append("question", {"text": "Q?", "ext": {"qualitative": {}}}, by=self.agent)
+            self.lab.append("question", {"text": "Q?", "stage": "exploration", "ext": {"qualitative": {}}},
+                            by=self.agent)
         self.assertEqual(cm.exception.rule, "L30")
         with self.assertRaises(LabError) as cm:            # linguistics is not declared
             self.lab.append("term", {"term": "t", "kind": "concept", "definition": "d",

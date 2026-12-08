@@ -90,7 +90,7 @@ def score(path, find=None, cited=None):
     the published claims to compare principal claims with (rubric.assess); without it novelty is not checked.
     `cited` is score_of(global claim ID), the scores on EntryLib of the published claims the file cites (rubric 0.5);
     without it they cost as any cited work."""
-    from .validate import with_verifiability
+    from .validate import with_derived_values, with_verifiability
     rubric = _rubric()
     rep, doc = _load(path)
     out = {"valid": not rep.errors, "errors": rep.errors, "warnings": rep.warnings, "novelty_checked": find is not None,
@@ -99,7 +99,9 @@ def score(path, find=None, cited=None):
         known = None
         if cited is not None:
             known = {t: v for t in cited_claims(doc) for v in [cited(t)] if v is not None}
-        out["scores"] = _assess(rubric, with_verifiability(doc, rep.computed), find, rep.warnings, known)
+        # the file as it will be published, each value written once also where files of every version give it
+        published = with_derived_values(with_verifiability(doc, rep.computed))
+        out["scores"] = _assess(rubric, published, find, rep.warnings, known)
     return out
 
 
@@ -108,10 +110,15 @@ _CLAIM_ID = re.compile(r"^(?P<concept>(?:entrylib:|doi:10\.\d{4,9}/claimset\.)(?
 
 
 def cited_claims(doc):
-    """The global IDs of the published claims the file's `cited` support names (`id_type: claimset`, with a claim),
-    directly or through its references, as the file writes them."""
+    """The global IDs of the published claims the file cites, as it writes them: its `cited_claims` (claimset v0.48,
+    §3.15), then those its `cited` support names (`id_type: claimset`, with a claim), directly or through its
+    references (files of v0.47 and earlier)."""
     refs = {r.get("id"): r for r in doc.get("references") or [] if isinstance(r, dict)}
     out = []
+    for x in doc.get("cited_claims") or [] if isinstance(doc.get("cited_claims"), list) else []:
+        t = x.get("target") if isinstance(x, dict) else None
+        if isinstance(t, str) and _CLAIM_ID.match(t) and t not in out:
+            out.append(t)
     for c in doc.get("claims") or []:
         for s in (c.get("support") or []) if isinstance(c, dict) else []:
             if not isinstance(s, dict) or s.get("kind") != "cited":

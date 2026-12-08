@@ -2,6 +2,7 @@
 68): LaTeX written into JSON with one backslash (`\\frac`, `\\theta`) parses without an error as a form feed or a tab
 followed by the rest of the name, and the statement shows its formula broken."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 

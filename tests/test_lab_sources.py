@@ -7,6 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import sources
 from claimset.lab.core import LabError, plan_flags, verify
 from claimset.lab.export import export

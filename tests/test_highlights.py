@@ -1,5 +1,6 @@
 """Highlights (claimset spec v0.40 §3.1): rule 90, warning 39, the reading view, migrate and export."""
 
+import os
 import copy
 import json
 import sys
@@ -8,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(ROOT / "tests"))
 
 from claimset.migrate import migrate  # noqa: E402

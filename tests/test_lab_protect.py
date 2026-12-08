@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import anchor as anchor_mod
 from claimset.lab import guard, protect
 from claimset.lab.core import LabError, canonical, content_hash, header_hash, verify
@@ -74,7 +75,7 @@ class TestGitAnchoring(PlanRunCase):
 
     def test_consistent_rewrite_is_detected(self):
         anchor_mod.anchor(self.lab)
-        rewrite_consistently(self.lab, 3, {"text": "Does Z help?"})
+        rewrite_consistently(self.lab, 3, {"text": "Does Z help?", "stage": "confirmation"})
         rep = verify(self.lab, check_files=False)
         self.assertIn("L14", [e["rule"] for e in rep["errors"]])
         rep = verify(self.lab, check_files=False, remote=True)
@@ -82,14 +83,14 @@ class TestGitAnchoring(PlanRunCase):
 
     def test_rewrite_also_of_anchors_file_is_caught_by_remote(self):
         anchor_mod.anchor(self.lab)
-        rewrite_consistently(self.lab, 3, {"text": "Does Z help?"})
+        rewrite_consistently(self.lab, 3, {"text": "Does Z help?", "stage": "confirmation"})
         (self.lab.root / anchor_mod.ANCHORS_FILE).write_text("")
         self.assertTrue(verify(self.lab, check_files=False)["ok"])
         self.assertFalse(verify(self.lab, check_files=False, remote=True)["ok"])
 
     def test_anchoring_refused_after_rewrite(self):
         anchor_mod.anchor(self.lab)
-        rewrite_consistently(self.lab, 3, {"text": "Does Z help?"})
+        rewrite_consistently(self.lab, 3, {"text": "Does Z help?", "stage": "confirmation"})
         with self.assertRaises(LabError) as cm:
             anchor_mod.anchor(self.lab)
         self.assertEqual(cm.exception.rule, "L14")
@@ -144,8 +145,8 @@ class TestAnchorCli(TestCli):
         code, out, _ = self.run_cli("lab", "anchor", "--git")
         self.assertEqual(code, 0, out)
         self.assertIn("anchored seq 2", out)
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         code, _, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1",
                                     "--design", "d", "--analysis", "a", "--framework", "deterministic",
                                     "--quantity", "q=q", "--supported", "q > 0", "--not-supported", "q < 0")

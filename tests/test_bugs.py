@@ -1,8 +1,11 @@
 """Bugs fixed in the validator of every version (current and frozen): a value of the wrong type is reported, never a
 crash (rule 86 as the last resort), a percentage in a statement matches a value recorded in percent, names with
 digits are not numbers (warning 17), and warning 13 reads the assessment rationale (errata of 2026-11-12); a
-recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13)."""
+recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13); a table ID that is a
+list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
+2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08)."""
 
+import os
 import copy
 import json
 import sys
@@ -12,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as current  # noqa: E402
 from claimset.validate import validate  # noqa: E402
@@ -57,9 +61,20 @@ class TestWrongTypes(unittest.TestCase):
         found by tools/fuzz_types.py once the examples' principal claim was exploratory."""
         for v in VERSIONS:
             d = load(v)
-            c = next(c for c in d["claims"] if c.get("role") == "principal")
+            c = principal(d)
             c["planning"], c["assessments"] = "exploratory", 7
             self.assertNotIn("86", rules(validate(d)), v)
+
+    def test_a_table_id_that_is_a_list_is_reported_by_its_rule(self):
+        """Warning 24 looked a table's ID up among the tables a support's results name, and failed on an ID that is a
+        list (rule 86); found by tools/fuzz_types.py once an example's evidence held a table."""
+        for v in VERSIONS:
+            d = TestManyTableRows.tabled(TestManyTableRows("setUp"), v)
+            e = next(e for e in d["evidence"] if e.get("tables"))
+            e["tables"][0]["id"] = ["T1"]
+            r = validate(d)
+            self.assertTrue(r.errors, v)
+            self.assertNotIn("86", rules(r), v)
 
     def test_rule_86_when_nothing_else_does(self):
         with mock.patch.object(current, "_validate", side_effect=TypeError("unhashable type: 'list'")):
@@ -73,7 +88,7 @@ class TestPercentages(unittest.TestCase):
         for v in VERSIONS:
             for value in (76.7, 0.767):
                 d = load(v)
-                c = next(c for c in d["claims"] if c["role"] == "principal")
+                c = principal(d)
                 e = d["evidence"][0]
                 e["results"] = [{"id": "R1", "variable": "D1", "value": value, "unit": "%" if value > 1 else "1"}]
                 c["support"] = [{"kind": "empirical_quant", "evidence": e["id"], "results": [f"{e['id']}.R1"]}]
@@ -97,7 +112,7 @@ class TestPercentages(unittest.TestCase):
 
 
 def principal(d):
-    return next(c for c in d["claims"] if c.get("role") == "principal")
+    return next(c for c in d["claims"] if current.claim_role(d, c) == "principal")
 
 
 def warned(d, rule):
@@ -140,6 +155,8 @@ class TestNumbersInDisplayedFormulas(unittest.TestCase):
 class TestExploratoryRationale(unittest.TestCase):
     def test_w13_reads_the_rationale(self):
         for v in VERSIONS:
+            if tuple(int(x) for x in v.split(".")) >= (0, 48):
+                continue                        # W13 is dropped in v0.48: the reading view gives the planning first
             d = load(v)
             c = principal(d)
             c["planning"] = "exploratory"
@@ -221,3 +238,62 @@ class TestManyTableRows(unittest.TestCase):
         e = next(e for e in d["evidence"] if e.get("tables"))
         e["tables"][0]["rows"][-1]["id"] = "r0"                   # the same list, one row renamed
         self.assertIn("38", rules(validate(d)))
+
+
+class TestSubfieldInTheSkillsCopy(unittest.TestCase):
+    """The validator bundled with the skills stopped with an error on a claimset of a frozen version that gives a
+    subfield: run from the skill's `versions/` folder, the frozen validator could not import the list of subfields
+    (erratum of 2026-12-08, v0.44 to v0.47). It finds it beside the bundled validator, in every version."""
+
+    def test_every_version_with_a_subfield_validates_in_the_skill(self):
+        import subprocess
+        import tempfile
+        script = ROOT / "skills" / "claimset-submit" / "scripts" / "validate.py"
+        for v in VERSIONS:
+            if tuple(map(int, v.split("."))) < (0, 44):
+                continue
+            d = load(v)
+            head = d["study"] if "study" in d else d["paper"]
+            head.setdefault("classification", {})["subfield"] = "openalex:subfields/2613"
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "paper.claimset.json"
+                path.write_text(json.dumps(d), encoding="utf-8")
+                out = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
+            self.assertNotIn("Traceback", out.stderr, v)
+            self.assertIn("Statistics and Probability", out.stdout + out.stderr, v)
+
+
+LAB_VERSIONS = sorted((p.stem.split("-v")[1] for p in (ROOT / "spec").glob("lab-record-v*.md")),
+                      key=lambda v: tuple(map(int, v.split("."))))
+
+
+def _deviation_test(version):
+    def test(self):
+        from test_lab_export import rule
+        pl = self.plan(hypotheses=[self.h], decision=rule("weekly"))
+        rn, rs = self.run_(-0.004, "weekly", plan=pl)
+        self.add("deviation", {"plan": pl, "run": rn, "text": "Used 900 series.", "reason": "Data gap."})
+        self.status(self.h, "not_supported", rs, plan=pl)
+        draft = export(self.lab)["draft"]
+        c = self.claim({"draft": draft}, self.h)
+        lims = [x for x in draft["limitations"] if c["id"] in x["affects"]]
+        self.assertEqual([x["category"] for x in lims], ["deviation"], version)
+        self.assertNotIn("34", {w["rule"] for w in validate(draft).warnings}, version)
+    test.lab_spec_version = version
+    return test
+
+
+try:
+    from test_lab_export import ExportCase
+    from claimset.lab.export import export
+except ImportError:                                    # run alone, outside the tests folder
+    ExportCase = None
+
+if ExportCase is not None:
+    class TestDeviationLimitationCategory(ExportCase):
+        """Lab export wrote the limitation a deviation gives with category `analytic_flexibility`, so every exported
+        claim with a deviation drew warning 34 (lab record erratum of 2026-12-08). It writes `deviation`, for records
+        of every lab record version."""
+
+    for _v in LAB_VERSIONS:
+        setattr(TestDeviationLimitationCategory, f"test_v{_v.replace('.', '_')}", _deviation_test(_v))

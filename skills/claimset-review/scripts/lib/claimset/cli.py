@@ -193,10 +193,13 @@ def _cmd_renumber(args):
         print(f"ERROR: {args.file} names a published claimset (entry.id or entry.version): its IDs never change "
               f"(spec §9, Order and IDs). Place new claims where they belong in the file instead.", file=sys.stderr)
         return 1
-    out, mapping = _renumber.renumber(doc)
+    order = args.order or _renumber.default_order(doc)
+    out, mapping = _renumber.renumber(doc, order)
     with open(args.output or args.file, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
+    print(f"order: {order}" + ("" if args.order else " (the default for a claimset "
+                                   + ("with" if order == "sections" else "without") + " sections)"))
     for old, new in mapping.items():
         if old != new:
             print(f"{old} -> {new}")
@@ -258,11 +261,11 @@ def _cmd_migrate(args):
 
 
 def start_correction(doc):
-    """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns,
-    the previous correction's reason and the computed verifiability removed, entry.id kept, and entry.based_on set to
-    the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
+    """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns
+    (in the entry, and in claims, study and models), and the previous correction's reason removed, entry.id kept, and
+    entry.based_on set to the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
     version). Returns (submission, based_on)."""
-    out = json.loads(json.dumps(doc))
+    out = _validate.without_platform_values(doc)     # what the platform writes into claims (§2.2, §5)
     if _validate.has_paper_object(out):
         entry = study = out.get("paper") if isinstance(out.get("paper"), dict) else {}
     else:
@@ -275,10 +278,6 @@ def start_correction(doc):
         entry.pop(f, None)
     if isinstance(study.get("classification"), dict):
         study["classification"].pop("topics", None)             # platform-assigned (§3.1)
-    for c in out.get("claims") or []:
-        if isinstance(c, dict):
-            c.pop("verifiability", None)                        # computed by the platform (§5)
-            c.pop("verifiability_flags", None)
     entry["based_on"] = based_on
     return out, based_on
 
@@ -444,6 +443,30 @@ def _cmd_score(args):
     return 0 if out["valid"] else 1
 
 
+def _cmd_search(args):
+    from . import search as _search
+    from .submit import SubmitError
+    try:
+        if args.cite:
+            out = _search.fetch_cited(args.cite, args.portal)
+            key = "cited_claims" if _search.TARGET.match(args.cite.strip())["kind"] == "C" else "cited_definitions"
+            print(json.dumps(out, indent=1, ensure_ascii=False) if args.json else
+                  f"Add to {key} (copied from the published version):\n{json.dumps(out, ensure_ascii=False)}")
+            return 0
+        words = " ".join(args.words)
+        if not words.strip():
+            print("error: give the words to search for, or --cite <versioned ID>", file=sys.stderr)
+            return 2
+        found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+    except (_search.SearchError, SubmitError) as exc:
+        print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
+              file=sys.stdout if args.json else sys.stderr)
+        return 2
+    print(json.dumps({"query": words, "results": found}, indent=1, ensure_ascii=False) if args.json
+          else _search.describe(found, words))
+    return 0
+
+
 def _cmd_status(args):
     from . import submit as _submit
     record = _submit.load_record(args.submission)
@@ -515,6 +538,11 @@ def build_parser():
                                          "reading order, rewriting every reference")
     rn.add_argument("file", help="path to the claimset JSON file (rewritten in place unless -o is given)")
     rn.add_argument("-o", "--output", help="write the renumbered claimset to this file")
+    rn.add_argument("--order", choices=_renumber.ORDERS,
+                    help="sections: the order the write-up shows the claims in (study.sections, then the claims in no "
+                         "section by role), with definitions in the order the write-up first uses them; role: by "
+                         "role, then where the claimset first makes each claim. Default: sections when the claimset "
+                         "has sections, else role")
     rn.set_defaults(func=_cmd_renumber)
 
     pk = sub.add_parser("package", help="build the submission package (BagIt): the claimset with the files its "
@@ -539,6 +567,19 @@ def build_parser():
                                      "https://entrylib.org)")
     sc.add_argument("--json", action="store_true", help="the scores as JSON")
     sc.set_defaults(func=_cmd_score)
+
+    se = sub.add_parser("search", help="the claims published on EntryLib that match some words, each by its versioned "
+                                       "ID with its name, statement and score: search before stating a claim, and "
+                                       "cite what an entry states instead of restating it (spec §3.15)")
+    se.add_argument("words", nargs="*", help="what to search for: words, \"a phrase\", or, -word")
+    se.add_argument("--cite", metavar="ID", help="instead of searching: the cited_claims or cited_definitions entry "
+                                                 "for a versioned ID (entrylib:2026.000013@v6#C4 or …#D5), its words "
+                                                 "copied from that version")
+    se.add_argument("--limit", type=int, default=10, help="at most this many claims (default 10, at most 50)")
+    se.add_argument("--no-scores", action="store_true", help="do not read the claims' scores")
+    se.add_argument("--portal", help="the platform searched (default: $CLAIMSET_PORTAL, else https://entrylib.org)")
+    se.add_argument("--json", action="store_true", help="the results as JSON")
+    se.set_defaults(func=_cmd_search)
 
     ln = sub.add_parser("lean", help="before submitting: candidates for text a reader does not need (repeats, "
                                      "duplicate relations, unused definitions and references, additions to a "

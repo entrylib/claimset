@@ -2,12 +2,14 @@
 spec v0.8 §5.7.5-5.7.6). The fixture is a real study (tests/fixtures/adam-admissible-bounds/SOURCE.md); every
 check is shown to fire on it where expected, and not to fire on the valid examples."""
 
+import os
 import copy
 import json
 import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.lab.core import (Lab, State, duplicate_runs, plan_flags, plan_warnings, reproduced_results,
                                uncounted_exclusions, verify)
@@ -26,7 +28,8 @@ NEW = ("W17", "W18", "W19", "W20", "W21", "W22", "W23")
 
 def fixture_claimset():
     d = json.loads((FIXTURE / "claimset.json").read_text(encoding="utf-8"))
-    d["schema_version"] = SCHEMA_VERSION      # written under v0.18; the checks are what is tested here
+    d["schema_version"] = "0.47"              # written under v0.18; the checks are what is tested here (migrated
+    #                                           below from v0.47, whose shape it has once its paper is split)
     for c in d["claims"]:                     # the novelty labels as renamed in v0.22
         if any(s.get("kind") == "assumption" for s in c["support"]):
             c.pop("novelty", None)
@@ -55,6 +58,9 @@ def fixture_claimset():
     for ev in d["evidence"]:                          # setups, required in v0.32 (rule 61)
         if ev.get("profile") != "formal":
             ev["setup"] = {"studied": ["D4"], "cases": ["D8"]}
+    for lim in d["limitations"]:      # L5 records a departure from the plans: v0.48 reads the planning from it
+        if lim["id"] == "L5":
+            lim["category"] = "deviation"
     from claimset.migrate import migrate, split_paper  # quantity -> variable (v0.32); study and entry (v0.47)
     d, _, _ = migrate(split_paper(d, []))
     d["study"]["declarations"] = {"funding": [], "competing_interests": "None declared."}
@@ -177,7 +183,7 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_w20_not_raised_for_converted_papers(self):
         d = fixture_claimset()
-        d["study"]["origin"] = "converted"      # invalid otherwise; only the scope of W20 is tested
+        d["study"]["converted_from"] = {}       # converted (v0.48); invalid otherwise; only W20's scope is tested
         self.assertEqual(warned(validate(d), "W20"), {})
 
     def test_w21_pinned_commit_is_not_warned(self):
@@ -196,9 +202,10 @@ class TestValidatorChecks(unittest.TestCase):
     def test_rule_58_from_exploration(self):
         d = example("submission-from-lab.json")
         hyp = d["study"]["exploration"]["hypotheses"]
-        hyp["from_exploration"] = hyp["total"]
+        total = sum(v for k, v in hyp.items() if k != "from_exploration")       # v0.48 writes no total
+        hyp["from_exploration"] = total
         self.assertEqual(validate(d).errors, [])
-        for bad in (hyp["total"] + 1, -1, 1.5, "2"):
+        for bad in (total + 1, -1, 1.5, "2"):
             hyp["from_exploration"] = bad
             self.assertEqual([e["rule"] for e in validate(d).errors], ["58"], bad)
 
@@ -306,7 +313,7 @@ class TestLabChecks(RuleCase):
     def test_new_result_is_not_flagged(self):
         rn, h = self.explored(0.1)
         pl = self.add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                               "decision": FREQ})
+                               "decision": FREQ, "new_data": "seeds 100-199"})
         self.go(0.12, plan=pl)
         self.assertEqual(self.flags_of(pl), [])
 
@@ -359,9 +366,9 @@ class TestCliWarnings(TestCli):
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model",
                      "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
-        self.run_cli("lab", "question", "Does X help?", "--by", "AC2")
+        self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC2")
         self.run_cli("lab", "note", "pilot", "--by", "AC2")
-        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--from-exploration",
+        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "exploration",
                      "--prompted-by", "NT1", "--by", "AC2")
 
     def plan(self, *extra):
@@ -396,7 +403,8 @@ class TestCliWarnings(TestCli):
                            ("M3 monthly", "data")):
             self.run_cli("lab", "term", term, "--kind", kind, "--definition", f"{term} as used here.", "--by", "AC2")
         code, out, err = self.run_cli("lab", "hypothesis", "[[TM1:X]] has lower [[TM3:MASE]] than [[TM2:Y]] on "
-                                      "[[TM5:M3 monthly]].", "--question", "Q1", "--subject", "TM1", "--relation",
+                                      "[[TM5:M3 monthly]].", "--question", "Q1", "--basis", "brief", "--subject",
+                                      "TM1", "--relation",
                                       "has lower error than", "--object", "TM3", "--comparator", "TM2",
                                       "--condition", "TM5", "--by", "AC2")
         self.assertEqual((code, out), (0, "H2"))
@@ -413,8 +421,8 @@ class TestCliWarnings(TestCli):
                                     "--choice", "measure|MASE|supervisor")
         self.assertEqual((code, err), (0, ""))
         # L21: a term named in about must be marked in the statement; setup names only terms
-        code, _, err = self.run_cli("lab", "hypothesis", "X beats Y.", "--question", "Q1", "--subject", "TM1",
-                                    "--relation", "beats", "--by", "AC2")
+        code, _, err = self.run_cli("lab", "hypothesis", "X beats Y.", "--question", "Q1", "--basis", "brief",
+                                    "--subject", "TM1", "--relation", "beats", "--by", "AC2")
         self.assertEqual(code, 1)
         self.assertIn("L21", err)
         code, _, err = self.run_cli(*base, "--studied", "H2")

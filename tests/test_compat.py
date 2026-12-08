@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import SCHEMA_VERSION, baseline_version, schema_version_tuple, validate  # noqa: E402
 from shapes import old_shape  # noqa: E402
@@ -134,6 +135,7 @@ class TestFreezing(unittest.TestCase):
             shutil.copy(v, skill / "validate.py")
             for sub in ("extensions", "versions"):
                 shutil.copytree(tmp / "src" / "claimset" / sub, skill / sub)
+            shutil.copy(tmp / "src" / "claimset" / "subfields.py", skill / "subfields.py")
             for f in sorted((COMPAT / SCHEMA_VERSION).glob("*.json")):
                 out = subprocess.run([sys.executable, "-I", str(skill / "validate.py"), str(f)] +
                                      (["--published"] if f.name.startswith("published-") else []),

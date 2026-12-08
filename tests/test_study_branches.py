@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.lab import anchor as anchor_mod
 from claimset.lab import guard, record
@@ -83,7 +84,7 @@ class TestSetup(StudyRepo):
         # every command that writes is committed and pushed
         self.assertEqual([e["id"] for e in self.remote_log("alpha")], ["INIT", "AC1"])
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.assertEqual(self.cli("lab", "question", "Q?")[0], 0)
+        self.assertEqual(self.cli("lab", "question", "Q?", "--stage", "confirmation")[0], 0)
         self.assertEqual([e["id"] for e in self.remote_log("alpha")], ["INIT", "AC1", "Q1"])
         self.assertTrue(verify(lab)["ok"])
         self.assertEqual(anchor_mod.read_anchors(lab)[-1]["receipt"]["branch"], "claimset/alpha")
@@ -108,7 +109,7 @@ class TestSetup(StudyRepo):
         code, out, _ = self.cli("studies")
         self.assertIn("alpha: 2 events", out)
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.assertEqual(self.cli("lab", "question", "Q?", "--study", "beta")[0], 0)
+        self.assertEqual(self.cli("lab", "question", "Q?", "--stage", "confirmation", "--study", "beta")[0], 0)
         self.assertEqual([e["id"] for e in self.remote_log("beta")][-1], "Q1")
 
     def test_ci_workflow(self):
@@ -158,7 +159,7 @@ class TestKeptApart(StudyRepo):
     def test_a_lab_in_the_code_checkout_is_not_written(self):
         lab = Lab.create(self.top / "claimset" / "gamma" / "lab", "G")
         lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")
-        code, _, err = self.cli("lab", "question", "Q?", "--study", "gamma", "--by", "AC1")
+        code, _, err = self.cli("lab", "question", "Q?", "--stage", "confirmation", "--study", "gamma", "--by", "AC1")
         self.assertEqual(code, 1)
         self.assertIn("[L20]", err)
         self.assertIn("--adopt", err)
@@ -167,7 +168,7 @@ class TestKeptApart(StudyRepo):
     def test_adopting_a_study_from_the_code_branch(self):
         lab = Lab.create(self.top / "claimset" / "gamma" / "lab", "G")
         human = lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")["id"]
-        lab.append("question", {"text": "Q?"}, by=human)
+        lab.append("question", {"text": "Q?", "stage": "exploration"}, by=human)
         anchor_mod.save_config(lab, {"anchor": {"service": "git_remote", "remote": "origin"}})
         old_anchor = anchor_mod.anchor(lab)                                  # a record anchored the old way
         (self.top / "claimset" / "gamma" / "code").mkdir()
@@ -197,7 +198,7 @@ class TestKeptApart(StudyRepo):
         self.assertIn("D  claimset/gamma/lab/lab.jsonl", staged)
         self.assertIn("R  claimset/gamma/code/proto.py -> claimset-code/gamma/proto.py", staged)
         # the record goes on; the old receipts are checked on their own branch
-        self.assertEqual(self.cli("lab", "question", "Q2?", "--study", "gamma", "--by", human)[0], 0)
+        self.assertEqual(self.cli("lab", "question", "Q2?", "--stage", "confirmation", "--study", "gamma", "--by", human)[0], 0)
         rep = verify(moved, remote=True)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(anchor_mod.read_anchors(moved)[0]["receipt"]["branch"], old_anchor["receipt"]["branch"])
@@ -319,7 +320,7 @@ class TestCleanCheckout(StudyRepo):
         self.assertEqual(code, 1)
         self.assertIn("ERROR [L28]", err)                   # for the agent: the rule and the command
         self.assertIn("claimset: ask: To add you to the study's record I need your name", err)
-        code, out, err = self.cli("lab", "question", "Does A beat B?", "--by", "AC9")
+        code, out, err = self.cli("lab", "question", "Does A beat B?", "--stage", "confirmation", "--by", "AC9")
         self.assertIn("ERROR [L8]", err)                    # the agent's own slip: nothing to ask anyone
         self.assertNotIn("claimset: ask:", err)
 
@@ -375,8 +376,9 @@ class TestCleanCheckout(StudyRepo):
         human = add("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"}, "AC1")
         agent = add("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M",
                                                                        "version": "1"}]}, human)
-        q = add("question", {"text": "Q?"}, agent)
-        h = add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori"}, agent)
+        q = add("question", {"text": "Q?", "stage": "confirmation"}, agent)
+        h = add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori",
+                               "basis": {"kind": "brief"}}, agent)
         pl = add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
                           "decision": DECISION}, agent)
         self.script()
@@ -424,7 +426,7 @@ class TestCommitMessages(StudyRepo):
         lab = self.new_study()
         (self.top / "claimset" / "alpha" / "alpha.claimset.json").write_text("{}", encoding="utf-8")
         before = len(lab.read())
-        lab.append("question", {"text": "Q?"}, by="AC1")
+        lab.append("question", {"text": "Q?", "stage": "exploration"}, by="AC1")
         record.save(lab, before)
         self.assertRegex(self.subject(), r"^claimset lab: seq \d+-\d+ \(Q1\); alpha\.claimset\.json$")
 
@@ -533,9 +535,9 @@ class TestDeskMode(StudyRepo):
         self.assertEqual(self.on_remote(), "")                                     # nothing pushed
         self.assertGreaterEqual(int(git("rev-list", "--count", "HEAD", cwd=study)), 3)
         before = len(lab.read())
-        h = lab.append("hypothesis", {"statement": "X.", "question": lab.append("question", {"text": "Q?"},
-                                                                                  by="AC1")["id"],
-                                      "origin": "a_priori"}, by="AC1")["id"]
+        q = lab.append("question", {"text": "Q?", "stage": "confirmation"}, by="AC1")["id"]
+        h = lab.append("hypothesis", {"statement": "X.", "question": q, "origin": "a_priori",
+                                      "basis": {"kind": "brief"}}, by="AC1")["id"]
         pl = lab.append("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
                                  "decision": {"framework": "qualitative", "supported": "s", "not_supported": "n"}},
                         by="AC1")["id"]

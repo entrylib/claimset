@@ -30,6 +30,19 @@ Only what is mechanical is changed:
 - v0.47: the object `paper` is split into `study` and `entry` (§3.1): the entry's identifier, version, history,
   status and date go into `entry`, everything else into `study`; `paper.study` becomes `study.lab_study`, and
   `exploration.covers.other_papers` becomes `other_claimsets`;
+- v0.48: each fact is written once (`written_once`). What the platform now assigns (a claim's `role`,
+  `planning`, `verification`, its `novelty` when a relation gives it, `verifiability`; the study's `origin`; a
+  model's `weights`) and what other fields determine (the exploration's totals, its own `tests` and `questions`, a
+  test's `verdict`, `preregistered`, `converted_from.converter`, a unit its variable's definition gives, a claim's
+  `warrant` its argument support names, an axiom's `check`) are removed when they agree with what is derived, and
+  listed, kept, when they do not: the writer decides. A claim's `limitations` are merged into the limitations'
+  `affects`; both lists of corrections become `study.corrections`; `covers.questions` becomes `stages`; a figure's
+  `underlying_data` moves into `shows`; a quant estimate written in the evidence's own fields becomes a result; a
+  manuscript that is the published paper is removed. A limitation lab export wrote for a deviation with category
+  `analytic_flexibility` gets category `deviation` (lab record erratum of 2026-12-08). A claim that cited the
+  estimate of evidence that holds nothing else cites its one result. A claim of an entry is not `cited` support
+  (§3.15, rule 125): such support becomes a `depends_on` naming its versioned ID and an entry of `cited_claims`
+  (`cited_entries`); a target without its version, and a claim left with no support, are listed;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -42,11 +55,12 @@ without an availability (rule 75), the
 highlights (warning 39).
 """
 
+import json
 import re
 
 from .validate import (ENTRY_FIELDS, MAX_SHORT_CHARS, OLD_SETUP_ROLES, SCHEMA_VERSION, _named_definitions, as_dict,
-                       as_list, claimset_text, entry_of, field_path, shorten_term, study_of,
-                       bind_quantity, bindable, inherited_assumptions)
+                       as_list, claimset_text, claim_role, entry_of, field_path, shorten_term, study_of,
+                       bind_quantity, bindable, inherited_assumptions, test_verdict)
 
 
 def _is_assumption(claim):
@@ -98,11 +112,6 @@ def migrate(doc):
             todo.append(f"definitions:{k} \"{d['term'].strip()}\" is named in a table or a result: give it a short "
                         f"label, at most {MAX_SHORT_CHARS} characters (\"short\", v0.45, §3.2), for the key under the "
                         f"table")
-    for c in out.get("claims") or []:
-        if isinstance(c, dict) and c.get("role") == "principal" and not c.get("planning"):
-            todo.append(f"claims:{c.get('id')} is a principal claim without planning: say how it was planned "
-                        f"(\"planning\", v0.46, §3.3.3): confirmatory, confirmatory_with_deviations, "
-                        f"planned_estimate or exploratory")
     for c in out.get("claims") or []:
         est = c.get("estimate") if isinstance(c, dict) else None
         if not isinstance(est, dict) or not isinstance(est.get("estimands"), dict):
@@ -252,14 +261,14 @@ def migrate(doc):
                                 f"(rule 51)")
             test["registration"] = same["id"]
             done.append(f"{c.get('id')}.test.registration: {reg} -> reference {same['id']}")
-        if isinstance(c, dict) and c.get("planning") in ("confirmatory", "confirmatory_with_deviations") and \
-                isinstance(test, dict) and not test.get("lab_plan") and not test.get("registration"):
-            todo.append(f"{c.get('id')}: a confirmatory test names its plan, lab_plan or registration; with neither "
-                        f"the claim is exploratory (rule 81)")
+        if isinstance(test, dict) and not test.get("lab_plan") and not test.get("registration"):
+            todo.append(f"{c.get('id')}: a test makes its claim confirmatory and names its plan, lab_plan or "
+                        f"registration; a hypothesis tested with no plan fixed in advance gives no test, and the "
+                        f"claim is exploratory (rule 117)")
     for c in out.get("claims") or []:
         if not isinstance(c, dict) or "about" in c or _is_assumption(c):
             continue
-        need = "rule 64" if c.get("role") == "principal" else "warning 27"
+        need = "rule 64" if claim_role(out, c) == "principal" else "warning 27"
         todo.append(f"{c.get('id')}: give its about, the atom of its statement ({need})")
     for a in out.get("artefacts") or []:
         if isinstance(a, dict) and a.get("kind") == "figure" and "function" not in a:
@@ -272,7 +281,7 @@ def migrate(doc):
     evidence = {as_dict(e).get("id"): as_dict(e) for e in out.get("evidence") or []}
     for c in out.get("claims") or []:
         test = as_dict(as_dict(c).get("test"))
-        if test.get("verdict") != "computed" or not isinstance(test.get("quantities"), dict):
+        if test_verdict(test) != "computed" or not isinstance(test.get("quantities"), dict):
             continue
         evs = [evidence[s["evidence"]] for s in as_list(c.get("support"))
                if isinstance(s, dict) and s.get("evidence") in evidence]
@@ -287,7 +296,317 @@ def migrate(doc):
     if study.get("origin") == "native" and "highlights" not in study:
         todo.append("study.highlights: ask the guarantor which principal claims and own terms a reader should take "
                     "first, at most five (§3.1, warning 39)")
+    written_once(out, done, todo)
+    cited_entries(out, done, todo)
     return out, done, todo
+
+
+def cited_entries(out, done, todo):
+    """v0.48 (§3.15, rule 125): a claim of an entry is not `cited` support. Each `cited` support entry naming one by
+    its versioned ID, directly or through a reference, becomes a `depends_on` of the claim and an entry of
+    `cited_claims` (the platform copies its name and statement); a reference that nothing names any more is removed.
+    A target without its version, and a claim left without support, are listed."""
+    from .validate import CITED_TARGET_RE, ENTRY_CLAIM_RE
+    refs = {b.get("id"): b for b in as_list(out.get("references")) if isinstance(b, dict)}
+    listed = [as_dict(x).get("target") for x in as_list(out.get("cited_claims"))]
+    moved_refs = set()
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict) or not isinstance(c.get("support"), list):
+            continue
+        w = f"claims:{c.get('id')}"
+        keep = []
+        for s in c["support"]:
+            s_ = as_dict(s)
+            target = s_.get("target")
+            if s_.get("kind") == "cited" and "reference" in s_:
+                target = as_dict(refs.get(s_["reference"])).get("target")
+            target = target.strip() if isinstance(target, str) else target
+            if s_.get("kind") != "cited" or not (isinstance(target, str) and ENTRY_CLAIM_RE.match(target)):
+                keep.append(s)
+                continue
+            if not CITED_TARGET_RE.match(target):
+                todo.append(f"{w}: its cited support names {target}, a claim of an entry, without the version you "
+                            f"read: give it (<id>@v<n>#C<n>), then name it in depends_on and list it in cited_claims "
+                            f"(§3.15, rule 125)")
+                keep.append(s)
+                continue
+            if target not in as_list(c.get("depends_on")):
+                c["depends_on"] = as_list(c.get("depends_on")) + [target]
+            if target not in listed:
+                out["cited_claims"] = as_list(out.get("cited_claims")) + [{"target": target}]
+                listed.append(target)
+            if "reference" in s_:
+                moved_refs.add(s_["reference"])
+            done.append(f"{w}: cited support of {target} -> depends_on and cited_claims (§3.15; the platform copies "
+                        f"its name and statement)")
+        if len(keep) != len(c["support"]):
+            c["support"] = keep
+            if not keep:
+                todo.append(f"{w}: its only support was the claim of an entry it rests on, now in depends_on: give "
+                            f"it support of its own, an argument with a warrant saying how it follows, or its "
+                            f"evidence (rule 2)")
+    for bid in sorted(moved_refs):
+        rest = json.dumps({k: v for k, v in out.items() if k != "references"})
+        if f'"{bid}"' not in rest and f"[[{bid}:" not in rest:
+            out["references"] = [b for b in as_list(out.get("references")) if as_dict(b).get("id") != bid]
+            if not out["references"]:
+                del out["references"]
+            done.append(f"references:{bid} removed: the claim of an entry it named is a cited claim")
+
+
+#: The statement lab export gave the limitation of a deviation, before the erratum of 2026-12-08 gave it category
+#: `deviation` (lab record §9).
+EXPORTED_DEVIATION = re.compile(r"^Lab run \S+ deviated from plan \S+:")
+
+
+def _keep_or_drop(obj, key, derived, where, todo, done, why):
+    """A value v0.48 derives: dropped when it is what is derived (or nothing is), kept with a to-do item when it
+    differs, so that the writer decides (the current version then refuses it until they do)."""
+    if key not in obj:
+        return
+    if obj[key] == derived or derived is None and key in ("verification",):
+        del obj[key]
+        done.append(f"{where}: {key} removed ({why})")
+        return
+    todo.append(f"{where}: {key} is {json.dumps(obj[key])}, but v0.48 derives {json.dumps(derived)} ({why}). "
+                f"{CONFLICT_HELP.get(key, 'Decide which is right, change the fields it is derived from if needed')}, "
+                f"then remove {key}")
+
+
+CONFLICT_HELP = {
+    "role": "If a principal claim does rest on it, add the link (depends_on or assumptions); if it is a "
+            "contribution, list it in study.contributions",
+    "planning": "A test makes a claim confirmatory: if no plan fixed the test before the data were seen, remove "
+                "test (the outcome stays in hypothesis); a deviation from the plan is a limitation of category "
+                "deviation that affects the claim",
+    "novelty": "A relation to another work gives it: contradicts or fails_to_replicate a refutation, replicates a "
+               "replication, extends an extension. If the work is only the closest earlier result, relate to it "
+               "with addresses and keep the label; if the claim goes beyond it, keep the relation",
+    "verification": "It follows from the checks and the formal evidence: record the checks that were made, and "
+                    "give the evidence its proof_artefact and checker if a proof assistant checked the proof",
+    "origin": "A claimset is converted exactly when it gives converted_from",
+    "weights": "Weights are open when the model gives weights_uri, where they can be downloaded",
+    "verdict": "A test with quantities is computed from them; one whose rules are text is judged",
+    "tests": "List each planned test of the lab record that gives no claim in exploration.not_claimed",
+    "questions": "List the study's questions in exploration.stages",
+}
+
+
+def written_once(out, done, todo):
+    """v0.48 (§2.6, *Changes since v0.47*): each fact is written once. What other fields determine is removed when
+    it agrees with them, and listed when it does not; lists written twice are merged; fields that moved are moved."""
+    from .validate import (_affected, derived_planning, derived_roles, derived_verification, relation_novelty,
+                           study_origin, model_weights, test_verdict, derived_tests, definition_unit,
+                           estimate_result, PUBLISHED_URI, converter, is_assumption, HYPOTHESIS_COUNTS, OUTCOMES)
+    claims = [c for c in as_list(out.get("claims")) if isinstance(c, dict)]
+    lims = {l.get("id"): l for l in as_list(out.get("limitations")) if isinstance(l, dict)}
+    # Row 1: a claim's limitations are those whose affects names it
+    for c in claims:
+        if "limitations" not in c:
+            continue
+        for lid in as_list(c.get("limitations")):
+            lim = lims.get(lid)
+            if lim is None:
+                todo.append(f"claims:{c.get('id')}.limitations names {lid}, which is not a limitation of the file")
+            elif c.get("id") not in as_list(lim.get("affects")):
+                lim["affects"] = as_list(lim.get("affects")) + [c.get("id")]
+                done.append(f"limitations:{lid}.affects: + {c.get('id')} (listed in its limitations)")
+        del c["limitations"]
+        done.append(f"claims:{c.get('id')}: limitations removed (the limitations whose affects names it)")
+    # Lab record erratum of 2026-12-08: a deviation exported as analytic_flexibility
+    for lid, lim in lims.items():
+        if lim.get("category") == "analytic_flexibility" and EXPORTED_DEVIATION.match(str(lim.get("statement"))):
+            lim["category"] = "deviation"
+            done.append(f"limitations:{lid}: category analytic_flexibility -> deviation (a deviation from a lab "
+                        f"plan, as lab export now writes it)")
+    roles = derived_roles(out)
+    for c in claims:
+        w = f"claims:{c.get('id')}"
+        if is_assumption(c) and "role" in c:
+            del c["role"]
+            done.append(f"{w}: role removed (derived from study.contributions and what rests on the claim)")
+        _keep_or_drop(c, "role", roles.get(c.get("id")), w, todo, done,
+                      "principal when listed in study.contributions, supporting when a principal claim rests on it, "
+                      "otherwise secondary")
+        _keep_or_drop(c, "planning", derived_planning(out, c), w, todo, done,
+                      "planned_estimate with estimate, confirmatory with test, with deviations when a limitation of "
+                      "category deviation affects it, otherwise exploratory")
+        given = relation_novelty(c)
+        if "novelty" in c and not is_assumption(c):
+            if given is not None:
+                _keep_or_drop(c, "novelty", given, w, todo, done, "from the claim's relations to other works")
+            elif c["novelty"] in ("refutation", "replication", "extension"):
+                todo.append(f"{w}: novelty is {c['novelty']}, but the claim names no work it "
+                            f"{ {'refutation': 'refutes', 'replication': 'replicates', 'extension': 'extends'}[c['novelty']] }: "
+                            f"v0.48 derives the label from that relation. Give the relation and remove novelty, or "
+                            f"label it no_prior_found, synthesis or not_applicable")
+        if "verification" in c:
+            _keep_or_drop(c, "verification", derived_verification(out, c), w, todo, done,
+                          "from the claim's checks and formal evidence")
+        for f in ("verifiability", "verifiability_flags"):
+            if f in c:
+                del c[f]
+                done.append(f"{w}: {f} removed (assigned by the platform)")
+        test = c.get("test")
+        if isinstance(test, dict) and "verdict" in test:
+            _keep_or_drop(test, "verdict", test_verdict({k: v for k, v in test.items() if k != "verdict"}),
+                          f"{w}.test", todo, done, "computed when the test has quantities, otherwise judged")
+        argued = {as_dict(s).get("warrant") for s in as_list(c.get("support")) if as_dict(s).get("kind") == "argument"}
+        if isinstance(c.get("warrant"), str) and c["warrant"] in argued:
+            del c["warrant"]
+            done.append(f"{w}: warrant removed (its argument support names it)")
+        if c.get("assumption_category") == "axiom" and c.get("check") == "untestable":
+            del c["check"]
+            done.append(f"{w}: check removed (an axiom is untestable)")
+    study = out.get("study") if isinstance(out.get("study"), dict) else {}
+    if "origin" in study:
+        _keep_or_drop(study, "origin", study_origin(out), "study", todo, done,
+                      "converted exactly when the study gives converted_from")
+    for m in as_list(out.get("models")):
+        if isinstance(m, dict) and "weights" in m:
+            _keep_or_drop(m, "weights", model_weights(out, m), f"models:{m.get('id')}", todo, done,
+                          "open when the model gives weights_uri, otherwise api_only")
+    # Row 13: one list of corrections
+    cf, pub = as_dict(study.get("converted_from")), as_dict(study.get("published_as"))
+    moved = [dict({"kind": "misprint"}, **x) for x in as_list(cf.pop("corrections", None)) if isinstance(x, dict)]
+    moved += [x for x in as_list(pub.pop("corrections", None)) if isinstance(x, dict)]
+    if moved:
+        study["corrections"] = as_list(study.get("corrections")) + moved
+        done.append("study.corrections: the corrections of converted_from and published_as, in one list "
+                    "(a conversion's are of kind misprint)")
+        if cf:
+            for x in moved:
+                oid, _, path = str(x.get("field")).partition(".")
+                c = next((c for c in claims if c.get("id") == oid), None)
+                fp = as_dict(c.get("field_provenance")) if c else {}
+                if path and fp.get(path) == "inferred":
+                    del fp[path]
+                    if not fp:
+                        c.pop("field_provenance", None)
+                    done.append(f"claims:{oid}.field_provenance.{path} removed (the correction makes it inferred)")
+    if "converter" in cf:
+        if cf["converter"] == converter(out):
+            del cf["converter"]
+            done.append("study.converted_from.converter removed (the contributor with position converter)")
+        else:
+            todo.append(f"study.converted_from.converter names {cf['converter']}, who does not hold the position "
+                        f"converter: give the converting agent that position, then remove converted_from.converter")
+    # Rows 15 to 17: the exploration's counts
+    exp = study.get("exploration")
+    if isinstance(exp, dict):
+        for part, keys in (("hypotheses", HYPOTHESIS_COUNTS), ("runs", ("confirmatory", "exploratory"))):
+            counts = as_dict(exp.get(part))
+            if "total" in counts:
+                del counts["total"]
+                done.append(f"study.exploration.{part}.total removed (a sum)")
+        if "tests" in exp:
+            stored = {k: as_dict(exp["tests"]).get(k, 0) for k in OUTCOMES}
+            if stored == derived_tests(out):
+                del exp["tests"]
+                done.append("study.exploration.tests removed (counted from the claims and not_claimed)")
+            else:
+                todo.append(f"study.exploration.tests counts {json.dumps(stored)}, but the claims whose test names a "
+                            f"lab-record plan and not_claimed give {json.dumps(derived_tests(out))}: "
+                            f"{CONFLICT_HELP['tests']}, then remove tests")
+        cov = as_dict(exp.get("covers"))
+        if "questions" in cov:
+            listed = {as_dict(x).get("question") for x in as_list(exp.get("stages"))}
+            added = [q for q in as_list(cov.pop("questions")) if isinstance(q, str) and q not in listed]
+            if added:
+                exp["stages"] = as_list(exp.get("stages")) + [{"question": q} for q in added]
+            done.append("study.exploration.covers.questions -> stages (the study's questions)")
+        for part in ("hypotheses", "tests"):
+            if "total" in as_dict(as_dict(cov.get("lab")).get(part)):
+                del cov["lab"][part]["total"]
+                done.append(f"study.exploration.covers.lab.{part}.total removed (a sum)")
+        if "questions" in exp and "stages" in exp:
+            if exp["questions"] == len(as_list(exp["stages"])):
+                del exp["questions"]
+                done.append("study.exploration.questions removed (the number of questions stages lists)")
+            else:
+                todo.append(f"study.exploration.questions is {exp['questions']}, but stages lists "
+                            f"{len(as_list(exp['stages']))}: {CONFLICT_HELP['questions']}, then remove questions")
+    # Rows 26 to 28: evidence
+    for e in as_list(out.get("evidence")):
+        if not isinstance(e, dict):
+            continue
+        eid = e.get("id")
+        if "preregistered" in e:
+            cited_reg = any(as_dict(c.get("test")).get("registration") or as_dict(c.get("estimate")).get("registration")
+                            for c in claims if any(as_dict(s).get("evidence") == eid for s in as_list(c.get("support"))))
+            if e["preregistered"] is True and not cited_reg:
+                todo.append(f"evidence:{eid}: preregistered, but no claim citing it names its registration: give "
+                            f"the registration in references and name it in the claim's test or estimate "
+                            f"(registration); preregistered is removed in v0.48")
+            del e["preregistered"]
+            done.append(f"evidence:{eid}: preregistered removed (a claim citing it names its registration)")
+        res = estimate_result(e)
+        if res is not None:
+            e["results"] = as_list(e.get("results")) + [res]
+            for k in ("estimand", "estimate", "interval", "uncertainty"):
+                e.pop(k, None)
+            done.append(f"evidence:{eid}: estimand, estimate, interval and uncertainty -> result {eid}.{res['id']}")
+            if len(e["results"]) == 1 and not as_list(e.get("tables")):
+                # the claims citing the evidence cited its estimate, now its one result: name it (audit row 28)
+                for c in claims:
+                    for i, sp in enumerate(as_list(c.get("support"))):
+                        if isinstance(sp, dict) and sp.get("evidence") == eid and not sp.get("results"):
+                            sp["results"] = [f"{eid}.{res['id']}"]
+                            done.append(f"claims:{c.get('id')}.support[{i}].results: {eid}.{res['id']} (the "
+                                        f"estimate it cited)")
+        for i, rs in enumerate(as_list(e.get("results"))):
+            rs = as_dict(rs)
+            if "unit" in rs and rs["unit"] == definition_unit(out, rs.get("variable")):
+                del rs["unit"]
+                done.append(f"evidence:{eid}.results[{i}].unit removed (the unit of {rs.get('variable')})")
+        for t in as_list(e.get("tables")):
+            t = as_dict(t)
+            if isinstance(t.get("units"), list):
+                cols = as_list(t.get("columns"))
+                for k, u in enumerate(t["units"]):
+                    col = cols[k] if k < len(cols) else None
+                    var = col if isinstance(col, str) else as_dict(col).get("variable")
+                    if u is not None and u == definition_unit(out, var):
+                        t["units"][k] = None
+                        done.append(f"evidence:{eid}.{t.get('id')}.units[{k}] removed (the unit of {var})")
+                if all(u is None for u in t["units"]):
+                    del t["units"]
+    # Rows 24, 26, 31: artefacts
+    pid = (pub.get("id") or "").strip().lower() if isinstance(pub.get("id"), str) else None
+    for a in list(as_list(out.get("artefacts"))):
+        if not isinstance(a, dict):
+            continue
+        aid = a.get("id")
+        for i, col in enumerate(as_list(a.get("columns"))):
+            col = as_dict(col)
+            if "unit" in col and col["unit"] == definition_unit(out, col.get("variable")):
+                del col["unit"]
+                done.append(f"artefacts:{aid}.columns[{i}].unit removed (the unit of {col.get('variable')})")
+        if "underlying_data" in a:
+            if a.get("function") == "data_plot":
+                if a["underlying_data"] not in as_list(a.get("shows")):
+                    a["shows"] = as_list(a.get("shows")) + [a["underlying_data"]]
+                del a["underlying_data"]
+                done.append(f"artefacts:{aid}: underlying_data -> shows")
+            else:
+                todo.append(f"artefacts:{aid}: underlying_data names the data of a figure that is not a data_plot: "
+                            f"if the figure plots data, make it a data_plot that shows {a['underlying_data']}; "
+                            f"underlying_data is removed in v0.48")
+        uri = a.get("uri")
+        if a.get("kind") == "manuscript" and isinstance(uri, str) and PUBLISHED_URI.match(uri.strip()):
+            rest = json.dumps({k: v for k, v in out.items() if k != "artefacts"}) + json.dumps(
+                [x for x in as_list(out.get("artefacts")) if x is not a])
+            same = pid and pid in uri.strip().lower()
+            if same and f'"{aid}"' not in rest:
+                out["artefacts"].remove(a)
+                if not out["artefacts"]:
+                    del out["artefacts"]
+                done.append(f"artefacts:{aid} removed: the manuscript is the published paper study.published_as "
+                            f"names")
+            else:
+                todo.append(f"artefacts:{aid} names a published paper ({uri}): name it in study.published_as "
+                            f"{{id_type, id}}, and remove the artefact or give it the location of an unpublished "
+                            f"draft" + (f"; {aid} is cited elsewhere in the file: cite the paper instead" if same else ""))
 
 
 def registration_target(uri):

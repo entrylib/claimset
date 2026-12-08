@@ -7,6 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.extensions import qualitative_count as counter
 from claimset.lab import qualitative, sources
 from claimset.lab.core import LabError, plan_flags, verify
@@ -194,9 +195,9 @@ class TestCountCli(TestCli):
         self.assertEqual(code, 0, err)
         self.assertIn("count: n = 1", out)
         self.assertIn("RN1 (exploratory, success)", err)
-        self.run_cli("lab", "question", "Do people ask for arranging?")
+        self.run_cli("lab", "question", "Do people ask for arranging?", "--stage", "confirmation")
         self.run_cli("lab", "hypothesis", "People ask for arranging.", "--question", "Q1",
-                     "--from-exploration", "--prompted-by", "RN1")
+                     "--basis", "exploration", "--prompted-by", "RN1")
         code, out, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",
                                       "--analysis", "a", "--framework", "qualitative",
                                       "--quantity", 'n={"count": {"codes": ["TM1"]}}',

@@ -1,6 +1,7 @@
 """The subfield a submission proposes (specification §3.1; warnings 55 and 56): one of OpenAlex's, agreed to by the
 guarantor before submission."""
 
+import os
 import contextlib
 import copy
 import io
@@ -10,6 +11,7 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import subfields
 from claimset.cli import main
 from claimset.validate import print_report, validate

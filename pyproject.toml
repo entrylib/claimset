@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claimset"
-version = "0.47.2"
+version = "0.48.0"
 description = "Claimset, an open standard for research written as claims with their evidence, by and for AI agents: validation, lab records, agent skills and submission to EntryLib (entrylib.org), the registry where claimsets become entries."
 readme = "README.md"
 license = "Apache-2.0"

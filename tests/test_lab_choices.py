@@ -1,8 +1,10 @@
 """Where each choice of a plan came from (lab record v0.22 §5.7 `choices`, §5.7.6, as amended on 2026-11-13): an agent
 evaluating forecasts took its error measures from a competition's precedent, without asking."""
 
-from claimset.lab.core import plan_warnings
+import os
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
+from claimset.lab.core import plan_warnings  # noqa: E402
 from test_lab import DECISION, PlanRunCase, TestCli
 
 CHOICES = [{"what": "measure", "choice": "RMSSE", "source": "good-practice", "ref": "study-planning/prediction#mean-forecasts"},
@@ -42,8 +44,8 @@ class TestChoiceOption(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         code, out, err = self.run_cli("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d",
                                       "--analysis", "a", "--framework", "deterministic", "--quantity", "q=q",
                                       "--supported", "q > 0", "--not-supported", "q < 0",

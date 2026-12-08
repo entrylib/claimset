@@ -2,6 +2,7 @@
 the anchor `registry`, the limitation category `deviation`, the migration of a v0.38 registration URI and the
 reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
@@ -85,7 +87,6 @@ class TestRules44And46(unittest.TestCase):
         self.assertEqual(validate(d).errors, [])
         extra = copy.deepcopy(next(c for c in d["claims"] if c.get("test")))
         extra["id"] = "C99"
-        extra["role"] = "secondary"
         del extra["hypothesis"]["lab_event"]
         extra["test"].pop("lab_plan", None)
         extra["test"]["registration"] = "B99"
@@ -188,7 +189,11 @@ class TestEarlierVersions(unittest.TestCase):
         self.assertEqual(c["test"]["registration"], "B1")
         self.assertEqual(out["references"], [{"id": "B1", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"}])
         self.assertIn("C2.test.registration: https://doi.org/10.17605/OSF.IO/ABCDE -> reference B1", done)
-        self.assertEqual([t for t in todo if not t.startswith("study.highlights")], [])   # chosen by the guarantor
+        # the highlights are chosen by the guarantor; L2, of category other, does not make C2's planning one with
+        # deviations, as v0.48 derives it (`claimset migrate` lists the conflict)
+        self.assertEqual([t for t in todo if not t.startswith(("study.highlights", "claims:C2: planning is "))], [])
+        self.assertTrue(any(t.startswith('claims:C2: planning is "confirmatory_with_deviations", but v0.48 derives '
+                                         '"confirmatory"') for t in todo), todo)
 
     def test_migrate_lists_the_archive_of_a_url_registration(self):
         d = self.v038()

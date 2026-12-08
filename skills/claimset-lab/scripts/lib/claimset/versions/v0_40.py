@@ -1553,7 +1553,7 @@ def table_echo(c, support, by_id):
         named = {str(x).split(".")[1] for x in as_list(s.get("results")) if str(x).count(".") >= 1}
         for t in as_list(e.get("tables")):
             t = as_dict(t)
-            if named and t.get("id") not in named:
+            if named and _h(t.get("id")) not in named:
                 continue
             for row in as_list(t.get("rows")):
                 _numbers_in(as_dict(row).get("values"), cells)

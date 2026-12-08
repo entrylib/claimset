@@ -2,6 +2,7 @@
 warning 69): a model reading a table met its definitions by identifier only and had to look each up among the
 definitions, hundreds of lines away."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import views  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
@@ -70,7 +72,7 @@ class TestKey(unittest.TestCase):
         r["variable"], r["conditions"] = "D1", {"D2": "D3", "series": "M1 series 47"}
         text = render(d)
         self.assertIn("  E1.R1 D1 = 0.08", text)
-        line = text.split("  E1.R1 ")[1].splitlines()[1]
+        line = next(x for x in text.split("  E1.R1 ")[1].splitlines() if x.startswith("  key:"))   # under E1's results
         self.assertEqual(line, "  key: D1 MASE; D2 method M; D3 seasonal naive method")
 
     def test_no_key_without_identifiers(self):

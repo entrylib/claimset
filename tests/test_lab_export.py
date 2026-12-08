@@ -7,16 +7,18 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical
 from claimset.lab.export import export
 from claimset.lab.run import run_command
-from claimset.validate import validate as _validate
+from claimset.validate import claim_limitations, claim_planning, is_assumption, validate as _validate
 
 
 def validate(draft):
     """Validate a draft after the completion that export leaves to the writer: a setup on evidence whose plans
-    had none (rule 61), named by a definition of what was run."""
+    had none (rule 61), named by a definition of what was run; a novelty on a claim whose search of EntryLib the
+    record does not hold (L43)."""
     import copy
     d = copy.deepcopy(draft)
     if any(not e.get("setup") and e.get("profile") != "formal" for e in d.get("evidence") or []):
@@ -25,6 +27,9 @@ def validate(draft):
         for e in d["evidence"]:
             if not e.get("setup") and e.get("profile") != "formal":
                 e["setup"] = {"studied": ["D99"]}
+    for c in d.get("claims") or []:         # L43: the writer searched EntryLib and found no claim stating it
+        if not is_assumption(c):
+            c.setdefault("novelty", "no_prior_found")
     return _validate(d)
 
 from test_lab import PlanRunCase, TestCli
@@ -135,16 +140,22 @@ class TestMapping(ExportCase):
 
     def test_planning_labels(self):
         c1, c2, c3 = (self.claim(self.out, h) for h in (self.h, self.h2, self.h3))
-        self.assertEqual(c1["planning"], "confirmatory")
+        draft = self.out["draft"]
+        self.assertEqual(claim_planning(draft, c1), "confirmatory")
         self.assertEqual(c1["planned_at"], self.lab.state().get(self.pl)["at"])
         self.assertEqual(c1["planned_at_anchor"], "none")
-        self.assertEqual(c2["planning"], "confirmatory_with_deviations")
-        self.assertEqual(c3["planning"], "exploratory")
+        self.assertEqual(claim_planning(draft, c2), "confirmatory_with_deviations")
+        self.assertEqual(claim_planning(draft, c3), "exploratory")
+        for c in (c1, c2, c3):                      # derived, never written (claimset v0.48 §3.3.3)
+            self.assertNotIn("planning", c)
         self.assertNotIn("planned_at", c3)
 
     def test_deviation_becomes_limitation(self):
         c2 = self.claim(self.out, self.h2)
-        lim = next(l for l in self.out["draft"]["limitations"] if l["id"] in c2["limitations"])
+        self.assertNotIn("limitations", c2)         # named once, by the limitation's `affects` (claimset v0.48)
+        lim = next(l for l in self.out["draft"]["limitations"]
+                   if l["id"] in claim_limitations(self.out["draft"], c2))
+        self.assertEqual(lim["category"], "deviation")
         self.assertIn(self.rn2, lim["statement"])
         self.assertIn("Data gap.", lim["statement"])
         self.assertEqual(lim["affects"], [c2["id"]])
@@ -160,11 +171,18 @@ class TestMapping(ExportCase):
 
     def test_exploration_counts(self):
         ex = self.out["draft"]["study"]["exploration"]
-        self.assertEqual(ex["hypotheses"], {"total": 6, "supported": 1, "not_supported": 1, "inconclusive": 1,
+        self.assertEqual(ex["hypotheses"], {"supported": 1, "not_supported": 1, "inconclusive": 1,
                                             "revised": 1, "abandoned": 2, "open": 0, "from_exploration": 0})
-        self.assertEqual(ex["tests"], {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
-        self.assertEqual(ex["runs"], {"total": 4, "confirmatory": 2, "exploratory": 2, "failed": 1})
-        self.assertEqual(ex["questions"], 1)
+        self.assertNotIn("tests", ex)               # claimset v0.48: counted from the claims, no totals
+        self.assertEqual(ex["runs"], {"confirmatory": 2, "exploratory": 2, "failed": 1})
+        self.assertNotIn("questions", ex)
+        self.assertEqual([x["question"] for x in ex["stages"]], [self.q])
+        from claimset.validate import exploration_counts
+        counted = exploration_counts(self.out["draft"])
+        self.assertEqual(counted["hypotheses"]["total"], 6)
+        self.assertEqual(counted["tests"], {"total": 2, "supported": 1, "not_supported": 1, "inconclusive": 0})
+        self.assertEqual(counted["runs"]["total"], 4)
+        self.assertEqual(counted["questions"], 1)
         lab_art = next(a for a in self.out["draft"]["artefacts"] if a["id"] == ex["lab_record"])
         self.assertEqual(lab_art["kind"], "lab_record")
         self.assertTrue(lab_art["version"].startswith("sha256:"))
@@ -194,7 +212,6 @@ class TestMapping(ExportCase):
         human = next(c for c in draft["contributors"] if c["type"] == "human")
         human["positions"] = ["supervisor", "guarantor"]
         c1 = self.claim(self.out, self.h)
-        c1["role"] = "principal"
         c1["about"] = {"subject": "X", "relation": "improves", "object": "Y", "comparator": None,
                        "conditions": ["monthly data"]}
         draft["study"]["contributions"] = [c1["id"]]
@@ -278,7 +295,6 @@ class TestTerms(ExportCase):
         draft["study"]["licence"] = "CC-BY-4.0"
         next(c for c in draft["contributors"] if c["type"] == "human")["positions"] = ["supervisor", "guarantor"]
         c = self.claim(self.out, self.hx)
-        c["role"] = "principal"
         draft["study"]["contributions"] = [c["id"]]
         rep = validate(draft)
         self.assertEqual([e for e in rep.errors if e["rule"] in ("61", "63", "64")], [])
@@ -338,7 +354,8 @@ class TestDetails(ExportCase):
         rn, rs = self.run_(0.1, "m", plan=pl)
         self.status(self.h, "supported", rs)
         self.status(other, "supported", rs, plan=pl)
-        self.assertEqual(self.claim(export(self.lab), self.h)["planning"], "exploratory")
+        out = export(self.lab)
+        self.assertEqual(claim_planning(out["draft"], self.claim(out, self.h)), "exploratory")
 
     def test_checks_follow_their_targets(self):
         checker = self.lab.append("actor", {"kind": "agent", "name": "Checker",
@@ -456,7 +473,7 @@ class TestReviewFindings(ExportCase):
         self.lab.merge(self.human)
         out = export(self.lab)
         c = self.claim(out, self.h)
-        self.assertEqual(c["planning"], "confirmatory")
+        self.assertEqual(claim_planning(out["draft"], c), "confirmatory")
         self.assertEqual(c["test"]["lab_plan"], pl)
         self.assertTrue(pl.startswith(self.agent + "."))
 
@@ -510,7 +527,7 @@ class TestReviewFindings(ExportCase):
         self.status(self.h, "supported", rs, plan=pl)
         withhold(self, pl, "commercial")
         out = export(self.lab)
-        self.assertEqual(self.claim(out, self.h)["planning"], "exploratory")
+        self.assertEqual(claim_planning(out["draft"], self.claim(out, self.h)), "exploratory")
 
 
 @unittest.skipUnless(HAVE_GIT, "git is not installed")
@@ -539,7 +556,7 @@ class TestPinnedLabRecord(unittest.TestCase):
             make_repo(tmp)
             lab = Lab.create(Path(tmp) / "lab", "Study", repository="https://github.com/o/r")
             human = lab.append("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"}, by="AC1")["id"]
-            q = lab.append("question", {"text": "Q?"}, by=human)["id"]
+            q = lab.append("question", {"text": "Q?", "stage": "exploration"}, by=human)["id"]
             h = lab.append("hypothesis", {"statement": "H.", "question": q, "origin": "a_priori"}, by=human)["id"]
             lab.append("status", {"target": h, "to": "abandoned", "rationale": "out of scope"}, by=human)
             anchor_mod.save_config(lab, {"anchor": {"service": "git_remote", "remote": "origin",
@@ -561,8 +578,8 @@ class TestExportCli(TestCli):
         self.run_cli("lab", "init", "--title", "Study", "--repository", "https://example.org/repo")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         self.run_cli("lab", "status", "H1", "abandoned", "--why", "out of scope")
         out_file = Path(self.tmp.name) / "draft.json"
         code, out, err = self.run_cli("lab", "export", "-o", str(out_file))
@@ -598,10 +615,12 @@ class TestExportCheck(TestMapping):
         from claimset.lab.export import check
         doc = copy.deepcopy(self.out["draft"])
         c = next(x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") == self.h)
-        c["planning"] = "exploratory"
         c["test"]["supported"] = "something else"
+        doc["limitations"].append({"id": "L99", "category": "deviation", "statement": "Not as planned.",
+                                   "affects": [c["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
         found = check(self.lab, doc)
-        self.assertTrue(any(f.startswith(f"{c['id']}.planning is \"exploratory\"") for f in found), found)
+        self.assertTrue(any(f.startswith(f"{c['id']}.planning is \"confirmatory_with_deviations\"")
+                            for f in found), found)
         self.assertTrue(any(".test.supported is" in f for f in found), found)
         doc = copy.deepcopy(self.out["draft"])
         doc["claims"] = [x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") != self.h2]
@@ -645,7 +664,7 @@ class TestPlanningOfExploratoryClaims(ExportCase):
         self.status(self.h, "supported", rs)
         out = export(self.lab)
         c = self.claim(out, self.h)
-        self.assertEqual(c["planning"], "exploratory")
+        self.assertEqual(claim_planning(out["draft"], c), "exploratory")
         self.assertEqual(c["exploration"], {"lab_plan": pl})
         self.assertEqual(c["planned_at"], self.lab.state().get(pl)["at"])
         self.assertEqual(c["planned_at_anchor"], "none")
@@ -668,7 +687,7 @@ class TestPlanningOfExploratoryClaims(ExportCase):
         self.status(self.h, "supported", rs)
         out = export(self.lab)
         c = self.claim(out, self.h)
-        self.assertEqual(c["planning"], "exploratory")
+        self.assertEqual(claim_planning(out["draft"], c), "exploratory")
         self.assertEqual(c["planning_changed"]["from"], "confirmatory")
         self.assertIn("no run was made under it as planned", c["planning_changed"]["reason"])
         self.assertEqual([e for e in validate(out["draft"]).errors if e["rule"] == "111"], [])

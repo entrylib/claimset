@@ -12,12 +12,14 @@ import os
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import draft as _draft
 from claimset.lab import nextstep
 from claimset.lab.core import LabError
 from claimset.lab.export import check as export_check
 from claimset.lab.export import export
 from claimset.render import render
+from claimset import validate as _cv
 from claimset.validate import validate as _validate
 
 from test_lab import LabCase, TestCli
@@ -31,6 +33,8 @@ FORMAL = {"framework": "formal", "supported": "The proof is complete and an inde
 
 class TestDrafts(LabCase):
     def draft(self, etype, body, supersedes=None, name="plan"):
+        if etype == "hypothesis" and "basis" not in body:          # its question is in confirmation (LabCase.add)
+            body = {**body, "basis": {"kind": "brief"}}
         return _draft.add(self.lab, name, etype, body, self.agent, supersedes)[0]["id"]
 
     def drafted(self, name="plan"):
@@ -156,7 +160,7 @@ class TestDraftCli(TestCli):
         self.assertEqual((code, out), (0, "Q1 (draft plan; not recorded)"))
         self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--draft", "plan")
         code, out, _ = self.run_cli("lab", "draft", "show", "plan")
-        self.assertIn("Q1  Question: Does X help?", out)
+        self.assertIn("Q1  Question (exploration): Does X help?", out)
         self.assertIn("H1  Hypothesis (a priori; question Q1): X helps.", out)
         self.assertEqual(self.run_cli("lab", "draft", "list")[1], "plan: 2 drafted events")
         self.assertEqual(self.run_cli("lab", "draft", "check", "plan")[0], 0)
@@ -209,7 +213,8 @@ class TestFormalExport(ExportCase):
                                (self.dropped, self.pl1, "inconclusive", "abandoned", None)])
         self.assertIn(f"decided again under {self.pl2}", exp["not_claimed"][0]["why"])
         self.assertEqual(exp["not_claimed"][1]["why"], "Merged into the main result as its part (b).")
-        self.assertEqual(exp["tests"], {"total": 4, "supported": 2, "not_supported": 0, "inconclusive": 2})
+        self.assertEqual(_cv.exploration_counts(self.out["draft"])["tests"],
+                         {"total": 4, "supported": 2, "not_supported": 0, "inconclusive": 2})
         self.assertFalse([e for e in validate(self.out["draft"]).errors if e["rule"] in ("45", "46", "99")])
 
     def test_the_reading_view_names_them(self):

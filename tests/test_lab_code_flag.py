@@ -3,12 +3,14 @@
 afterwards records a newer commit although no code changed. Only the record's own paths are left out of the
 comparison: its folder now and the folders its relocations moved it from; the code moved with it is code."""
 
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.core import Lab, plan_flags, verify
 
 from test_lab import DECISION, run_body, ticking_clock
@@ -42,9 +44,9 @@ class TestCodeChangedAfterPlan(unittest.TestCase):
         self.agent = self.lab.append("actor", {"kind": "agent", "name": "A",
                                                "models": [{"provider": "P", "name": "M", "version": "1"}]},
                                      by=human)["id"]
-        q = self.lab.append("question", {"text": "Q?"}, by=self.agent)["id"]
-        self.h = self.lab.append("hypothesis", {"statement": "X helps.", "question": q, "origin": "a_priori"},
-                                 by=self.agent)["id"]
+        q = self.lab.append("question", {"text": "Q?", "stage": "confirmation"}, by=self.agent)["id"]
+        self.h = self.lab.append("hypothesis", {"statement": "X helps.", "question": q, "origin": "a_priori",
+                                                "basis": {"kind": "brief"}}, by=self.agent)["id"]
         self.plan_commit = self.commit("code and record before the plan")
         self.pl = self.lab.append("plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "d",
                                            "analysis": "a", "decision": DECISION, "code_version": self.plan_commit,

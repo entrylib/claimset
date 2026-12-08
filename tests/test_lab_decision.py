@@ -6,10 +6,12 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import decision as dec
 from claimset.lab.core import GENESIS_PREV, Lab, LabError, State, canonical, content_hash, verify
 from claimset.lab.export import export
 from claimset.lab.run import run_command
+from claimset import validate as _cv
 from claimset.validate import validate
 
 from test_lab import LabCase, TestCli, legacy, ticking_clock
@@ -205,7 +207,8 @@ class TestReporting(RuleCase):
         self.assertIn("verdict is not recorded", cm.exception.message)
         self.verdict_status("not_supported", crs, pl)
         [claim] = self.claims()
-        self.assertEqual((claim["hypothesis"]["outcome"], claim["planning"]), ("not_supported", "confirmatory"))
+        self.assertEqual((claim["hypothesis"]["outcome"], _cv.derived_planning({}, claim)),
+                         ("not_supported", "confirmatory"))
 
     def test_abandoning_does_not_hide_a_test_that_ran(self):
         pl = self.plan()
@@ -217,7 +220,7 @@ class TestReporting(RuleCase):
         out = export(self.lab)
         self.assertEqual([c["hypothesis"]["outcome"] for c in out["draft"]["claims"]], ["not_supported"])
         self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["abandoned"], 1)
-        self.assertEqual(out["draft"]["study"]["exploration"]["tests"]["not_supported"], 1)
+        self.assertEqual(_cv.exploration_counts(out["draft"])["tests"]["not_supported"], 1)
 
     def test_retest_reports_both_verdicts(self):
         pl1 = self.plan()
@@ -230,7 +233,7 @@ class TestReporting(RuleCase):
         self.assertEqual([(c["hypothesis"]["outcome"], c["test"]["lab_plan"]) for c in claims],
                          [("inconclusive", pl1), ("supported", pl2)])
         out = export(self.lab)
-        self.assertEqual(out["draft"]["study"]["exploration"]["tests"],
+        self.assertEqual(_cv.exploration_counts(out["draft"])["tests"],
                          {"total": 2, "supported": 1, "not_supported": 0, "inconclusive": 1})
         self.assertFalse([e for e in validate(out["draft"]).errors if e["rule"] in ("45", "46", "47")])
 
@@ -273,7 +276,8 @@ class TestReporting(RuleCase):
         self.refused("L17", self.verdict_status, "supported", rs, pl)
         self.verdict_status("supported", rs, pl, rule="supported")
         [claim] = self.claims()
-        self.assertEqual(claim["test"]["verdict"], "judged")
+        self.assertNotIn("verdict", claim["test"])          # v0.48: text rules give a judged verdict
+        self.assertEqual(_cv.test_verdict(claim["test"]), "judged")
 
 
 class TestVerdicts(RuleCase):
@@ -437,8 +441,8 @@ class TestCliRules(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "human", "--name", "R")
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.run_cli("lab", "question", "Q?")
-        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1")
+        self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
+        self.run_cli("lab", "hypothesis", "H.", "--question", "Q1", "--basis", "brief")
         rule_file = Path(self.tmp.name) / "rule.json"
         rule_file.write_text(json.dumps({"framework": "frequentist", "parameters": {"test": "t", "sides": "greater",
                                                                                     "correction": "none"}}))

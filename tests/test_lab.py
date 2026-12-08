@@ -10,6 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.lab import core
 from claimset.lab.core import GENESIS_PREV, Lab, LabError, header_hash, verify
@@ -52,8 +53,19 @@ class LabCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def add(self, etype, body, by=None, supersedes=None):
-        """Write an event as the tool does: in the record's forms, declaring the extensions it needs."""
+        """Write an event as the tool does: in the record's forms, declaring the extensions it needs. In a record
+        begun under lab record v0.25 or later, a question is recorded in confirmation and a hypothesis rests on the
+        brief (or, suggested by the exploration, on it), unless the test gives `stage` or `basis` (None: none):
+        most tests are of planned tests (§5.3, §5.4)."""
         from claimset.lab.core import record_forms
+        if self.lab.state().v025:
+            from claimset.lab.core import question_stage
+            body = dict(body)
+            if etype == "question":
+                body.setdefault("stage", question_stage(self.lab.state(), supersedes) if supersedes else "confirmation")
+            if etype == "hypothesis" and "basis" not in body:
+                body["basis"] = {"kind": "exploration" if body.get("origin") == "from_exploration" else "brief"}
+            body = {k: v for k, v in body.items() if v is not None}
         body, needs = record_forms(self.lab.state(), etype, body)
         for name in sorted(needs - set(self.lab.state().extensions)):
             from claimset import extensions
@@ -385,10 +397,10 @@ class TestCli(unittest.TestCase):
                                     "--model", "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
         self.assertEqual(out, "AC2")
         os.environ["CLAIMSET_ACTOR"] = "AC2"
-        self.assertEqual(self.run_cli("lab", "question", "Does X help?")[1], "Q1")
+        self.assertEqual(self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation")[1], "Q1")
         self.assertEqual(self.run_cli("lab", "note", "pilot")[1], "NT1")
         self.assertEqual(self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1",
-                                      "--from-exploration", "--prompted-by", "NT1")[1], "H1")
+                                      "--basis", "exploration", "--prompted-by", "NT1")[1], "H1")
         code, _, err = self.run_cli("lab", "status", "H1", "supported", "--why", "pilot", "--evidence", "NT1")
         self.assertEqual(code, 1)
         self.assertIn("[L6]", err)
@@ -405,7 +417,7 @@ class TestCli(unittest.TestCase):
 
     def test_write_requires_actor(self):
         self.run_cli("lab", "init", "--title", "Study")
-        code, _, err = self.run_cli("lab", "question", "Q?")
+        code, _, err = self.run_cli("lab", "question", "Q?", "--stage", "confirmation")
         self.assertEqual(code, 1)
         self.assertIn("CLAIMSET_ACTOR", err)
 
