@@ -3,7 +3,7 @@ crash (rule 86 as the last resort), a percentage in a statement matches a value 
 digits are not numbers (warning 17), and warning 13 reads the assessment rationale (errata of 2026-11-12); a
 recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13); a table ID that is a
 list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
-2026-12-08)."""
+2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08)."""
 
 import copy
 import json
@@ -257,3 +257,39 @@ class TestSubfieldInTheSkillsCopy(unittest.TestCase):
                 out = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertNotIn("Traceback", out.stderr, v)
             self.assertIn("Statistics and Probability", out.stdout + out.stderr, v)
+
+
+LAB_VERSIONS = sorted((p.stem.split("-v")[1] for p in (ROOT / "spec").glob("lab-record-v*.md")),
+                      key=lambda v: tuple(map(int, v.split("."))))
+
+
+def _deviation_test(version):
+    def test(self):
+        from test_lab_export import rule
+        pl = self.plan(hypotheses=[self.h], decision=rule("weekly"))
+        rn, rs = self.run_(-0.004, "weekly", plan=pl)
+        self.add("deviation", {"plan": pl, "run": rn, "text": "Used 900 series.", "reason": "Data gap."})
+        self.status(self.h, "not_supported", rs, plan=pl)
+        draft = export(self.lab)["draft"]
+        c = self.claim({"draft": draft}, self.h)
+        lims = [x for x in draft["limitations"] if c["id"] in x["affects"]]
+        self.assertEqual([x["category"] for x in lims], ["deviation"], version)
+        self.assertNotIn("34", {w["rule"] for w in validate(draft).warnings}, version)
+    test.lab_spec_version = version
+    return test
+
+
+try:
+    from test_lab_export import ExportCase
+    from claimset.lab.export import export
+except ImportError:                                    # run alone, outside the tests folder
+    ExportCase = None
+
+if ExportCase is not None:
+    class TestDeviationLimitationCategory(ExportCase):
+        """Lab export wrote the limitation a deviation gives with category `analytic_flexibility`, so every exported
+        claim with a deviation drew warning 34 (lab record erratum of 2026-12-08). It writes `deviation`, for records
+        of every lab record version."""
+
+    for _v in LAB_VERSIONS:
+        setattr(TestDeviationLimitationCategory, f"test_v{_v.replace('.', '_')}", _deviation_test(_v))

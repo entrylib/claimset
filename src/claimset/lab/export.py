@@ -620,7 +620,7 @@ class _Exporter:
     def add_deviation_limitation(self, claim, run, plan_version, dv):
         lid = f"L{len(self.limitations) + 1}"
         self.limitations.append({
-            "id": lid, "category": "analytic_flexibility",
+            "id": lid, "category": "deviation",
             "statement": f"Lab run {run['id']} deviated from plan {plan_version['id']}: {dv['body'].get('text')} "
                          f"Reason: {dv['body'].get('reason')}",
             "affects": [claim["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
