@@ -773,6 +773,8 @@ class TestLabAnswersAReview(RecordCase):
         out = export(Lab(self.lab))
         claim = next(c for c in out["draft"]["claims"] if c.get("test"))
         self.assertEqual(claim["test"]["addresses"], [cid])
+        self.assertEqual(claim["hypothesis"]["basis"], {"kind": "review"})    # the comment is the test's addresses
+        self.assertNotIn("hypothesis.basis", json.dumps(out["completion"]))
         response, todo = rv.respond(self.record(), self.v2, lab=self.lab / "lab.jsonl")
         entry = next(e for e in response["entries"] if e["comment"] == cid)
         self.assertEqual(entry["response"], "rebutted")

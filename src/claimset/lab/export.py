@@ -1669,6 +1669,16 @@ class _Exporter:
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
                 ref = hyp["basis"].get("ref")
+                if hyp["basis"].get("kind") == "review" and "ref" in hyp["basis"]:
+                    # The comment a test answers is named once, in its addresses (claimset v0.48 §3.3.3).
+                    del hyp["basis"]["ref"]
+                    addressed = _claimset.as_list((c.get("test") or {}).get("addresses"))
+                    if not any(a == ref or (isinstance(a, str) and isinstance(ref, str) and a.endswith("/" + ref))
+                               for a in addressed):
+                        self.todo(f"claims.{c['id']}.hypothesis.basis", f"its basis names the review comment "
+                                                                        f"{ref}, which the test's plan does not "
+                                                                        f"address: name it in the plan's addresses")
+                    continue
                 item = self.cited_of(ref)
                 if item is not None and "#C" in item["target"]:     # a claim of an entry: by its ID (§3.15)
                     hyp["basis"]["ref"] = self.cite(item)

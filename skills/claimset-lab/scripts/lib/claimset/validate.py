@@ -2227,6 +2227,9 @@ def check_stage_v048(r, c, w):
             r.err("115", f"{w}.hypothesis.basis.{f}", "non-empty text")
     if b.get("kind") == "other" and not (isinstance(b.get("text"), str) and b["text"].strip()):
         r.err("115", f"{w}.hypothesis.basis.text", "a basis of kind other says in words what the hypothesis rests on")
+    if b.get("kind") == "review" and "ref" in b:
+        r.err("115", f"{w}.hypothesis.basis.ref", "a basis of kind review names no comment: the review comment the "
+                                                  "test answers is named once, in the test's addresses (§3.3.3)")
 
 
 def check_stages(r, exp):
