@@ -524,8 +524,11 @@ def cmd_capture(args):
         event = _sources.cite(lab, by, args.cite, words=words or None)
         _emit(args, event)
         kind = "claim" if "#C" in args.cite else "definition"
-        print(f"claimset: next: {'name ' + event['id'] + ' as a premise of the hypothesis that rests on it (claimset lab status … --evidence ' + event['id'] + '), or as its basis (--basis literature --basis-ref ' + event['id'] + ')' if kind == 'claim' else 'record the term as the entry defines it: claimset lab term "<term>" --kind <kind> --source ' + event['id']}; "
-              f"export cites it as published, by its versioned ID", file=sys.stderr)
+        eid = event["id"]
+        step = (f"name {eid} as a premise of the hypothesis that rests on it (claimset lab status … --evidence {eid}), "
+                f"or as its basis (--basis literature --basis-ref {eid})" if kind == "claim" else
+                f'record the term as the entry defines it: claimset lab term "<term>" --kind <kind> --source {eid}')
+        print(f"claimset: next: {step}; export cites it as published, by its versioned ID", file=sys.stderr)
         _auto_anchor(lab, event)
         return 0
     if words:
