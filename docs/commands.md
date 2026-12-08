@@ -43,6 +43,16 @@ The report lists errors (the file is rejected), warnings (accepted and recorded)
 
 `claimset migrate` brings a file to the current specification. It makes the changes that need no judgement, then validates the file under the version it declared and the migrated file under the current one, and reports the difference: **must change** (errors the current version raises that the file did not have), **should change** (new warnings), **to decide** (what no rule checks, such as assumptions a claim no longer inherits), and what the file **already** had under its own version. To v0.48, where each fact is written once, it removes each value other fields determine (a claim's `role`, `planning`, `limitations`, `verification`, a test's `verdict`, `study.origin`, a model's `weights`, the exploration's totals) when it agrees with them, moves fields that v0.48 writes elsewhere (`study.corrections`, results, `shows`), and lists under **to decide** every value that disagrees with what is derived, with what to change: a claim marked supporting that no principal claim rests on, a confirmatory claim whose test names no plan. It exits with 1 while the migrated file has errors; `--json` gives the report to an agent. A published file is refused, as published versions never change; a correction or revision submission, which names the claimset in `entry.id` without the fields the platform assigns, is migrated like any other file.
 
+### Citing what EntryLib publishes
+
+```
+claimset search "scaled error scale-free"      # the claims published on EntryLib matching the words
+claimset search "…" --json --limit 20          # as JSON, each {target, name, statement, entry_title, score, url}
+claimset search --cite entrylib:2026.000013@v6#C4   # the cited_claims entry for one versioned ID (…#D5: cited_definitions)
+```
+
+Before stating a claim, search the claims published on EntryLib for one that states it (spec §3.7, §3.15). Each result is named by its versioned ID, with its name, statement and Support score. A claim the study rests on is cited, not restated: list it in `cited_claims` (`--cite` prints the entry, its words copied from that version) and name it in the `depends_on` of the claims that rest on it; a definition used as published goes in `cited_definitions`, marked `[[2026.000013@v6#D5:weight]]`. A claim that states nearly the same is related, with a note on how the claim differs. Only the words searched and the IDs read are sent. Without the network (a sandbox), the command says so and how to search by hand: on https://entrylib.org or with its MCP tool `search_claims`, pasting back the versioned IDs.
+
 `claimset correct` starts a correction from the published file of the current version (a new version that answers unresolved review comments is a revision, started with `claimset revision start`, which writes its file the same way): it removes the fields the platform assigns, keeps `entry.id`, records the version in `entry.based_on` (spec §9, rule 107) and migrates the file to the current specification. The platform refuses a correction or revision whose `based_on` is not the current version, because its difference from the current version would undo the versions in between.
 
 ## Submitting to EntryLib

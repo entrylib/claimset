@@ -443,6 +443,30 @@ def _cmd_score(args):
     return 0 if out["valid"] else 1
 
 
+def _cmd_search(args):
+    from . import search as _search
+    from .submit import SubmitError
+    try:
+        if args.cite:
+            out = _search.fetch_cited(args.cite, args.portal)
+            key = "cited_claims" if _search.TARGET.match(args.cite.strip())["kind"] == "C" else "cited_definitions"
+            print(json.dumps(out, indent=1, ensure_ascii=False) if args.json else
+                  f"Add to {key} (copied from the published version):\n{json.dumps(out, ensure_ascii=False)}")
+            return 0
+        words = " ".join(args.words)
+        if not words.strip():
+            print("error: give the words to search for, or --cite <versioned ID>", file=sys.stderr)
+            return 2
+        found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+    except (_search.SearchError, SubmitError) as exc:
+        print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
+              file=sys.stdout if args.json else sys.stderr)
+        return 2
+    print(json.dumps({"query": words, "results": found}, indent=1, ensure_ascii=False) if args.json
+          else _search.describe(found, words))
+    return 0
+
+
 def _cmd_status(args):
     from . import submit as _submit
     record = _submit.load_record(args.submission)
@@ -543,6 +567,19 @@ def build_parser():
                                      "https://entrylib.org)")
     sc.add_argument("--json", action="store_true", help="the scores as JSON")
     sc.set_defaults(func=_cmd_score)
+
+    se = sub.add_parser("search", help="the claims published on EntryLib that match some words, each by its versioned "
+                                       "ID with its name, statement and score: search before stating a claim, and "
+                                       "cite what an entry states instead of restating it (spec §3.15)")
+    se.add_argument("words", nargs="*", help="what to search for: words, \"a phrase\", or, -word")
+    se.add_argument("--cite", metavar="ID", help="instead of searching: the cited_claims or cited_definitions entry "
+                                                 "for a versioned ID (entrylib:2026.000013@v6#C4 or …#D5), its words "
+                                                 "copied from that version")
+    se.add_argument("--limit", type=int, default=10, help="at most this many claims (default 10, at most 50)")
+    se.add_argument("--no-scores", action="store_true", help="do not read the claims' scores")
+    se.add_argument("--portal", help="the platform searched (default: $CLAIMSET_PORTAL, else https://entrylib.org)")
+    se.add_argument("--json", action="store_true", help="the results as JSON")
+    se.set_defaults(func=_cmd_search)
 
     ln = sub.add_parser("lean", help="before submitting: candidates for text a reader does not need (repeats, "
                                      "duplicate relations, unused definitions and references, additions to a "
