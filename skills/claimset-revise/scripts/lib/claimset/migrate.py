@@ -37,7 +37,7 @@ Only what is mechanical is changed:
   `warrant` its argument support names, an axiom's `check`) are removed when they agree with what is derived, and
   listed, kept, when they do not: the writer decides. A claim's `limitations` are merged into the limitations'
   `affects`; both lists of corrections become `study.corrections`; `covers.questions` becomes `stages`; a figure's
-  `underlying_data` moves into `shows`; a quant estimate written in the evidence's own fields becomes a result; a
+  `underlying_data` moves into `shows`, which drops the results read off the figure (`read_from`); a quant estimate written in the evidence's own fields becomes a result; a
   manuscript that is the published paper is removed. A limitation lab export wrote for a deviation with category
   `analytic_flexibility` gets category `deviation` (lab record erratum of 2026-12-08). A claim that cited the
   estimate of evidence that holds nothing else cites its one result. A claim of an entry is not `cited` support
@@ -60,7 +60,7 @@ import re
 
 from .validate import (ENTRY_FIELDS, MAX_SHORT_CHARS, OLD_SETUP_ROLES, SCHEMA_VERSION, _named_definitions, as_dict,
                        as_list, claimset_text, claim_role, entry_of, field_path, shorten_term, study_of,
-                       bind_quantity, bindable, inherited_assumptions, test_verdict)
+                       bind_quantity, bindable, inherited_assumptions, read_off, test_verdict)
 
 
 def _is_assumption(claim):
@@ -592,6 +592,14 @@ def written_once(out, done, todo):
                 todo.append(f"artefacts:{aid}: underlying_data names the data of a figure that is not a data_plot: "
                             f"if the figure plots data, make it a data_plot that shows {a['underlying_data']}; "
                             f"underlying_data is removed in v0.48")
+        read = set(read_off(out, aid)) if a.get("kind") == "figure" else set()
+        repeated = [x for x in as_list(a.get("shows")) if x in read]
+        if repeated:
+            a["shows"] = [x for x in as_list(a.get("shows")) if x not in read]
+            if not a["shows"]:
+                del a["shows"]
+            done.append(f"artefacts:{aid}.shows: {', '.join(repeated)} removed (read off the figure: its read_from "
+                        f"names it)")
         uri = a.get("uri")
         if a.get("kind") == "manuscript" and isinstance(uri, str) and PUBLISHED_URI.match(uri.strip()):
             rest = json.dumps({k: v for k, v in out.items() if k != "artefacts"}) + json.dumps(

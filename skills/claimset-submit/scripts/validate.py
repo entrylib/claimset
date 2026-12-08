@@ -3549,7 +3549,7 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
         a = as_dict(a)
         if a.get("kind") != "figure":
             continue
-        if a.get("function") == "data_plot" and not a.get("shows"):
+        if a.get("function") == "data_plot" and not figure_shows({"evidence": coll["evidence"]}, a):
             r.warn("W30", f"artefacts:{a.get('id')}", "a data plot that names neither the observations it shows nor "
                                                       "the data it is drawn from (shows): record its values as "
                                                       "observations")
@@ -3725,7 +3725,7 @@ def check_interpreted(r, claims, evidence, artefacts):
     for a in map(as_dict, artefacts):
         if a.get("kind") != "figure" or a.get("function") not in ("data_plot", "specimen") or not isinstance(a.get("id"), str):
             continue
-        shows = {str(x) for x in as_list(a.get("shows"))}
+        shows = set(figure_shows({"evidence": evidence}, a))
         if a["id"] in cited_artefacts or shows & cited_refs \
                 or any(x.split(".")[0] in whole or ".".join(x.split(".")[:2]) in cited_tables for x in shows):
             continue
@@ -4879,6 +4879,28 @@ def figure_data(a):
     return out
 
 
+def read_off(doc, aid):
+    """The results read off an artefact (§3.4, `read_from`), as references `E2.R1`, in the order of the file."""
+    out = []
+    for e in as_list(as_dict(doc).get("evidence")):
+        e = as_dict(e)
+        for x in as_list(e.get("results")):
+            x = as_dict(x)
+            if as_dict(x.get("read_from")).get("artefact") == aid and isinstance(e.get("id"), str) \
+                    and isinstance(x.get("id"), str):
+                out.append(f"{e['id']}.{x['id']}")
+    return out
+
+
+def figure_shows(doc, a):
+    """What a figure shows (§3.6): the observations its `shows` names and the results read off it (`read_from`).
+    From v0.48 `shows` names only the former (rule 67); a file before v0.48 may name a result in both, given once
+    here."""
+    a = as_dict(a)
+    out = [x for x in as_list(a.get("shows")) if isinstance(x, str)]
+    return out + [x for x in read_off(doc, a.get("id")) if x not in out]
+
+
 def evidence_preregistered(doc, e):
     """Whether an evidence object's analysis was registered before the data were seen (§3.4): from v0.48, whether a
     claim citing it names a registration in its `test` or `estimate`; in earlier files, its `preregistered`."""
@@ -5344,6 +5366,14 @@ def check_written_once(r, doc, published, ids):
     check_removed_v048(r, doc)
     check_corrections_v048(r, doc, ids)
     check_units_v048(r, doc)
+    for a in as_list(doc.get("artefacts")):
+        a = as_dict(a)
+        read = set(read_off(doc, a.get("id"))) if a.get("kind") == "figure" else set()
+        for x in as_list(a.get("shows")) if read else ():
+            if x in read:
+                r.err("67", f"artefacts:{a.get('id')}.shows", f"{x} is read off the figure (its read_from names "
+                                                               f"{a.get('id')}), which shows it already: remove it "
+                                                               f"from shows (from v0.48, §3.6)")
     for c in as_list(doc.get("claims")):
         c = as_dict(c)
         w = f"claims:{c.get('id')}"
@@ -5442,8 +5472,12 @@ def with_derived_values(doc, validating=False):
             if any(units):
                 t["units"] = units
     for a in as_list(out.get("artefacts")):
-        if isinstance(a, dict) and validating:
+        if not isinstance(a, dict):
+            continue
+        if validating:
             a.pop("underlying_data", None)
+        if a.get("kind") == "figure" and a.get("function") == "data_plot" and read_off(out, a.get("id")):
+            a["shows"] = figure_shows(out, a)        # what is read off it, which shows does not repeat (rule 67)
     return out
 
 
@@ -5995,7 +6029,7 @@ def compute_verifiability(c, by_id, read_from=frozenset()):
             if a.get("function") == "specimen":
                 if aid not in read_from:
                     flags.add("figure_without_data")
-            elif not as_list(a.get("shows")):
+            elif not as_list(a.get("shows")) and aid not in read_from:     # read off it: it shows that (§3.6)
                 flags.add("figure_without_data")
 
     if any(l in WITHHELD_LEVELS for l in levels):
