@@ -661,15 +661,15 @@ class TestNothingToAnswer(RecordCase):
         self.assertEqual(code, 0)
         draft = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(draft["entry"]["id"], DOI)
-        self.assertEqual(draft["entry"]["based_on"], V1)
+        self.assertNotIn("based_on", draft["entry"])         # the response's revises.version names V1 (claimset §9)
         self.assertNotIn("correction_reason", draft["entry"])
         self.assertEqual(validate(draft, revision=True).errors, [])
         response = json.loads((out.parent / "response.json").read_text(encoding="utf-8"))
         self.assertEqual(response["schema_version"], rv.RESPONSE_VERSION)
         self.assertEqual(sorted(e["comment"] for e in response["entries"]),
                          [f"{V1}/RV1.c1", f"{V1}/RV1.c2", f"{V1}/RV1.c3"])
-        self.assertEqual(response["other_changes"],
-                         [{"path": "entry.based_on", "reason": "the version this revision is made from"}])
+        self.assertEqual(response["revises"]["version"], V1)
+        self.assertEqual(response["other_changes"], [])
         self.assertIn("a revision of", stdout)
         self.assertIn("claimset revision check", stdout)
         self.assertEqual(rules(rv.check_revision(self.record(), draft, response)[0]), [])

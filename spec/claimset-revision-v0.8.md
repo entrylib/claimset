@@ -12,6 +12,8 @@ A new version of an entry is a correction unless it answers review comments. Age
 - §4.1: the response's `schema_version` is `"0.2"`. New rule R20 (§8.3): a revision is submitted only when the version it revises has unresolved comments, and its response answers at least one; a response whose `entries` is empty is refused. R20 applies to responses of `schema_version` `"0.2"` or later; a response of `"0.1"` is checked by the rules of v0.7, and warned (W-R5) when it answers nothing.
 - §9: `claimset revision start` starts a revision: it refuses when no comment is unresolved, and otherwise writes the revision's starting file and a response with an entry for each unresolved comment. `claimset revision respond` and `claimset revision check` refuse in the same way.
 
+Amended on 2026-12-08, with claimset v0.48: the version a revision is built from is written once, in its response's `revises.version` (§4.1); the revised claimset of v0.48 or later gives no `entry.based_on`, and `claimset revision start` writes none. A revision of an earlier claimset version is checked as before.
+
 ## Changes in v0.7 (since v0.6)
 
 - Claimset v0.47 splits the object `paper` into `study` and `entry`. A revision of a claimset of v0.47 or later names the entry it revises in `entry.id`, and the platform writes `entry.version`, `entry.previous_version`, `entry.changes` and `entry.answers` (§5); field paths name `study.` or `entry.` followed by field names (§2). A claimset of v0.46 or earlier keeps `paper.` in its paths and fields.
@@ -280,7 +282,7 @@ A revision answers every comment that is unresolved on the version it revises: f
 }
 ```
 
-- `revises`: the version the revision is built from, and the hash of its published file.
+- `revises`: the version the revision is built from, and the hash of its published file. The revision says which version it is built from here only: from claimset v0.48 its file gives no `entry.based_on` (claimset §9), and once published the version is named in `entry.previous_version`.
 - `responds_to`: every review the response answers, with its hash.
 - `entries`: one per unresolved comment (§4.2); never empty (R20).
 - `other_changes`: changes the author makes that no comment asked for, each `{path, reason}` with a field path (§2.2). A revision may carry corrections this way.

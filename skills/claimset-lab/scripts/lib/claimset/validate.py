@@ -696,19 +696,27 @@ def check_study_and_entry(r, doc):
                                 f"{f} belongs in study (§3.1)")
 
 
-def check_based_on(r, head, published):
-    """Rule 107: `entry.based_on`, the version a correction or revision was made from (§9)."""
+def check_based_on(r, head, published, revision=False):
+    """Rule 107: `entry.based_on`, the version a correction was made from (§9). From v0.48 only in a correction
+    submission: a revision's response names the version in `revises.version`, a published file in
+    `previous_version`."""
     if "based_on" not in head:
+        return
+    if published:
+        r.err("107", "entry.based_on", "a published file names the version before it in previous_version: remove "
+                                       "based_on, which only a correction submission gives (from v0.48, §9)")
+        return
+    if revision:
+        r.err("107", "entry.based_on", "a revision names the version it is built from in its response's "
+                                       "revises.version (revision §4.1): remove based_on, which only a correction "
+                                       "submission gives (from v0.48, §9)")
         return
     value = head.get("based_on")
     m = BASED_ON_RE.match(value) if isinstance(value, str) else None
     if not m or m["id"] != head.get("id"):
         r.err("107", "entry.based_on", f"must be the file's own entry.id followed by @v and a version number "
-                                       f"({head.get('id')!s}@v<n>), the version this correction or revision was made from")
-        return
-    version = head.get("version")
-    if published and isinstance(version, int) and not isinstance(version, bool) and int(m["n"]) >= version:
-        r.err("107", "entry.based_on", f"names version {m['n']}, not one before this version ({version})")
+                                       f"({head.get('id')!s}@v<n>), the version this correction was made from")
+
 
 def _validate(doc, published=False, local_root=None, revision=False, file_name=None, files_root=None):
     """Check a claimset. `local_root`: the repository's claimset/ folder, when the file lies in one, so that
@@ -828,11 +836,11 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             r.err("25", "entry.id", "a revision names the claimset it revises")
         if "correction_reason" in head and "id" not in head:
             r.err("26", "entry.correction_reason", "a correction must name the existing claimset in entry.id")
-        if head.get("id") and ("correction_reason" in head or revision) and "based_on" not in head:
-            r.warn("W62", "entry.based_on", "a correction or revision without based_on: give the global ID of the version "
-                                            "it was made from, the current one (`claimset correct` writes it), so that it "
+        if head.get("id") and "correction_reason" in head and "based_on" not in head:
+            r.warn("W62", "entry.based_on", "a correction without based_on: give the global ID of the version it was "
+                                            "made from, the current one (`claimset correct` writes it), so that it "
                                             "does not undo the versions published after it (§9)")
-    check_based_on(r, head, published)
+    check_based_on(r, head, published, revision)
     check_enum(r, "1", "entry.status", head.get("status"), "status")
     check_enum(r, "1", "study.origin", origin, "origin")
     check_enum(r, "1", "study.contribution_record", head.get("contribution_record"), "contribution_record")
@@ -5096,7 +5104,8 @@ def _placed(obj, key, value, after):
 
 def with_platform_values(doc, computed=None):
     """A copy of a claimset with what the platform writes at publication (§2.2) besides `entry`: in a file of v0.48
-    or later, the values of `platform_values`; in a file of any version, each claim's `verifiability` and
+    or later, the values of `platform_values`, and no `entry.based_on`, which a published file does not keep (§9:
+    `previous_version` names the version); in a file of any version, each claim's `verifiability` and
     `verifiability_flags`, from a validation report's `computed` (validated here when not given). The file as it
     would be published, for scoring it or drawing its pages; nothing else changes. A published file keeps the values
     it carries, the record, and gets only those it lacks; a submission gets all of them (it may carry none, rule 24).
@@ -5108,6 +5117,8 @@ def with_platform_values(doc, computed=None):
     if computed is None:
         computed = validate(out).computed
     values = platform_values(out) if derives(out) else None
+    if values and isinstance(out.get("entry"), dict):
+        out["entry"].pop("based_on", None)       # published, previous_version names the version before (§9, v0.48)
     for c in as_list(out.get("claims")):
         if not isinstance(c, dict):
             continue

@@ -389,6 +389,8 @@ CONFLICT_HELP = {
     "verdict": "A test with quantities is computed from them; one whose rules are text is judged",
     "tests": "List each planned test of the lab record that gives no claim in exploration.not_claimed",
     "questions": "List the study's questions in exploration.stages",
+    "based_on": "A published version is made from the version before it, which previous_version names: check "
+                "which version this one was made from",
 }
 
 
@@ -458,6 +460,11 @@ def written_once(out, done, todo):
         if c.get("assumption_category") == "axiom" and c.get("check") == "untestable":
             del c["check"]
             done.append(f"{w}: check removed (an axiom is untestable)")
+    # Row 32: a published file names the version before it in previous_version, not based_on too
+    entry = as_dict(out.get("entry"))
+    if "based_on" in entry and "version" in entry:
+        _keep_or_drop(entry, "based_on", entry.get("previous_version"), "entry", todo, done,
+                      "a published file names the version before it in previous_version")
     study = out.get("study") if isinstance(out.get("study"), dict) else {}
     if "origin" in study:
         _keep_or_drop(study, "origin", study_origin(out), "study", todo, done,
