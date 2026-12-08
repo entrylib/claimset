@@ -1,18 +1,27 @@
 """Renumbering a claimset in reading order before its first submission (spec §9, *Order and IDs*).
 
-Claims are ordered by role (principal, supporting, secondary, then assumptions), each group by the first place
-the claimset makes the claim (its earliest source span); claims without spans keep their file order within their
-group. Warrants follow the order of the claims that use them; definitions, limitations and open questions keep
-their order and lose their gaps. Every reference in the file is rewritten: ID fields, lists of IDs, the
-dimensions and values of observations (table columns, row labels, cells and the keys and values of conditions),
-the targets of relations within the claimset (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names
-(spec §8 rule 13: `C27`, `W3`, `C4.statement`), outside its formulas, code and links. Lab-record IDs (`lab_event`,
-`lab_runs`), source spans, the targets of relations to other works and the rest of the text are left alone.
+Two orders (`order`):
+
+- `sections`, the default for a claimset with `study.sections`: the order its write-up shows the claims in. The claims
+  of each section, section by section, in the order the section lists them; then the claims in no section, in the
+  `role` order. Definitions are numbered in the order the write-up first uses them: claim by claim, the terms of its
+  statement, its `about` and the steps of its proof, each after the definitions its own definition names; the
+  definitions no claim uses follow, in file order, each after those it names.
+- `role`, the default without sections: claims by role (principal, supporting, secondary, then assumptions), each
+  group by the first place the claimset makes the claim (its earliest source span); claims without spans keep their
+  file order within their group. Definitions keep their order and lose their gaps.
+
+Either way, warrants follow the order of the claims that use them; limitations and open questions keep their order
+and lose their gaps. Every reference in the file is rewritten: ID fields, lists of IDs, the dimensions and values of
+observations (table columns, row labels, cells and the keys and values of conditions), the targets of relations
+within the claimset (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names (spec §8 rule 13:
+`C27`, `W3`, `C4.statement`), outside its formulas, code and links. Lab-record IDs (`lab_event`, `lab_runs`), source
+spans, the targets of relations to other works and the rest of the text are left alone.
 """
 
 import re
 
-from .validate import entry_of, has_paper_object
+from .validate import entry_of, has_paper_object, study_of
 
 SPAN = re.compile(r"p(\d+)\.(\d+)")
 MARK = re.compile(r"\[\[(D\d+):")
@@ -20,6 +29,7 @@ MARK = re.compile(r"\[\[(D\d+):")
 NAMED_ID = re.compile(r"(?<![\w.:/\[-])([CWDLO]\d+)(?![\w])")
 NOT_NAMES = re.compile(r"```.*?```|`[^`\n]*`|https?://\S+|\$\$.+?\$\$|\$[^$]+?\$|\[\[[A-Z]\d+:", re.S)
 ROLE_ORDER = {"principal": 0, "supporting": 1, "secondary": 2}
+ORDERS = ("sections", "role")
 
 
 def first_span(obj):
@@ -37,10 +47,70 @@ def claim_key(claim):
     return (group, first_span(claim))
 
 
-def plan(doc):
-    """The old-to-new ID map."""
+def has_sections(doc):
+    sections = study_of(doc).get("sections")
+    return isinstance(sections, list) and any(isinstance(x, dict) and x.get("claims") for x in sections)
+
+
+def default_order(doc):
+    """`sections` when the claimset is read in sections (study.sections), else `role`."""
+    return "sections" if has_sections(doc) else "role"
+
+
+def claim_order(doc, order):
+    """The claims in their new order."""
+    by_role = sorted([c for c in doc.get("claims") or [] if isinstance(c, dict)], key=claim_key)  # stable
+    if order != "sections":
+        return by_role
+    claims = {c.get("id"): c for c in by_role}
+    placed = []
+    for sec in study_of(doc).get("sections") or []:
+        for cid in (sec.get("claims") if isinstance(sec, dict) else None) or []:
+            if cid in claims and cid not in placed and not is_assumption(claims[cid]):
+                placed.append(cid)
+    return [claims[cid] for cid in placed] + [c for c in by_role if c.get("id") not in placed]
+
+
+def definition_order(doc, claims):
+    """The definitions' IDs in the order the write-up first uses them (`sections` order)."""
+    defs = {d["id"]: d for d in doc.get("definitions") or [] if isinstance(d, dict) and isinstance(d.get("id"), str)}
+    evidence = {e.get("id"): e for e in doc.get("evidence") or [] if isinstance(e, dict)}
+    out = []
+
+    def named(text):
+        return [m.group(1) for m in MARK.finditer(text)] if isinstance(text, str) else []
+
+    def add(did, depth=0):
+        if did not in defs or did in out or depth > 50:
+            return
+        out.append(did)                     # held first, so that two definitions naming each other end
+        for inner in named(defs[did].get("definition")):
+            add(inner, depth + 1)
+        out.remove(did)
+        out.append(did)
+
+    for c in claims:
+        uses = named(c.get("statement"))
+        about = c.get("about") if isinstance(c.get("about"), dict) else {}
+        for key in ("subject", "object", "comparator", "conditions"):
+            v = about.get(key)
+            uses += [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x in defs]
+        for sp in c.get("support") or []:
+            e = evidence.get(sp.get("evidence")) if isinstance(sp, dict) and sp.get("kind") == "formal_proof" else None
+            for st in (e or {}).get("steps") or []:
+                uses += named(st.get("statement") if isinstance(st, dict) else None)
+        for did in uses:
+            add(did)
+    for did in defs:
+        add(did)
+    return out
+
+
+def plan(doc, order=None):
+    """The old-to-new ID map. `order`: `sections` or `role`; by default `sections` when the claimset has sections."""
+    order = order or default_order(doc)
     mapping = {}
-    claims = sorted(doc.get("claims") or [], key=claim_key)     # stable: ties keep file order
+    claims = claim_order(doc, order)
     for n, c in enumerate(claims, 1):
         mapping[c["id"]] = f"C{n}"
     warrants = {w["id"]: w for w in doc.get("warrants") or []}
@@ -55,7 +125,10 @@ def plan(doc):
     used += [w for w in warrants if w not in used]
     for n, w in enumerate(used, 1):
         mapping[w] = f"W{n}"
-    for key, prefix in (("definitions", "D"), ("limitations", "L"), ("open_questions", "O")):
+    defs = definition_order(doc, claims) if order == "sections" else [x["id"] for x in doc.get("definitions") or []]
+    for n, did in enumerate(defs, 1):
+        mapping[did] = f"D{n}"
+    for key, prefix in (("limitations", "L"), ("open_questions", "O")):
         for n, x in enumerate(doc.get(key) or [], 1):
             mapping[x["id"]] = f"{prefix}{n}"
     return mapping
@@ -96,14 +169,16 @@ def published(doc):
     return bool(entry.get("id") or entry.get("version"))
 
 
-def renumber(doc):
-    """(renumbered document, old-to-new map). Claims and warrants are written in their new order."""
-    mapping = plan(doc)
+def renumber(doc, order=None):
+    """(renumbered document, old-to-new map). Claims, warrants and definitions are written in their new order.
+    `order`: `sections` or `role` (module docstring); by default `sections` when the claimset has sections."""
+    mapping = plan(doc, order)
     out = rewrite(doc, mapping)
     order = {new: i for i, new in enumerate(mapping.values())}
-    for key in ("claims", "warrants"):
+    for key in ("claims", "warrants", "definitions"):
         if key in out:
-            out[key] = sorted(out[key], key=lambda o: order[o["id"]])
+            out[key] = sorted(out[key], key=lambda o: order.get(o.get("id") if isinstance(o, dict) else None,
+                                                                     len(order)))
     study = out.get("paper") if has_paper_object(out) else out.get("study")     # the file's own object, to change
     if isinstance(study, dict) and isinstance(study.get("contributions"), list):
         study["contributions"] = sorted(study["contributions"], key=lambda x: order.get(x, len(order)))

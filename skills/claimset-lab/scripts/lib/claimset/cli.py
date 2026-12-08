@@ -193,10 +193,13 @@ def _cmd_renumber(args):
         print(f"ERROR: {args.file} names a published claimset (entry.id or entry.version): its IDs never change "
               f"(spec §9, Order and IDs). Place new claims where they belong in the file instead.", file=sys.stderr)
         return 1
-    out, mapping = _renumber.renumber(doc)
+    order = args.order or _renumber.default_order(doc)
+    out, mapping = _renumber.renumber(doc, order)
     with open(args.output or args.file, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
+    print(f"order: {order}" + ("" if args.order else " (the default for a claimset "
+                                   + ("with" if order == "sections" else "without") + " sections)"))
     for old, new in mapping.items():
         if old != new:
             print(f"{old} -> {new}")
@@ -515,6 +518,11 @@ def build_parser():
                                          "reading order, rewriting every reference")
     rn.add_argument("file", help="path to the claimset JSON file (rewritten in place unless -o is given)")
     rn.add_argument("-o", "--output", help="write the renumbered claimset to this file")
+    rn.add_argument("--order", choices=_renumber.ORDERS,
+                    help="sections: the order the write-up shows the claims in (study.sections, then the claims in no "
+                         "section by role), with definitions in the order the write-up first uses them; role: by "
+                         "role, then where the claimset first makes each claim. Default: sections when the claimset "
+                         "has sections, else role")
     rn.set_defaults(func=_cmd_renumber)
 
     pk = sub.add_parser("package", help="build the submission package (BagIt): the claimset with the files its "
