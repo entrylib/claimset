@@ -2024,10 +2024,8 @@ def check_planning_v046(r, c, w, by_id):
 
 
 def check_stage_v048(r, c, w):
-    """Rules 114 and 115 (from v0.48, §3.3.3): the stage of the question a claim answers, and what the hypothesis it
-    tests rests on."""
-    if "stage" in c:
-        check_enum(r, "114", f"{w}.stage", c.get("stage"), "stage", required=True)
+    """Rule 115 (from v0.48, §3.3.3): what the hypothesis a claim tests rests on. (Rule 114, a claim's own `stage`, was
+    withdrawn before release: the stage is the question's, in `study.exploration.stages`.)"""
     hyp = c.get("hypothesis")
     if not isinstance(hyp, dict) or "basis" not in hyp:
         return

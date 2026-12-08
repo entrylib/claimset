@@ -1588,31 +1588,15 @@ class _Exporter:
         return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files}
 
     def export_stages(self, study):
-        """Stages (lab record §9, from v0.25): each claim's `stage`, its hypothesis's `basis`, and the stage of each
-        question the claimset covers, since when and under which anchor (`exploration.stages`)."""
+        """Stages (lab record §9, from v0.25): each claim's hypothesis's `basis`, and the stage of each question the
+        claimset covers, since when and under which anchor (`exploration.stages`). The stage is the question's, written
+        once; a claim gives none of its own (claimset v0.48 §3.3.3)."""
         st = self.st
         for c in self.claims:
             hyp = c.get("hypothesis") if isinstance(c.get("hypothesis"), dict) else None
             h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
-            plan = (c.get("test") or c.get("estimate") or {}).get("lab_plan")
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
-            question, upto = None, None
-            p = st.get(plan) if isinstance(plan, str) else None
-            if p is not None:
-                if not is_withheld(p):
-                    question = p["body"].get("question")
-                d = st.deciding_runs(plan)
-                if d and d[1]:
-                    upto = st.pos.get(d[1][0]["id"])
-            if h is not None and not is_withheld(h):
-                question = h["body"].get("question")
-                if upto is None:
-                    status = self.statuses.get(st.root(h["id"]))
-                    upto = st.pos.get(status["id"]) if status else st.pos.get(h["id"])
-            stage = question_stage(st, question, upto) if isinstance(question, str) else None
-            if stage is not None:
-                c["stage"] = stage
         roots = self.questions if self.questions is not None else \
             [e["id"] for e in self.roots if e["type"] == "question"]
         stages = []
@@ -1794,7 +1778,7 @@ def export(lab, chosen=None, results_path=None):
 
 #: What a completed claimset keeps exactly as export wrote it from the record (lab record §9): the record decides
 #: them, and completing the claimset never changes them.
-RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor", "stage")
+RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor")
 TEST_FIELDS = ("framework", "parameters", "supported", "not_supported", "flags", "verdict", "registration")
 ESTIMATE_FIELDS = ("runs", "lab_plan", "flags", "not_obtained")
 
@@ -1849,8 +1833,8 @@ def _at_least(version, least):
 
 
 def _without_stages(c):
-    """A claim without what v0.48 added to it: its `stage` and its hypothesis's `basis`."""
-    c = {k: v for k, v in c.items() if k != "stage"}
+    """A claim without what v0.48 added to it: its hypothesis's `basis`."""
+    c = dict(c)
     if isinstance(c.get("hypothesis"), dict):
         c["hypothesis"] = {k: v for k, v in c["hypothesis"].items() if k != "basis"}
     return c

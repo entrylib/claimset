@@ -1,6 +1,6 @@
 """Exploration and confirmation (lab record v0.25, claimset v0.48): the stage of each question (L38), planned tests and
 estimates only in confirmation (L39), the basis of a hypothesis (L40), data held out of the exploration (L41), the
-flag exploration_data_reused, and what export writes of them (claimset rules 114-116)."""
+flag exploration_data_reused, and what export writes of them (claimset rules 115-116; 114 withdrawn)."""
 
 import copy
 import json
@@ -155,13 +155,41 @@ class TestL40Basis(StageCase):
         self.add("hypothesis", dict(base, basis={"kind": "theory", "ref": nt}))
         self.add("hypothesis", dict(base, basis={"kind": "literature", "ref": "B4"}))    # not a record ID
 
-    def test_exploration_is_the_basis_of_a_hypothesis_from_exploration(self):
+    def test_the_origin_is_derived_from_the_basis(self):
+        """Where a hypothesis comes from is said once, by basis.kind; the tool writes origin from it (§5.4)."""
         rn, _ = self.run_()
         base = {"statement": "X.", "question": self.q}
-        self.assertRefused("L40", "hypothesis", dict(base, origin="a_priori", basis={"kind": "exploration"}))
-        self.assertRefused("L40", "hypothesis", dict(base, origin="from_exploration", prompted_by=[rn],
-                                                     basis={"kind": "brief"}))
-        self.add("hypothesis", dict(base, origin="from_exploration", prompted_by=[rn], basis={"kind": "exploration"}))
+
+        def origin(h):
+            return self.lab.state().get(h)["body"]["origin"]
+        h1 = self.lab.append("hypothesis", dict(base, origin="a_priori", prompted_by=[rn],
+                                                basis={"kind": "exploration"}), by=self.agent)["id"]
+        self.assertEqual(origin(h1), "from_exploration")
+        h2 = self.lab.append("hypothesis", dict(base, origin="from_exploration", prompted_by=[rn],
+                                                basis={"kind": "brief"}), by=self.agent)["id"]
+        self.assertEqual(origin(h2), "a_priori")
+        h3 = self.lab.append("hypothesis", dict(base, basis={"kind": "literature", "ref": "doi:10.1/x"}),
+                             by=self.agent)["id"]                                  # origin may be left out
+        self.assertEqual(origin(h3), "a_priori")
+        h4 = self.lab.append("hypothesis", dict(base, origin="from_exploration", prompted_by=[rn]),
+                             by=self.agent)["id"]                                  # the basis it implies
+        self.assertEqual(self.lab.state().get(h4)["body"]["basis"], {"kind": "exploration"})
+        self.assertRefused("schema", "hypothesis", dict(base, basis={"kind": "exploration"}))   # says what suggested it
+        d = _draft.add(self.lab, "plan", "hypothesis", dict(base, origin="a_priori", prompted_by=[rn],
+                                                         basis={"kind": "exploration"}), self.agent)[0]
+        self.assertEqual(d["body"]["origin"], "from_exploration")
+        from claimset.lab.core import verify_events
+        self.assertEqual(verify_events(self.lab.read())["errors"], [])                 # replayed, as written
+
+    def test_records_begun_earlier_keep_origin_as_given(self):
+        from claimset.lab.core import Lab
+        lab = Lab.create(Path(self.tmp.name) / "old", "Old", lab_spec_version="0.24")
+        h = lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")["id"]
+        q = lab.append("question", {"text": "Q?"}, by=h)["id"]
+        nt = lab.append("note", {"text": "pilot"}, by=h)["id"]
+        hy = lab.append("hypothesis", {"statement": "X.", "question": q, "origin": "from_exploration",
+                                       "prompted_by": [nt]}, by=h)["id"]
+        self.assertNotIn("basis", lab.state().get(hy)["body"])
 
     def test_another_basis_meets_rule_l31(self):
         self.run_()
@@ -242,10 +270,9 @@ class TestExport(StageCase):
         out = export(self.lab)["draft"]
         self.assertEqual(out["schema_version"], "0.48")
         by_h = {cl["hypothesis"]["lab_event"]: cl for cl in out["claims"] if cl.get("hypothesis")}
-        self.assertEqual(by_h[h]["stage"], "confirmation")
+        self.assertFalse(any("stage" in cl for cl in out["claims"]))   # the stage is the question's, written once
         self.assertEqual(by_h[h]["hypothesis"]["basis"], {"kind": "literature",
                                                           "ref": "10.1016/j.ijforecast.2006.03.001"})
-        self.assertEqual(by_h[c]["stage"], "exploration")          # its result came before the move
         self.assertEqual(by_h[c]["hypothesis"]["basis"], {"kind": "exploration"})
         stages = {s["question"]: s for s in out["study"]["exploration"]["stages"]}
         self.assertEqual(stages[self.q]["stage"], "confirmation")
@@ -253,8 +280,9 @@ class TestExport(StageCase):
         self.assertEqual(stages[self.e]["since_anchor"], "none")
         self.assertFalse(rules(validate(out)) & {"114", "115", "116"})
         done = copy.deepcopy(out)
-        next(cl for cl in done["claims"] if cl.get("hypothesis", {}).get("lab_event") == c)["stage"] = "confirmation"
-        self.assertTrue(any(".stage is" in m for m in check(self.lab, done)))
+        next(cl for cl in done["claims"] if cl.get("hypothesis", {}).get("lab_event") == c)["hypothesis"]["basis"] = \
+            {"kind": "theory"}
+        self.assertTrue(any(".hypothesis" in m for m in check(self.lab, done)))
 
     def test_records_begun_earlier_export_no_stages(self):
         from claimset.lab.core import Lab
@@ -300,13 +328,18 @@ class TestCommandLine(TestCli):
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model", "P|M|1", "--by", "AC1")
         self.assertEqual(self.run_cli("lab", "question", "What is there?", "--by", "AC2")[:2], (0, "Q1"))
         self.run_cli("lab", "note", "pilot", "--by", "AC2")
-        code, out, _ = self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--from-exploration",
+        code, _, err = self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--from-exploration",
+                                    "--prompted-by", "NT1", "--by", "AC2")
+        self.assertEqual(code, 1)                        # one input says where a hypothesis comes from: its basis
+        self.assertIn("--basis exploration", err)
+        code, out, _ = self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "exploration",
                                     "--prompted-by", "NT1", "--by", "AC2")
         self.assertEqual((code, out), (0, "H1"))
         from claimset.lab.core import Lab
         state = Lab(Path(self.tmp.name) / "lab").state()
         self.assertEqual(state.get("Q1")["body"]["stage"], "exploration")
         self.assertEqual(state.get("H1")["body"]["basis"], {"kind": "exploration"})
+        self.assertEqual(state.get("H1")["body"]["origin"], "from_exploration")
         plan = ("lab", "plan", "--kind", "confirmatory", "--hypotheses", "H1", "--design", "d", "--analysis", "a",
                 "--framework", "deterministic", "--quantity", "d=mean difference", "--supported", "d > 0",
                 "--not-supported", "d < 0", "--new-data", "seeds 100-199", "--by", "AC2")
@@ -340,7 +373,7 @@ class TestCommandLine(TestCli):
 
 
 class TestClaimsetRules(unittest.TestCase):
-    """Rules 114-116 of claimset v0.48: a claim's stage, a hypothesis's basis, the stages of the questions."""
+    """Rules 115-116 of claimset v0.48: a hypothesis's basis, the stages of the questions (114 was withdrawn)."""
 
     def doc(self):
         d = example("submission-from-lab.json")
@@ -350,12 +383,10 @@ class TestClaimsetRules(unittest.TestCase):
     def claim(self, d):
         return next(c for c in d["claims"] if c.get("hypothesis"))
 
-    def test_rule_114_a_claims_stage(self):
+    def test_rule_114_was_withdrawn_a_claim_gives_no_stage(self):
         d = self.doc()
-        self.claim(d)["stage"] = "confirmation"
+        self.claim(d)["stage"] = "testing"                  # not a field of a claim: the stage is the question's
         self.assertNotIn("114", rules(validate(d)))
-        self.claim(d)["stage"] = "testing"
-        self.assertIn("114", rules(validate(d)))
 
     def test_rule_115_a_hypothesis_basis(self):
         for ok in ({"kind": "literature", "ref": "B1"}, {"kind": "other", "text": "A pilot."}, {"kind": "exploration"}):
@@ -384,8 +415,8 @@ class TestClaimsetRules(unittest.TestCase):
     def test_a_file_of_v047_is_checked_by_its_own_rules(self):
         d = self.doc()
         d["schema_version"] = "0.47"
-        self.claim(d)["stage"] = "testing"                  # not a field of v0.47: not checked by rule 114
-        self.assertNotIn("114", rules(validate(d)))
+        self.claim(d)["hypothesis"]["basis"] = {"kind": "nonsense"}     # not a field of v0.47: not checked by rule 115
+        self.assertNotIn("115", rules(validate(d)))
 
 
 if __name__ == "__main__":

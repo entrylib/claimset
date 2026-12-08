@@ -1174,7 +1174,8 @@ def check_hypothesis(state, body, by, eid):
     origin = _enum(body, "origin", "origin", "hypothesis")
     prompted = body.get("prompted_by") or []
     if origin == "from_exploration" and not prompted:
-        raise LabError("schema", "hypothesis: from_exploration requires prompted_by (the events that suggested it)")
+        raise LabError("schema", "hypothesis: a hypothesis from exploration names what suggested it (--prompted-by "
+                                 "<the run or result>)")
     _refs(state, prompted, "hypothesis", "prompted_by")
     independence = body.get("independence")
     if independence is not None and (not isinstance(independence, str) or not independence.strip()):
@@ -1189,8 +1190,9 @@ def check_hypothesis(state, body, by, eid):
         if runs:
             shown = ", ".join(runs[:5]) + (", …" if len(runs) > 5 else "")
             raise LabError("L31", f"hypothesis: runs were made before it ({shown}). Say where it comes from: "
-                                  f"from them (--from-exploration --prompted-by <the run or result that suggested "
-                                  f"it>), or, if it does not rest on them, what it rests on instead "
+                                  f"from them ({'--basis exploration' if state.v025 else '--from-exploration'} "
+                                  f"--prompted-by <the run or result that suggested it>), or, if it does not rest "
+                                  f"on them, what it rests on instead "
                                   + ("(--basis literature|theory|supervisor|brief|review|other, with --basis-ref or "
                                      "--basis-text)" if state.v025 else
                                      "and why the runs did not shape it (--independence \"…\")"))
@@ -1204,6 +1206,21 @@ def is_record_id(state, ref):
     """Whether `ref` has the form of an ID of this record (an event type's prefix and a number, §4.2)."""
     m = ID_RE.match(ref) if isinstance(ref, str) else None
     return bool(m) and m.group(2) in set(PREFIX.values())
+
+
+def derive_origin(state, etype, body):
+    """Lab record v0.25: where a hypothesis comes from is said once, by `basis.kind`; the tool writes `origin` from it
+    (§5.4): `from_exploration` for a basis of kind exploration, `a_priori` for any other. A body that gives only
+    `origin: from_exploration` gets the basis it implies. Records begun before v0.25 keep `origin` as given."""
+    if etype != "hypothesis" or not isinstance(body, dict) or \
+            (state.spec_version is not None and state.spec_version < STAGES_VERSION):
+        return body
+    basis = body.get("basis")
+    if isinstance(basis, dict) and basis.get("kind") in ENUM["basis"]:
+        body = dict(body, origin="from_exploration" if basis["kind"] == "exploration" else "a_priori")
+    elif basis is None and body.get("origin") == "from_exploration":
+        body = dict(body, basis={"kind": "exploration"})
+    return body
 
 
 def check_basis(state, basis, origin):
@@ -1222,9 +1239,6 @@ def check_basis(state, basis, origin):
     ref = basis.get("ref")
     if is_record_id(state, ref) and state.get(ref) is None:
         raise LabError("L40", f"hypothesis: basis.ref names {ref}, which is not an earlier event of the record")
-    if (basis["kind"] == "exploration") != (origin == "from_exploration"):
-        raise LabError("L40", "hypothesis: a basis of kind exploration is a hypothesis the study's exploration "
-                              "suggested (--from-exploration --prompted-by …), and such a hypothesis has that basis")
 
 
 def runs_before_hypothesis(state):
@@ -2262,7 +2276,8 @@ def first_run_notice(state, run):
            for e in state.events if isinstance(e, dict) and e.get("type") == "plan"):
         return None
     return (f"{run['id']} is exploratory, and the record has no planned test yet. Anything it shows can suggest a "
-            f"hypothesis (recorded --from-exploration --prompted-by {run['id']}), never confirm one: a hypothesis or "
+            f"hypothesis (recorded {'--basis exploration' if state.v025 else '--from-exploration'} "
+            f"--prompted-by {run['id']}), never confirm one: a hypothesis or "
             f"estimate you mean to report as planned is planned before the run that decides it (claimset lab plan "
             f"--kind confirmatory, or --kind estimation)")
 
@@ -2676,6 +2691,7 @@ class Lab:
             main = self.read() if self.log_path.exists() else []
             st = self.view(by, main) if main else State()
             eid = st.next_id(etype)
+            body = derive_origin(st, etype, body)
             st.check(etype, eid, by, body, supersedes)
             head = st.head()
             path = self.side_log_path(st.log) if st.owner else self.log_path

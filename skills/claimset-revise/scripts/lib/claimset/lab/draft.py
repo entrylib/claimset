@@ -22,7 +22,7 @@ import json
 import re
 from pathlib import Path
 
-from .core import LabError, NAME_RE, REVISION_RE, TERM_MARK_RE, plan_warnings, utc_now
+from .core import LabError, NAME_RE, derive_origin, REVISION_RE, TERM_MARK_RE, plan_warnings, utc_now
 
 #: The event types a draft holds (§3.6): what is agreed before it is recorded. Runs, results, sources, notes,
 #: decisions and statuses are recorded as they happen.
@@ -135,7 +135,8 @@ def simulate(lab, events, by=None):
         new = st.next_id(e["type"])
         if e.get("id") and e["id"] != new:
             mapping[e["id"]] = new
-        e = dict(e, id=new, body=remap(e.get("body"), mapping), supersedes=remap(e.get("supersedes"), mapping))
+        e = dict(e, id=new, body=derive_origin(st, e["type"], remap(e.get("body"), mapping)),
+                 supersedes=remap(e.get("supersedes"), mapping))
         try:
             st.check(e["type"], e["id"], e.get("by"), e["body"], e.get("supersedes"))
         except LabError as exc:
@@ -151,7 +152,8 @@ def add(lab, name, etype, body, by, supersedes=None):
     if etype not in DRAFTABLE:
         raise LabError("draft", f"{etype} events are recorded as they happen, never drafted (lab record §3.6)")
     events = load(lab, name, must_exist=False)
-    _, earlier, events = simulate(lab, events, by)
+    st0, earlier, events = simulate(lab, events, by)
+    body = derive_origin(st0, etype, body)
     drafted = {e["id"]: i for i, e in enumerate(events)}
     if supersedes is not None and supersedes in drafted:
         i = drafted[supersedes]

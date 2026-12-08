@@ -399,7 +399,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation")[1], "Q1")
         self.assertEqual(self.run_cli("lab", "note", "pilot")[1], "NT1")
         self.assertEqual(self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1",
-                                      "--from-exploration", "--prompted-by", "NT1")[1], "H1")
+                                      "--basis", "exploration", "--prompted-by", "NT1")[1], "H1")
         code, _, err = self.run_cli("lab", "status", "H1", "supported", "--why", "pilot", "--evidence", "NT1")
         self.assertEqual(code, 1)
         self.assertIn("[L6]", err)

@@ -434,6 +434,14 @@ def cmd_extract(args):
 
 
 def cmd_hypothesis(args):
+    from .core import STAGES_VERSION
+    st = _view(args)
+    staged = not (st.spec_version is not None and st.spec_version < STAGES_VERSION)
+    if staged and args.from_exploration:
+        # Lab record v0.25: where a hypothesis comes from is said once, by its basis; its origin follows from it.
+        raise LabError("schema", "hypothesis: in a record begun under v0.25 or later, say where a hypothesis comes "
+                                 "from with its basis: --basis exploration --prompted-by <the run or result that "
+                                 "suggested it>; --from-exploration is for older records")
     body = {"statement": args.statement, "question": args.question,
             "origin": "from_exploration" if args.from_exploration else "a_priori",
             "prompted_by": args.prompted_by}
@@ -443,11 +451,6 @@ def cmd_hypothesis(args):
         if not args.basis:
             raise LabError("schema", "hypothesis: --basis-ref and --basis-text go with --basis (its kind)")
         body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text})
-    elif args.from_exploration:
-        from .core import STAGES_VERSION
-        st = _view(args)
-        if not (st.spec_version is not None and st.spec_version < STAGES_VERSION):
-            body["basis"] = {"kind": "exploration"}
     about = _about_from_args(args)
     if about is not None:
         body["about"] = about
@@ -1494,15 +1497,16 @@ def add_parser(subparsers):
     p.add_argument("statement", help="mark the terms it names: [[TM3:MASE]]")
     p.add_argument("--question", required=True, help="question ID")
     p.add_argument("--from-exploration", action="store_true",
-                   help="the hypothesis was suggested by results (give --prompted-by)")
+                   help="in records begun before v0.25: the hypothesis was suggested by results (give --prompted-by); "
+                        "from v0.25, --basis exploration says it")
     p.add_argument("--prompted-by", nargs="+", default=[], metavar="ID")
     p.add_argument("--independence", metavar="TEXT",
                    help="written after runs but not suggested by them: what it rests on instead, and why the runs "
                         "did not shape it (rule L31)")
     p.add_argument("--basis", choices=sorted(_claimset.ENUM["basis"]),
                    help="what the hypothesis rests on (required in confirmation, rule L40): literature, theory, "
-                        "supervisor, brief, review, exploration (suggested by the study's runs: with "
-                        "--from-exploration, which sets it) or other (say it with --basis-text)")
+                        "supervisor, brief, review, exploration (suggested by the study's runs: give --prompted-by; it "
+                        "makes the hypothesis's origin from_exploration) or other (say it with --basis-text)")
     p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
                    help="where: an event of the record (SR4, NT2), a DOI, a published claim")
     p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")

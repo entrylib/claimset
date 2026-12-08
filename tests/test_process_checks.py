@@ -361,7 +361,7 @@ class TestCliWarnings(TestCli):
                      "Anthropic|Claude Opus|5.5|claude-opus-5-5", "--by", "AC1")
         self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC2")
         self.run_cli("lab", "note", "pilot", "--by", "AC2")
-        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--from-exploration",
+        self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "exploration",
                      "--prompted-by", "NT1", "--by", "AC2")
 
     def plan(self, *extra):

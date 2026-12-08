@@ -65,7 +65,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
         if q["id"] not in asked and q.get("stage") == "exploration":
             if not ran:                     # a study that has explored may end there (lab record §5.3)
                 out.append((f"explore {q['id']}: run the analyses as exploratory and record what they suggest (a note; "
-                            f"a hypothesis --from-exploration); when the supervisor agrees that a hypothesis is ready "
+                            f"a hypothesis --basis exploration --prompted-by <the run>); when the supervisor agrees that a hypothesis is ready "
                             f"to be tested, move {q['id']} to confirmation with their words",
                             f"claimset lab run {by} -- <the analysis>; then: claimset lab stage {q['id']} {by} "
                             f'--on-behalf-of {human} --words "<their reply>"'))
@@ -76,11 +76,12 @@ def steps(events, actor=None, anchored=True, drafts=None):
                             ", before any run informs it; or, to report a value rather than decide a hypothesis, "
                             "plan its estimate (claimset lab plan --kind estimation)"),
                         f'claimset lab hypothesis "<the statement>" --question {q["id"]} --draft {dname} '
-                        + ('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
-                           if q.get("stage") else "")
-                        + ('--from-exploration --prompted-by <the run or result that suggested it> (or '
-                           + ('--basis …' if q.get("stage") else '--independence "<what it rests on instead>"')
-                           + ') ' if ran else "") + by))
+                        + (('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
+                            + ('(or --basis exploration --prompted-by <the run or result that suggested it>) '
+                               if ran else "")) if q.get("stage") else
+                           ('--from-exploration --prompted-by <the run or result that suggested it> (or '
+                            '--independence "<what it rests on instead>") ' if ran else ""))
+                        + by))
     planned = {h for p in s["plans"] if p["kind"] != "exploratory" for h in p["hypotheses"]}
     planned |= {h for e in drafted if e["type"] == "plan" for h in (e.get("body") or {}).get("hypotheses") or []}
     loose = [h["id"] for h in s["hypotheses"] if h["status"] in ("proposed", "testing") and h["id"] not in planned]
