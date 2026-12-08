@@ -27,7 +27,7 @@ claimset lab verify          # hash chain, rules and run files
 
 With several studies in a repository, a command names its study with `--study NAME`. `claimset lab next` names the step still open, with its command; every writing command ends with it.
 
-When the question is how large something is and nothing decides it by a threshold, plan the estimate instead of a hypothesis; it is exported as a claim with `planning: planned_estimate`:
+When the question is how large something is and nothing decides it by a threshold, plan the estimate instead of a hypothesis; it is exported as a claim with an `estimate`, a planned estimate:
 
 ```
 claimset lab plan --kind estimation --question Q1 --design "…" --analysis "…" \
