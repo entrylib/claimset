@@ -18,6 +18,7 @@ from claimset.lab import guard, record
 from claimset.lab.core import Lab, header_hash, verify
 
 from test_lab_protect import HAVE_GIT, git, make_repo
+from shapes import with_plans
 
 SCRIPT = "import json, os\njson.dump([{'quantity': 'q', 'value': 1.5}], open(os.environ['CLAIMSET_RESULTS'], 'w'))\n"
 
@@ -389,7 +390,7 @@ class TestCleanCheckout(StudyRepo):
                        "evidence": [r["id"] for r in out["results"]]}, agent)
         self.assertEqual(self.status(), "")
         draft = export(lab)["draft"]
-        claim = next(c for c in draft["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
+        claim = next(c for c in with_plans(draft)["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
         self.assertEqual(claim["planned_at_anchor"], "git_remote")
         head = git("rev-parse", "HEAD", cwd=self.top / "claimset" / "alpha")
         self.assertEqual(draft["artefacts"][-1]["uri"], f"https://github.com/o/r/blob/{head}/lab/lab.jsonl")
@@ -550,7 +551,7 @@ class TestDeskMode(StudyRepo):
         lab.append("status", {"target": h, "to": "inconclusive", "rationale": "r", "plan": pl, "rule": "neither",
                               "evidence": [out["run"]["id"]]}, by="AC1")
         draft = export(lab)["draft"]
-        claim = next(c for c in draft["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
+        claim = next(c for c in with_plans(draft)["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
         self.assertEqual(claim["planned_at_anchor"], "none")
         art = next(a for a in draft["artefacts"] if a["kind"] == "lab_record")
         self.assertIn("desk mode", art["description"])

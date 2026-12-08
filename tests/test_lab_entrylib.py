@@ -310,7 +310,11 @@ class TestCompare(unittest.TestCase):
         self.assertFalse(_search.close("X helps on monthly data.", "Bananas ripen in paper bags."))
 
     def test_definitions_are_read_from_the_bundles(self):
+        from claimset.submit import SubmitError
+
         def request(method, url, *a, **k):
+            if "/api/search/definitions" in url:            # a platform without definition search
+                raise SubmitError("the portal answered 404 Not Found", {}, 404)
             if "/api/search/claims" in url:
                 return {"results": [{"id": CLAIM, "bundle_json": "https://entrylib.org/p/2026.000013/C4.json"}]}
             return {"definitions": [{"id": "D5", "term": "mase", "definition": "theirs"},

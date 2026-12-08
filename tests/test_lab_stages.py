@@ -286,6 +286,20 @@ class TestExport(StageCase):
             {"kind": "theory"}
         self.assertTrue(any(".hypothesis" in m for m in check(self.lab, done)))
 
+    def test_a_review_basis_names_no_comment(self):
+        """Claimset v0.48 §3.3.3: the comment a test answers is its plan's `addresses`; the basis names none, and the
+        completion list names a comment the plan does not address."""
+        h = self.hyp("X helps.", basis={"kind": "review", "ref": "entrylib:2026.000001@v1/RV1.c2"})
+        pl = self.plan([h])
+        _, rs = self.run_(plan=pl)
+        self.add("status", {"target": h, "to": "supported", "rationale": "r", "evidence": rs, "plan": pl,
+                            "rule": "supported"})
+        res = export(self.lab)
+        claim = next(cl for cl in res["draft"]["claims"] if cl.get("hypothesis", {}).get("lab_event") == h)
+        self.assertEqual(claim["hypothesis"]["basis"], {"kind": "review"})
+        self.assertIn("RV1.c2", json.dumps(res["completion"]))
+        self.assertNotIn("115", rules(validate(res["draft"])))
+
     def test_records_begun_earlier_list_their_questions_without_stages(self):
         """A record begun before v0.25 has no stages: export lists its questions in `stages` by their IDs alone,
         which is where claimset v0.48 counts them (§3.1.1)."""
@@ -394,12 +408,13 @@ class TestClaimsetRules(unittest.TestCase):
         self.assertNotIn("114", rules(validate(d)))
 
     def test_rule_115_a_hypothesis_basis(self):
-        for ok in ({"kind": "literature", "ref": "B1"}, {"kind": "other", "text": "A pilot."}, {"kind": "exploration"}):
+        for ok in ({"kind": "literature", "ref": "B1"}, {"kind": "other", "text": "A pilot."}, {"kind": "exploration"},
+                   {"kind": "review"}):
             d = self.doc()
             self.claim(d)["hypothesis"]["basis"] = ok
             self.assertNotIn("115", rules(validate(d)), ok)
         for bad in ("literature", {"kind": "hunch"}, {"kind": "other"}, {"kind": "theory", "ref": ""},
-                    {"kind": "theory", "why": "w"}):
+                    {"kind": "theory", "why": "w"}, {"kind": "review", "ref": "entrylib:2026.000001@v1/RV1.c2"}):
             d = self.doc()
             self.claim(d)["hypothesis"]["basis"] = bad
             self.assertIn("115", rules(validate(d)), bad)

@@ -24,6 +24,7 @@ from claimset.validate import validate as _validate
 
 from test_lab import LabCase, TestCli
 from test_lab_export import ExportCase, validate
+from shapes import with_plans
 
 DECISION = {"framework": "deterministic", "quantities": {"q": {"variable": "q"}},
             "supported": "q > 0", "not_supported": "q < 0"}
@@ -198,14 +199,14 @@ class TestFormalExport(ExportCase):
         self.out = export(self.lab)
 
     def test_one_claim_in_the_final_wording(self):
-        claims = [c for c in self.out["draft"]["claims"] if c.get("hypothesis")]
+        claims = [c for c in with_plans(self.out["draft"])["claims"] if c.get("hypothesis")]
         self.assertEqual(len(claims), 1)
         c = claims[0]
         self.assertEqual((c["statement"], c["hypothesis"]["lab_event"], c["test"]["lab_plan"]),
                          ("X improves Y, without the factor 200.", self.final, self.pl2))
 
     def test_the_other_formal_verdicts_are_listed_with_the_claim_they_went_into(self):
-        exp = self.out["draft"]["study"]["exploration"]
+        exp = with_plans(self.out["draft"])["study"]["exploration"]     # each entry's plan read as its lab_plan
         cid = self.claim(self.out, self.final)["id"]
         got = [(x["lab_event"], x["lab_plan"], x["outcome"], x["because"], x.get("into")) for x in exp["not_claimed"]]
         self.assertEqual(got, [(self.h, self.pl1, "supported", "reworded", cid),

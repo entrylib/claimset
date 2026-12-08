@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
-from shapes import old_shape  # noqa: E402
+from shapes import inlined, old_shape, planned  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 
@@ -96,7 +96,7 @@ class TestDraftEstimate(unittest.TestCase):
     """Warning 71 (§3.3.3, from v0.45 as amended on 2026-11-30): a planned estimate still in the export's words."""
 
     def estimate_claim(self, statement):
-        d = lab()
+        d = inlined(lab())                  # C4's estimate on the claim; `planned` writes it in plans (§3.3.3)
         c = claim(d, "C4")
         c.update({"statement": statement, "planning": "planned_estimate", "planned_at": "2026-11-12T10:00:00Z",
                   "planned_at_anchor": "git_remote",
@@ -108,11 +108,12 @@ class TestDraftEstimate(unittest.TestCase):
 
     def test_export_draft_is_warned(self):
         d = self.estimate_claim("Under plan PL2, D1 (horizon 1-12) was 0.02.")
-        self.assertEqual([w["where"] for w in validate(d).warnings if w["rule"] == "W71"], ["claims:C4.statement"])
+        self.assertEqual([w["where"] for w in validate(planned(d)).warnings if w["rule"] == "W71"],
+                         ["claims:C4.statement"])
 
     def test_rewritten_statement_is_not_warned(self):
         d = self.estimate_claim("[[D2:Method M]] reduces the error on weekly series by 0.02.")
-        self.assertEqual([w for w in validate(d).warnings if w["rule"] == "W71"], [])
+        self.assertEqual([w for w in validate(planned(d)).warnings if w["rule"] == "W71"], [])
 
 
 if __name__ == "__main__":

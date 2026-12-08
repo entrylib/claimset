@@ -1078,7 +1078,7 @@ def check_revision(record, revision, response, lab=None):
 def _strong_rebuttal(cid, evidence, revision, lab_file):
     """Whether a rebuttal cites the work of a confirmatory plan that ran the comment's test (W-R2)."""
     for c in _as_list(revision.get("claims")):
-        test = _as_dict(_as_dict(c).get("test"))
+        test = _as_dict(_validate.claim_test(revision, c))      # from v0.48, its plan's (claimset §3.3.3)
         if cid in _as_list(test.get("addresses")):
             cited = {_as_dict(s).get("evidence") for s in _as_list(c.get("support"))}
             if cited & set(evidence):
@@ -1170,7 +1170,9 @@ def respond(record, revision, lab=None):
         response["entries"].append(entry)
     for f in changed:
         if f in ("entry.based_on", "paper.based_on"):
-            response["other_changes"].append({"path": f, "reason": "the version this revision is made from"})
+            response["other_changes"].append({"path": f, "reason": "the version this revision is made from" if
+                                              _as_dict(revision.get(f.split(".")[0])).get("based_on") else
+                                              "named in revises.version, once (claimset v0.48 §9)"})
         elif f != "schema_version" and not any(covers(p, f) for p in used):
             response["other_changes"].append({"path": f, "reason": ""})
             todo.append(f"other_changes {f}: give the reason for this change, or list it under the comment it answers")
@@ -1259,7 +1261,7 @@ def cmd_start(args):
     rec = Record(args.record)
     _refuse_without_comments(rec)
     cur = rec.current
-    out, based_on = _cli.start_correction(cur.claimset)
+    out, based_on = _cli.start_correction(cur.claimset, "revision")
     output = Path(args.output)
     failed = _cli.write_new_version(out, based_on, str(output), args.no_fetch, "revision")
     draft = _load(output)

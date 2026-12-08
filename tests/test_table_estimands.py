@@ -16,7 +16,7 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset.lab.export import check, export
 from claimset.migrate import migrate
 from claimset.render import render
-from claimset.validate import SCHEMA_VERSION
+from claimset.validate import SCHEMA_VERSION, claim_estimate
 from claimset.validate import validate
 
 from test_lab_export import ExportCase
@@ -94,10 +94,11 @@ class TestTheLab(ExportCase):
                                                                                "conditions": {"size": 10}}})
         self.run_("0", "x", plan=pl)
         out = export(self.lab)
-        c = next(c for c in out["draft"]["claims"] if "estimate" in c)
-        self.assertEqual(c["estimate"]["estimands"]["share"].get("table"), True)
-        self.assertNotIn("table", c["estimate"]["estimands"]["first"])
-        self.assertNotIn("not_obtained", c["estimate"])
+        c = next(c for c in out["draft"]["claims"] if claim_estimate(out["draft"], c))
+        e = claim_estimate(out["draft"], c)        # in the claim's plan (claimset v0.48 §3.3.3)
+        self.assertEqual(e["estimands"]["share"].get("table"), True)
+        self.assertNotIn("table", e["estimands"]["first"])
+        self.assertNotIn("not_obtained", e)
         self.assertIn("a table of 3 values", c["statement"])
         self.assertNotIn("from 0.4 to 0.95", c["statement"])     # no range a completer would keep (§3.3.3, 2026-11-30)
         self.assertTrue(any("not the values themselves or their range" in t["what"] for t in out["completion"]))
@@ -125,8 +126,9 @@ class TestTheLab(ExportCase):
     def test_a_marked_table_estimand_is_accepted_by_the_record(self):
         pl = self.estimation({"share": {"variable": "share chosen", "table": True}})
         self.run_("0", "x", plan=pl)
-        c = next(c for c in export(self.lab)["draft"]["claims"] if "estimate" in c)
-        self.assertTrue(c["estimate"]["estimands"]["share"]["table"])
+        draft = export(self.lab)["draft"]
+        c = next(c for c in draft["claims"] if claim_estimate(draft, c))
+        self.assertTrue(claim_estimate(draft, c)["estimands"]["share"]["table"])
 
 
 if __name__ == "__main__":

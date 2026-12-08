@@ -119,7 +119,7 @@ class TestQuantityField(unittest.TestCase):
     def test_rule_47_field_from_the_list(self):
         self.assertIn("uncertainty.se", QUANTITY_FIELDS)
         d = copy.deepcopy(FROM_LAB)
-        c = next(c for c in d["claims"] if c.get("test", {}).get("quantities"))
+        c = next(c for c in d["plans"] if c.get("test", {}).get("quantities"))       # a plan's test (v0.48)
         name = next(iter(c["test"]["quantities"]))
         c["test"]["quantities"][name]["field"] = "uncertainty.se"
         self.assertNotIn("47", rules(validate(d)))

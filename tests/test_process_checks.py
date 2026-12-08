@@ -19,6 +19,7 @@ from claimset.validate import SCHEMA_VERSION, validate
 
 from test_lab import TestCli
 from test_lab_decision import FREQ, RuleCase
+from shapes import with_plans
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "adam-admissible-bounds"
@@ -305,7 +306,7 @@ class TestLabChecks(RuleCase):
         self.add("status", {"target": h, "to": "supported", "rationale": "r", "evidence": rs, "plan": pl})
         self.add("status", {"target": self.h, "to": "abandoned", "rationale": "r"})
         out = export(self.lab)
-        claim = next(c for c in out["draft"]["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
+        claim = next(c for c in with_plans(out["draft"])["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
         self.assertEqual(claim["test"]["flags"], ["reproduces_prompting_result"])
         self.assertEqual(out["draft"]["study"]["exploration"]["hypotheses"]["from_exploration"], 1)
         self.assertFalse([e for e in validate(out["draft"]).errors if e["rule"] in ("47", "58")])

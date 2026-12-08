@@ -429,7 +429,7 @@ def check_cited(r, doc, head, coll, claims, published=False):
                 if f in x and not (isinstance(x[f], str) and x[f].strip()):
                     r.err(rule, f"{w}.{f}", "copied from the cited version: non-empty text, or absent for the "
                                             "platform to fill (§3.15)")
-                elif published and f not in x:
+                elif published and f not in x and f != "name":       # a claim may have no name (§3.15)
                     r.err(rule, f"{w}.{f}", f"a published file gives the {what}'s {f} as the cited version "
                                             f"publishes it (§2.2)")
             if kind == "D":
@@ -696,19 +696,27 @@ def check_study_and_entry(r, doc):
                                 f"{f} belongs in study (§3.1)")
 
 
-def check_based_on(r, head, published):
-    """Rule 107: `entry.based_on`, the version a correction or revision was made from (§9)."""
+def check_based_on(r, head, published, revision=False):
+    """Rule 107: `entry.based_on`, the version a correction was made from (§9). From v0.48 only in a correction
+    submission: a revision's response names the version in `revises.version`, a published file in
+    `previous_version`."""
     if "based_on" not in head:
+        return
+    if published:
+        r.err("107", "entry.based_on", "a published file names the version before it in previous_version: remove "
+                                       "based_on, which only a correction submission gives (from v0.48, §9)")
+        return
+    if revision:
+        r.err("107", "entry.based_on", "a revision names the version it is built from in its response's "
+                                       "revises.version (revision §4.1): remove based_on, which only a correction "
+                                       "submission gives (from v0.48, §9)")
         return
     value = head.get("based_on")
     m = BASED_ON_RE.match(value) if isinstance(value, str) else None
     if not m or m["id"] != head.get("id"):
         r.err("107", "entry.based_on", f"must be the file's own entry.id followed by @v and a version number "
-                                       f"({head.get('id')!s}@v<n>), the version this correction or revision was made from")
-        return
-    version = head.get("version")
-    if published and isinstance(version, int) and not isinstance(version, bool) and int(m["n"]) >= version:
-        r.err("107", "entry.based_on", f"names version {m['n']}, not one before this version ({version})")
+                                       f"({head.get('id')!s}@v<n>), the version this correction was made from")
+
 
 def _validate(doc, published=False, local_root=None, revision=False, file_name=None, files_root=None):
     """Check a claimset. `local_root`: the repository's claimset/ folder, when the file lies in one, so that
@@ -828,11 +836,11 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             r.err("25", "entry.id", "a revision names the claimset it revises")
         if "correction_reason" in head and "id" not in head:
             r.err("26", "entry.correction_reason", "a correction must name the existing claimset in entry.id")
-        if head.get("id") and ("correction_reason" in head or revision) and "based_on" not in head:
-            r.warn("W62", "entry.based_on", "a correction or revision without based_on: give the global ID of the version "
-                                            "it was made from, the current one (`claimset correct` writes it), so that it "
+        if head.get("id") and "correction_reason" in head and "based_on" not in head:
+            r.warn("W62", "entry.based_on", "a correction without based_on: give the global ID of the version it was "
+                                            "made from, the current one (`claimset correct` writes it), so that it "
                                             "does not undo the versions published after it (§9)")
-    check_based_on(r, head, published)
+    check_based_on(r, head, published, revision)
     check_enum(r, "1", "entry.status", head.get("status"), "status")
     check_enum(r, "1", "study.origin", origin, "origin")
     check_enum(r, "1", "study.contribution_record", head.get("contribution_record"), "contribution_record")
@@ -945,6 +953,8 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             pointed |= {_h(as_dict(x).get("reference")) for x in as_list(c.get("relations"))}
             if isinstance(as_dict(c.get("test")).get("registration"), str):
                 pointed.add(c["test"]["registration"])
+        for p in plans_of(doc).values():             # a plan's registration (§3.3.3, from v0.48)
+            pointed |= {_h(as_dict(p.get(k)).get("registration")) for k in PLAN_BODIES} - {None}
         pointed |= {_h(as_dict(d).get("source")) for d in coll["definitions"] if isinstance(as_dict(d).get("source"), str)}
         pointed |= {_h(as_dict(a).get("reference")) for a in coll["artefacts"]}
         for b in coll["references"]:
@@ -1311,6 +1321,8 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         if len(g) >= 3:
             r.warn("W6", "claims:" + ",".join(g), "these claims share an identical scope; check that each scope fits its own claim")
 
+    scope_restating_conditions(r, doc, claims, coll)
+
     principal_gaps(r, claims, coll)
 
     # depends_on cycles (rule 8)
@@ -1491,7 +1503,31 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
 
     # ---------- Extensions (rule 80, warning 33; spec §2.7) ----------
     check_extensions(r, doc)
+    _found_in_plans(r, current)
     return r
+
+
+#: The fields of a claim that a file of v0.48 or later writes in the claim's plan (§3.3.3).
+_IN_PLAN = re.compile(r"^claims:([^.\s]+)\.(test|estimate|exploration|planned_at|planned_at_anchor)\b")
+
+
+def _found_in_plans(r, doc):
+    """Each error and warning that the rules on a claim's test, estimate or exploration found on a claim read with
+    its plan says where that is written: in the plan the claim names (§3.3.3, rule 128)."""
+    if not derives(doc):
+        return
+    named = {_h(as_dict(c).get("id")): as_dict(c).get("plan") for c in as_list(as_dict(doc).get("claims"))
+             if isinstance(as_dict(c).get("plan"), str) and "rules" not in as_dict(c)}
+    named.update({_h(as_dict(c).get("id")): f"{as_dict(c).get('plan')} with the claim's rules"
+                  for c in as_list(as_dict(doc).get("claims"))
+                  if isinstance(as_dict(c).get("plan"), str) and "rules" in as_dict(c)})
+    plans = plans_of(doc)
+    for x in r.errors + r.warnings:
+        m = _IN_PLAN.match(x["where"]) if isinstance(x.get("where"), str) else None
+        pid = named.get(m.group(1)) if m else None
+        if pid and pid.split(" ")[0] in plans and m.group(2) not in as_dict(next(
+                (c for c in as_list(doc.get("claims")) if as_dict(c).get("id") == m.group(1)), {})):
+            x["message"] += f" (written in plans:{pid}, the plan the claim names)"
 
 
 def is_assumption(c):
@@ -1560,6 +1596,33 @@ def statement_checks(r, where, text):
 SETUP_ROLES = ("studied", "cases", "procedure", "lens", "context")
 OLD_SETUP_ROLES = {"compared": "studied", "data": "cases", "design": "procedure", "measures": "lens"}
 ABOUT_SLOTS = ("subject", "relation", "object", "comparator", "conditions")
+
+
+def scope_restating_conditions(r, doc, claims, coll):
+    """Warning 74 (§3.3.2, from v0.48): a scope field, or an item of its lists, whose text is the term or short
+    label of a definition (own or cited) that the claim's `about.conditions` names: the scope restates it."""
+    defs = {_h(as_dict(d).get("id")): as_dict(d) for d in coll["definitions"]}
+    defs.update(cited(doc, "cited_definitions"))
+
+    def norm(t):
+        return " ".join(t.split()).casefold() if isinstance(t, str) else None
+
+    for cid, c in claims.items():
+        names = {}
+        for v in as_list(as_dict(c.get("about")).get("conditions")):
+            d = defs.get(v) if isinstance(v, str) else None
+            for label in (as_dict(d).get("term"), as_dict(d).get("short")):
+                if norm(label):
+                    names.setdefault(norm(label), v)
+        if not names:
+            continue
+        for key, val in as_dict(c.get("scope")).items():
+            for i, item in enumerate(as_list(val) if isinstance(val, list) else [val]):
+                if norm(item) in names:
+                    where = f"claims:{cid}.scope.{key}" + (f"[{i}]" if isinstance(val, list) else "")
+                    r.warn("W74", where, f"{item!r} restates {names[norm(item)]}, which about.conditions names: "
+                                         f"remove it from the scope, which records only what narrows the claim "
+                                         f"further (§3.3.2)")
 DEF_ID_RE = re.compile(r"^D\d+$")
 # Kinds of the parts a setup should name (warning 28): a defined term of these kinds in a claim's `about` is a part
 # of the study the claim's evidence should list.
@@ -2198,6 +2261,9 @@ def check_stage_v048(r, c, w):
             r.err("115", f"{w}.hypothesis.basis.{f}", "non-empty text")
     if b.get("kind") == "other" and not (isinstance(b.get("text"), str) and b["text"].strip()):
         r.err("115", f"{w}.hypothesis.basis.text", "a basis of kind other says in words what the hypothesis rests on")
+    if b.get("kind") == "review" and "ref" in b:
+        r.err("115", f"{w}.hypothesis.basis.ref", "a basis of kind review names no comment: the review comment the "
+                                                  "test answers is named once, in the test's addresses (§3.3.3)")
 
 
 def check_stages(r, exp):
@@ -3517,7 +3583,7 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
         a = as_dict(a)
         if a.get("kind") != "figure":
             continue
-        if a.get("function") == "data_plot" and not a.get("shows"):
+        if a.get("function") == "data_plot" and not figure_shows({"evidence": coll["evidence"]}, a):
             r.warn("W30", f"artefacts:{a.get('id')}", "a data plot that names neither the observations it shows nor "
                                                       "the data it is drawn from (shows): record its values as "
                                                       "observations")
@@ -3693,7 +3759,7 @@ def check_interpreted(r, claims, evidence, artefacts):
     for a in map(as_dict, artefacts):
         if a.get("kind") != "figure" or a.get("function") not in ("data_plot", "specimen") or not isinstance(a.get("id"), str):
             continue
-        shows = {str(x) for x in as_list(a.get("shows"))}
+        shows = set(figure_shows({"evidence": evidence}, a))
         if a["id"] in cited_artefacts or shows & cited_refs \
                 or any(x.split(".")[0] in whole or ".".join(x.split(".")[:2]) in cited_tables for x in shows):
             continue
@@ -4674,9 +4740,9 @@ def derived_planning(doc, c, deviated=None):
     c = as_dict(c)
     if is_assumption(c):
         return None
-    if c.get("estimate") is not None:
+    if claim_estimate(doc, c) is not None:
         return "planned_estimate"
-    if c.get("test") is not None:
+    if claim_test(doc, c) is not None:
         deviated = _deviated(doc) if deviated is None else deviated
         return "confirmatory_with_deviations" if c.get("id") in deviated else "confirmatory"
     return "exploratory"
@@ -4837,6 +4903,269 @@ def claim_warrants(c):
     return list(dict.fromkeys(x for x in out if isinstance(x, str) and x))
 
 
+#: Plans (§3.3.3, *Plans*; from v0.48): a plan's ID, its bodies, and the fields of each.
+PLAN_ID_RE = re.compile(r"^G[1-9]\d*$")
+PLAN_BODIES = ("test", "estimate", "exploration")
+PLAN_FIELDS = ("id", "planned_at", "planned_at_anchor") + PLAN_BODIES
+PLAN_TEST_FIELDS = ("framework", "parameters", "quantities", "supported", "not_supported", "runs", "lab_plan",
+                    "registration", "addresses", "flags")
+CLAIM_RULE_FIELDS = ("framework", "parameters", "supported", "not_supported")
+#: What a claim of v0.48 leaves to its plan (rule 128).
+PLANNED_CLAIM_FIELDS = ("test", "estimate", "exploration", "planned_at", "planned_at_anchor")
+
+
+def plans_of(doc):
+    """{id: plan} of a claimset's `plans` (§3.3.3, from v0.48), the first of each ID."""
+    out = {}
+    for p in as_list(as_dict(doc).get("plans")):
+        if isinstance(p, dict) and isinstance(p.get("id"), str):
+            out.setdefault(p["id"], p)
+    return out
+
+
+def rule_names(test):
+    """The names a test's two rules use (quantities and numeric parameters); none for text rules."""
+    out = set()
+    for k in ("supported", "not_supported"):
+        try:
+            tree = ast.parse(str(as_dict(test).get(k) or "").strip(), mode="eval")
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        out |= {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    return out
+
+
+def with_rules(test, rules):
+    """A plan's test with a claim's own `rules` (§3.3.3, *Rules per hypothesis*): its framework, its parameters
+    added to the plan's (a parameter named in both taking the claim's value) and its two rules; and, of the plan's
+    quantities, only those its rules use. Without `rules`, the plan's test as it is."""
+    out = json.loads(json.dumps(test))
+    if not isinstance(rules, dict):
+        return out
+    if rules.get("framework") is not None:
+        out["framework"] = rules["framework"]
+    if isinstance(rules.get("parameters"), dict):
+        out["parameters"] = dict(as_dict(out.get("parameters")), **rules["parameters"])
+    for k in ("supported", "not_supported"):
+        if rules.get(k) is not None:
+            out[k] = rules[k]
+    if isinstance(out.get("quantities"), dict):
+        used = rule_names(out)
+        out["quantities"] = {k: v for k, v in out["quantities"].items() if k in used}
+    return out
+
+
+def _names_plan(doc, c):
+    return derives(doc) and isinstance(as_dict(c).get("plan"), str)
+
+
+def claim_plan(doc, c):
+    """The plan a claim was planned under (§3.3.3): `{id, planned_at, planned_at_anchor, test | estimate |
+    exploration}`. From v0.48 the item of `plans` its `plan` names (None when the file has no such plan); before,
+    made from the claim's own fields, without an `id`. None for a claim planned under none."""
+    c = as_dict(c)
+    if _names_plan(doc, c):
+        return plans_of(doc).get(c["plan"])
+    out = {k: c[k] for k in ("planned_at", "planned_at_anchor") if k in c}
+    for k in PLAN_BODIES:
+        if isinstance(c.get(k), dict):
+            out[k] = c[k]
+            return out
+    return None
+
+
+def claim_test(doc, c):
+    """A claim's test (§3.3.3): from v0.48 its plan's `test` with the claim's `rules`; before, the claim's `test`.
+    None for a claim without one."""
+    c = as_dict(c)
+    if _names_plan(doc, c):
+        t = as_dict(claim_plan(doc, c)).get("test")
+        return with_rules(t, c.get("rules")) if isinstance(t, dict) else None
+    return c.get("test") if isinstance(c.get("test"), dict) else None
+
+
+def claim_estimate(doc, c):
+    """A claim's planned estimate (§3.3.3): from v0.48 its plan's `estimate`; before, the claim's own."""
+    c = as_dict(c)
+    if _names_plan(doc, c):
+        e = as_dict(claim_plan(doc, c)).get("estimate")
+        return e if isinstance(e, dict) else None
+    return c.get("estimate") if isinstance(c.get("estimate"), dict) else None
+
+
+def claim_exploration(doc, c):
+    """The plan of a designed exploration a claim was drawn from (§3.3.3): from v0.48 its plan's `exploration`;
+    before, the claim's own."""
+    c = as_dict(c)
+    if _names_plan(doc, c):
+        e = as_dict(claim_plan(doc, c)).get("exploration")
+        return e if isinstance(e, dict) else None
+    return c.get("exploration") if isinstance(c.get("exploration"), dict) else None
+
+
+def plan_lab_plan(plan):
+    """The lab-record plan a plan was recorded as (its body's `lab_plan`), or None."""
+    for k in PLAN_BODIES:
+        lp = as_dict(as_dict(plan).get(k)).get("lab_plan")
+        if isinstance(lp, str) and lp:
+            return lp
+    return None
+
+
+def _with_plans(out):
+    """A file of v0.48 or later read with its plans, in place (§3.3.3): each claim that names a plan gets its
+    test, estimate or exploration and the plan's time and anchor, where files before v0.48 wrote them, with `plan`
+    kept beside them and its `rules` merged into its test; each entry of `not_claimed` that names a plan gets the
+    plan's `lab_plan`."""
+    plans = plans_of(out)
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict) or not isinstance(c.get("plan"), str) or c["plan"] not in plans:
+            continue
+        p = plans[c["plan"]]
+        for k in ("planned_at", "planned_at_anchor"):
+            if k in p:
+                _placed(c, k, p[k], ("plan", "planning_changed", "hypothesis"))
+        for k in PLAN_BODIES:
+            if isinstance(p.get(k), dict):
+                body = claim_test(out, c) if k == "test" else json.loads(json.dumps(p[k]))
+                _placed(c, k, body, ("planned_at_anchor", "planned_at", "plan"))
+        c.pop("rules", None)
+    for x in as_list(as_dict(as_dict(study_of(out)).get("exploration")).get("not_claimed")):
+        if isinstance(x, dict) and isinstance(x.get("plan"), str) and plan_lab_plan(plans.get(x["plan"])):
+            _placed(x, "lab_plan", plan_lab_plan(plans[x["plan"]]), ("plan", "lab_event"))
+    return out
+
+
+def check_plans_v048(r, doc, ids):
+    """Rules 126 to 128 (§3.3.3, *Plans*; from v0.48): the plans of a claimset, each written once, named by the
+    claims and `not_claimed` entries they decided, and nothing of a plan written on a claim."""
+    plans = doc.get("plans")
+    if "plans" in doc and not isinstance(plans, list):
+        r.err("126", "plans", "a list of plans {id, planned_at, planned_at_anchor, test | estimate | exploration}")
+        plans = []
+    seen, lab_plans = set(), {}
+    for i, p in enumerate(as_list(plans)):
+        if not isinstance(p, dict):
+            r.err("126", f"plans[{i}]", "an object {id, planned_at, planned_at_anchor, test | estimate | exploration}")
+            continue
+        pid = p.get("id")
+        w = f"plans:{pid}" if isinstance(pid, str) else f"plans[{i}]"
+        if not (isinstance(pid, str) and PLAN_ID_RE.match(pid)):
+            r.err("126", f"{w}.id", "G followed by a number (G1, G2, …)")
+        elif pid in seen:
+            r.err("126", f"{w}.id", f"{pid} is the ID of another plan")
+        seen.add(_h(pid))
+        for f in p:
+            if f not in PLAN_FIELDS:
+                r.err("126", f"{w}.{f}", f"not a field of a plan ({', '.join(PLAN_FIELDS)})")
+        if "planned_at" in p and not (isinstance(p["planned_at"], str) and DATETIME_RE.match(p["planned_at"])):
+            r.err("126", f"{w}.planned_at", "when the plan was recorded (ISO 8601, UTC)")
+        if "planned_at_anchor" in p:
+            check_enum(r, "126", f"{w}.planned_at_anchor", p["planned_at_anchor"], "anchor")
+        bodies = [k for k in PLAN_BODIES if k in p]
+        if len(bodies) != 1:
+            r.err("126", w, "exactly one of test, estimate and exploration: what the plan fixed")
+        # what a body gives is checked of the claims that name the plan, as their own (rules 47, 81, 95, 112, 117)
+        for k in bodies:
+            body = p[k]
+            bw = f"{w}.{k}"
+            if not isinstance(body, dict):
+                r.err("126", bw, "an object")
+                continue
+            if k == "test":
+                for f in body:
+                    if f not in PLAN_TEST_FIELDS and f != "verdict":                  # a verdict: rule 118
+                        r.err("126", f"{bw}.{f}", f"not a field of a test ({', '.join(PLAN_TEST_FIELDS)})")
+            lp = body.get("lab_plan")
+            if isinstance(lp, str) and lp:
+                if lp in lab_plans:
+                    r.err("126", f"{bw}.lab_plan", f"{lp} is the lab-record plan of {lab_plans[lp]} too: a plan "
+                                                   f"is written once, and each claim it decided names it")
+                else:
+                    lab_plans[lp] = pid
+    plans = plans_of(doc)
+    named = set()
+    claims = [as_dict(c) for c in as_list(doc.get("claims"))]
+    by_plan = {}
+    for c in claims:
+        w = f"claims:{c.get('id')}"
+        for f in PLANNED_CLAIM_FIELDS:
+            if f in c:
+                r.err("128", f"{w}.{f}", f"its plan holds it: list the plan in plans and name it in the claim's "
+                                         f"plan (from v0.48, §3.3.3). `claimset migrate` converts a file of v0.47")
+        if "plan" in c:
+            pid = c["plan"]
+            if not (isinstance(pid, str) and pid in plans):
+                r.err("127", f"{w}.plan", f"{pid!r} is not the ID of a plan of plans")
+            else:
+                named.add(pid)
+                by_plan.setdefault(pid, []).append(c)
+        if "rules" in c:
+            check_claim_rules(r, c, w, plans)
+    for pid, cs in by_plan.items():
+        test = plans[pid].get("test")
+        own = [c for c in cs if "rules" in c]
+        if own and len(own) != len(cs):
+            r.err("127", f"claims:{','.join(str(c.get('id')) for c in cs if 'rules' not in c)}.rules",
+                  f"the other claims of {pid} give their own rules: when its hypotheses are decided by rules of "
+                  f"their own, every claim of the plan gives them")
+        if own and isinstance(test, dict):
+            for k in ("supported", "not_supported"):
+                if k in test:
+                    r.err("127", f"plans:{pid}.test.{k}", "its claims give their own rules: the plan's test gives "
+                                                          "only what its hypotheses share")
+    exp = as_dict(as_dict(doc.get("study")).get("exploration"))
+    for i, x in enumerate(as_list(exp.get("not_claimed"))):
+        x = as_dict(x)
+        w = f"study.exploration.not_claimed[{i}]"
+        if "lab_plan" in x:
+            r.err("128", f"{w}.lab_plan", "its plan holds it: name the plan in plan (from v0.48, §3.1.1)")
+        if "plan" in x:
+            p = plans.get(x["plan"]) if isinstance(x["plan"], str) else None
+            if p is None:
+                r.err("127", f"{w}.plan", f"{x['plan']!r} is not the ID of a plan of plans")
+            else:
+                named.add(x["plan"])
+                if not (isinstance(p.get("test"), dict) or isinstance(p.get("estimate"), dict)) \
+                        or not plan_lab_plan(p):
+                    r.err("127", f"{w}.plan", f"{x['plan']} is not a test or an estimate of a lab-record plan")
+        elif "lab_plan" not in x:
+            r.err("127", f"{w}.plan", "the plan whose verdict or estimate this is: the ID of an item of plans")
+    for pid in plans:
+        if pid not in named:
+            r.err("127", f"plans:{pid}", "named by no claim and by no entry of not_claimed: name it where it "
+                                         "decided a claim, or remove it")
+
+
+def check_claim_rules(r, c, w, plans):
+    """Rule 127: a claim's own rules, over its plan's test (§3.3.3, *Rules per hypothesis*)."""
+    rules = c.get("rules")
+    if not isinstance(rules, dict):
+        r.err("127", f"{w}.rules", "an object {framework, parameters, supported, not_supported}")
+        return
+    for f in rules:
+        if f not in CLAIM_RULE_FIELDS:
+            r.err("127", f"{w}.rules.{f}", f"not a field of a claim's rules ({', '.join(CLAIM_RULE_FIELDS)})")
+    for f in ("supported", "not_supported"):
+        if not (isinstance(rules.get(f), str) and rules[f].strip()):
+            r.err("127", f"{w}.rules.{f}", "the rule for this outcome")
+    if "parameters" in rules and not isinstance(rules["parameters"], dict):
+        r.err("127", f"{w}.rules.parameters", "an object {name: value}")
+    p = plans.get(c.get("plan")) if isinstance(c.get("plan"), str) else None
+    if p is None:
+        return
+    test = p.get("test")
+    if not isinstance(test, dict):
+        r.err("127", f"{w}.rules", f"{c.get('plan')} is not a test: only a test has rules")
+        return
+    if "framework" in rules and rules["framework"] == test.get("framework"):
+        r.err("127", f"{w}.rules.framework", f"the framework of {c.get('plan')}: give it there only")
+    shared = as_dict(test.get("parameters"))
+    for k, v in as_dict(rules.get("parameters")).items():
+        if k in shared and shared[k] == v:
+            r.err("127", f"{w}.rules.parameters.{k}", f"the value {c.get('plan')} gives: give it there only")
+
+
 def figure_data(a):
     """The bulk data a figure is drawn from (§3.6): the artefacts its `shows` names, and, in a file before v0.48,
     its `underlying_data`."""
@@ -4845,6 +5174,28 @@ def figure_data(a):
     if isinstance(a.get("underlying_data"), str) and a["underlying_data"] not in out:
         out.insert(0, a["underlying_data"])
     return out
+
+
+def read_off(doc, aid):
+    """The results read off an artefact (§3.4, `read_from`), as references `E2.R1`, in the order of the file."""
+    out = []
+    for e in as_list(as_dict(doc).get("evidence")):
+        e = as_dict(e)
+        for x in as_list(e.get("results")):
+            x = as_dict(x)
+            if as_dict(x.get("read_from")).get("artefact") == aid and isinstance(e.get("id"), str) \
+                    and isinstance(x.get("id"), str):
+                out.append(f"{e['id']}.{x['id']}")
+    return out
+
+
+def figure_shows(doc, a):
+    """What a figure shows (§3.6): the observations its `shows` names and the results read off it (`read_from`).
+    From v0.48 `shows` names only the former (rule 67); a file before v0.48 may name a result in both, given once
+    here."""
+    a = as_dict(a)
+    out = [x for x in as_list(a.get("shows")) if isinstance(x, str)]
+    return out + [x for x in read_off(doc, a.get("id")) if x not in out]
 
 
 def evidence_preregistered(doc, e):
@@ -4857,7 +5208,8 @@ def evidence_preregistered(doc, e):
     for c in as_list(as_dict(doc).get("claims")):
         c = as_dict(c)
         if any(as_dict(s).get("evidence") == eid for s in as_list(c.get("support"))) and (
-                as_dict(c.get("test")).get("registration") or as_dict(c.get("estimate")).get("registration")):
+                as_dict(claim_test(doc, c)).get("registration") or
+                as_dict(claim_estimate(doc, c)).get("registration")):
             return True
     return False
 
@@ -4920,7 +5272,7 @@ def derived_tests(doc):
     for c in as_list(as_dict(doc).get("claims")):
         c = as_dict(c)
         oc = _h(as_dict(c.get("hypothesis")).get("outcome"))
-        if as_dict(c.get("test")).get("lab_plan") and oc in out:
+        if as_dict(claim_test(doc, c)).get("lab_plan") and oc in out:
             out[oc] += 1
     for x in as_list(as_dict(study_of(doc).get("exploration")).get("not_claimed")):
         if _h(as_dict(x).get("outcome")) in out:
@@ -5042,7 +5394,8 @@ def _placed(obj, key, value, after):
 
 def with_platform_values(doc, computed=None):
     """A copy of a claimset with what the platform writes at publication (§2.2) besides `entry`: in a file of v0.48
-    or later, the values of `platform_values`; in a file of any version, each claim's `verifiability` and
+    or later, the values of `platform_values`, and no `entry.based_on`, which a published file does not keep (§9:
+    `previous_version` names the version); in a file of any version, each claim's `verifiability` and
     `verifiability_flags`, from a validation report's `computed` (validated here when not given). The file as it
     would be published, for scoring it or drawing its pages; nothing else changes. A published file keeps the values
     it carries, the record, and gets only those it lacks; a submission gets all of them (it may carry none, rule 24).
@@ -5054,6 +5407,8 @@ def with_platform_values(doc, computed=None):
     if computed is None:
         computed = validate(out).computed
     values = platform_values(out) if derives(out) else None
+    if values and isinstance(out.get("entry"), dict):
+        out["entry"].pop("based_on", None)       # published, previous_version names the version before (§9, v0.48)
     for c in as_list(out.get("claims")):
         if not isinstance(c, dict):
             continue
@@ -5115,7 +5470,7 @@ REMOVED_V048 = {
     "converted_from.corrections": "study.corrections",
     "published_as.corrections": "study.corrections",
     "test.verdict": "computed when the test has quantities, judged when its rules are text",
-    "evidence.preregistered": "a claim citing the evidence names its registration in test or estimate",
+    "evidence.preregistered": "a claim citing the evidence names its registration in its plan's test or estimate",
     "evidence.estimand": "a result: {variable, value, interval, uncertainty}",
     "artefact.underlying_data": "the figure's shows names the data artefact",
 }
@@ -5156,6 +5511,11 @@ def check_removed_v048(r, doc):
         c = as_dict(c)
         if "verdict" in as_dict(c.get("test")):
             _removed(r, f"claims:{c.get('id')}.test.verdict", "test.verdict")
+    for i, p in enumerate(as_list(doc.get("plans"))):
+        if "verdict" in as_dict(as_dict(p).get("test")):
+            pid = as_dict(p).get("id")
+            _removed(r, f"plans:{pid}.test.verdict" if isinstance(pid, str) else f"plans[{i}].test.verdict",
+                     "test.verdict")
     for e in as_list(doc.get("evidence")):
         e = as_dict(e)
         if "preregistered" in e:
@@ -5307,11 +5667,20 @@ def check_units_v048(r, doc):
 def check_written_once(r, doc, published, ids):
     """What v0.48 changed so that each fact is written once (§2.6, *Changes since v0.47*): the values the platform
     assigns (rules 24, 27, 13), removed fields (rule 118), the one list of corrections (rule 119), units (rule 120),
-    an axiom's check (rule 3) and a warrant given twice (rule 6)."""
+    an axiom's check (rule 3), a warrant given twice (rule 6) and plans (rules 126 to 128)."""
     check_platform_values(r, doc, published)
     check_removed_v048(r, doc)
     check_corrections_v048(r, doc, ids)
     check_units_v048(r, doc)
+    check_plans_v048(r, doc, ids)
+    for a in as_list(doc.get("artefacts")):
+        a = as_dict(a)
+        read = set(read_off(doc, a.get("id"))) if a.get("kind") == "figure" else set()
+        for x in as_list(a.get("shows")) if read else ():
+            if x in read:
+                r.err("67", f"artefacts:{a.get('id')}.shows", f"{x} is read off the figure (its read_from names "
+                                                               f"{a.get('id')}), which shows it already: remove it "
+                                                               f"from shows (from v0.48, §3.6)")
     for c in as_list(doc.get("claims")):
         c = as_dict(c)
         w = f"claims:{c.get('id')}"
@@ -5338,7 +5707,10 @@ def with_derived_values(doc, validating=False):
     against them, rule 13). A submission, which carries none (rule 24), gets the derived ones. A claim bundle
     (`bundle_of`, §2.3) holds part of a claimset, from which nothing can be derived: it is copied as it is."""
     out = json.loads(json.dumps(doc))
-    if not derives(out) or "bundle_of" in as_dict(out):
+    if not derives(out):
+        return out
+    _with_plans(out)                         # a bundle carries its claims' plans (§2.3)
+    if "bundle_of" in as_dict(out):
         return out
     keep = is_published(out) and not validating
     values = platform_values(out)
@@ -5410,8 +5782,12 @@ def with_derived_values(doc, validating=False):
             if any(units):
                 t["units"] = units
     for a in as_list(out.get("artefacts")):
-        if isinstance(a, dict) and validating:
+        if not isinstance(a, dict):
+            continue
+        if validating:
             a.pop("underlying_data", None)
+        if a.get("kind") == "figure" and a.get("function") == "data_plot" and read_off(out, a.get("id")):
+            a["shows"] = figure_shows(out, a)        # what is read off it, which shows does not repeat (rule 67)
     return out
 
 
@@ -5963,7 +6339,7 @@ def compute_verifiability(c, by_id, read_from=frozenset()):
             if a.get("function") == "specimen":
                 if aid not in read_from:
                     flags.add("figure_without_data")
-            elif not as_list(a.get("shows")):
+            elif not as_list(a.get("shows")) and aid not in read_from:     # read off it: it shows that (§3.6)
                 flags.add("figure_without_data")
 
     if any(l in WITHHELD_LEVELS for l in levels):

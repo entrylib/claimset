@@ -15,6 +15,7 @@ from claimset import validate as _cv
 from claimset.validate import validate
 
 from test_lab import LabCase, TestCli, legacy, ticking_clock
+from shapes import with_plans
 
 SCRIPT = """
 import json, os, sys
@@ -195,7 +196,8 @@ class TestReporting(RuleCase):
     """Every planned test that ran is reported with its verdict (§5.7.4); exploration is not restricted."""
 
     def claims(self):
-        return export(self.lab)["draft"]["claims"]
+        """The exported claims, read with their plans (claimset v0.48 §3.3.3)."""
+        return with_plans(export(self.lab)["draft"])["claims"]
 
     def test_statuses_before_the_test_do_not_replace_its_verdict(self):
         pl = self.plan()
@@ -206,8 +208,9 @@ class TestReporting(RuleCase):
             export(self.lab)
         self.assertIn("verdict is not recorded", cm.exception.message)
         self.verdict_status("not_supported", crs, pl)
-        [claim] = self.claims()
-        self.assertEqual((claim["hypothesis"]["outcome"], _cv.derived_planning({}, claim)),
+        draft = export(self.lab)["draft"]
+        [claim] = draft["claims"]
+        self.assertEqual((claim["hypothesis"]["outcome"], _cv.derived_planning(draft, claim)),
                          ("not_supported", "confirmatory"))
 
     def test_abandoning_does_not_hide_a_test_that_ran(self):
@@ -387,7 +390,7 @@ class TestFlags(RuleCase):
         self.assertEqual(self.flags_of(pl), ["code_changed_after_plan"])
         self.verdict_status("supported", rs, pl)
         out = export(self.lab)
-        self.assertEqual(out["draft"]["claims"][0]["test"]["flags"], ["code_changed_after_plan"])
+        self.assertEqual(_cv.claim_test(out["draft"], out["draft"]["claims"][0])["flags"], ["code_changed_after_plan"])
         self.assertFalse([e for e in validate(out["draft"]).errors if e["rule"] == "47"])
         self.assertTrue(verify(self.lab)["ok"])
         self.assertTrue(any("code changed" in n for n in verify(self.lab)["notes"]))
@@ -428,7 +431,7 @@ class TestExportCarriesRule(RuleCase):
         rn, rs = self.run_(plan=pl)
         self.verdict_status("supported", rs, pl)
         out = export(self.lab)
-        c = out["draft"]["claims"][0]
+        c = with_plans(out["draft"])["claims"][0]
         self.assertEqual(c["test"]["framework"], "frequentist")
         self.assertEqual(c["test"]["parameters"]["alpha"], 0.05)
         self.assertEqual(c["test"]["lab_plan"], pl)

@@ -1,7 +1,7 @@
 """Claim bundles (spec §2.3): one claim with everything it rests on, for readers that want a single claim.
 
-A bundle holds the claim, the claims it depends on, and the definitions, evidence, limitations, warrants, artefacts and
-references they cite, found by following the IDs the claim cites and, in turn, those objects cite. Another claim is
+A bundle holds the claim, the claims it depends on, its plan (from v0.48), and the definitions, evidence, limitations,
+warrants, artefacts and references they cite, found by following the IDs the claim cites and, in turn, those objects cite. Another claim is
 pulled in only through `depends_on` and `assumptions` (of the claim, or of a definition or evidence it rests on); a
 relation to another claim of the claimset keeps its target's ID without pulling the claim in. The reading view of one
 claim is its file among the split views (views.claim_view).
@@ -14,7 +14,7 @@ import json
 from .validate import cited, cited_label, entry_of, study_of, with_derived_values
 
 #: Lists of a claimset whose objects a bundle may hold, in reading order.
-LISTS = ("claims", "definitions", "evidence", "warrants", "limitations", "artefacts", "references")
+LISTS = ("claims", "plans", "definitions", "evidence", "warrants", "limitations", "artefacts", "references")
 #: The fields through which an object rests on other claims.
 CLAIM_LINKS = ("depends_on", "assumptions")
 #: An ID of the claimset in a text; not the local part of an entry's ID (`2026.000013@v6#C4`, §3.15).

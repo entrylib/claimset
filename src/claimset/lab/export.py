@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 from .. import LAB_SPEC_VERSION, SPEC_VERSION, __version__
+from .. import migrate as _migrate
 from .. import validate as _claimset
 from ..validate import has_paper_object, study_of
 from .anchor import covers, read_anchors
@@ -91,6 +92,16 @@ def select_claimset(lab, name=None):
 RESULTS_CSV = "__results_csv__"
 #: A table of more rows than this is held in a file (claimset §3.4, *Tables held in a file*; lab record §9).
 TABLE_ROWS_INLINE = 20
+
+
+def suggested_by_exploration(body):
+    """Whether exploration suggested a hypothesis (claimset §3.1.1, `from_exploration`): its basis is of kind
+    `exploration`, or, with no basis (a record begun before lab record v0.25), its `origin` is `from_exploration`."""
+    body = body if isinstance(body, dict) else {}
+    basis = body.get("basis")
+    if isinstance(basis, dict) and basis.get("kind"):
+        return basis.get("kind") == "exploration"
+    return body.get("origin") == "from_exploration"
 
 
 class _Exporter:
@@ -1399,8 +1410,7 @@ class _Exporter:
             counts[to if to in FINAL else "open"] += 1
         out = dict(counts)
         latest = [self.st.latest(h["id"]) or h for h in hyps]
-        out["from_exploration"] = sum(1 for h in latest if not is_withheld(h)
-                                      and (h.get("body") or {}).get("origin") == "from_exploration")
+        out["from_exploration"] = sum(1 for h in latest if not is_withheld(h) and suggested_by_exploration(h.get("body")))
         return out
 
     def test_counts_of(self, hyps):
@@ -1641,6 +1651,11 @@ class _Exporter:
         for key, items in (("cited_definitions", self.cited_definitions), ("cited_claims", self.cited_claims)):
             if items:                           # claimset §3.15: what the study uses of entries, as published
                 draft[key] = list(items.values())
+        # claimset v0.48 §3.3.3: each plan written once, in plans, and named by the claims it decided
+        moved, conflicts = [], []
+        _migrate.plans_once(draft, moved, conflicts)
+        for what in conflicts:
+            self.todo("plans", what)
         used = self.extensions_used(draft)
         if used:
             draft["extensions"] = used
@@ -1660,6 +1675,16 @@ class _Exporter:
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
                 ref = hyp["basis"].get("ref")
+                if hyp["basis"].get("kind") == "review" and "ref" in hyp["basis"]:
+                    # The comment a test answers is named once, in its addresses (claimset v0.48 §3.3.3).
+                    del hyp["basis"]["ref"]
+                    addressed = _claimset.as_list((c.get("test") or {}).get("addresses"))
+                    if not any(a == ref or (isinstance(a, str) and isinstance(ref, str) and a.endswith("/" + ref))
+                               for a in addressed):
+                        self.todo(f"claims.{c['id']}.hypothesis.basis", f"its basis names the review comment "
+                                                                        f"{ref}, which the test's plan does not "
+                                                                        f"address: name it in the plan's addresses")
+                    continue
                 item = self.cited_of(ref)
                 if item is not None and "#C" in item["target"]:     # a claim of an entry: by its ID (§3.15)
                     hyp["basis"]["ref"] = self.cite(item)
@@ -1872,7 +1897,7 @@ def _by_event(exploration, doc):
     kind of the artefact it names, so renumbering claims and artefacts while completing the claimset does not read
     as a change of what the record gives (a new version keeps the IDs its earlier versions published, claimset §9),
     and without each entry's `statement`, which completing it shortens (claimset §3.1.1, as amended on
-    2026-11-20)."""
+    2026-11-20), or its `plan`, read as the plan's `lab_plan` (claimset v0.48 §3.3.3)."""
     if not isinstance(exploration, dict):
         return exploration
     kinds = {a.get("id"): a.get("kind") for a in doc.get("artefacts") or [] if isinstance(a, dict)}
@@ -1891,7 +1916,7 @@ def _by_event(exploration, doc):
     def entry(x):
         if not isinstance(x, dict):
             return x
-        x = {k: v for k, v in x.items() if k != "statement"}
+        x = {k: v for k, v in x.items() if k not in ("statement", "plan")}
         return dict(x, into=events.get(x["into"], x["into"])) if "into" in x else x
     return dict(exploration, not_claimed=[entry(x) for x in exploration["not_claimed"]])
 
@@ -1917,7 +1942,8 @@ def check(lab, doc, chosen=None):
     record's planned tests, hypotheses and planned estimates, their outcome, planning, test and estimate, the
     exploration counts, and the models of the agents that did the work. [message]; empty when it keeps them all.
     Both are read with the values a file of v0.48 derives (planning, a test's verdict, the exploration's counts)
-    filled in, so a file of any version is compared with what the record gives."""
+    filled in, and each claim with its plan's test, estimate or exploration and time (`plans`, from v0.48), so a
+    file of any version is compared with what the record gives, whatever its plans' IDs."""
     fresh = _claimset.with_derived_values(export(lab, chosen)["draft"])
     doc = _claimset.with_derived_values(doc)
     out = []

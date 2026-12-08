@@ -13,6 +13,7 @@ from claimset.lab.export import check, export
 from claimset.lab.run import run_command
 
 from test_lab import TestCli, ticking_clock
+from claimset.validate import claim_estimate
 from test_lab_export import ExportCase, validate
 
 ESTIMANDS = {"d": {"variable": "mean relative MASE reduction", "conditions": {"frequency": "monthly"}}}
@@ -101,9 +102,10 @@ class TestEstimationPlans(ExportCase):
         pl = self.estimation(estimands=dict(ESTIMANDS, gone={"variable": "coverage"}))
         self.run_("0.08", "monthly", plan=pl)
         out = export(self.lab)
-        c = next(c for c in out["draft"]["claims"] if "estimate" in c)
-        self.assertEqual(c["estimate"]["lab_plan"], pl)
-        self.assertEqual(c["estimate"]["not_obtained"], ["gone"])
+        c = next(c for c in out["draft"]["claims"] if claim_estimate(out["draft"], c))
+        estimate = claim_estimate(out["draft"], c)          # in the claim's plan (claimset v0.48 §3.3.3)
+        self.assertEqual(estimate["lab_plan"], pl)
+        self.assertEqual(estimate["not_obtained"], ["gone"])
         self.assertNotIn("hypothesis", c)
         self.assertIn("was 0.08", c["statement"])
         self.assertIn("was not obtained", c["statement"])
@@ -117,7 +119,7 @@ class TestEstimationPlans(ExportCase):
         draft["study"]["contributions"] = [c["id"]]
         self.assertEqual(validate(draft).errors, [])
         self.assertEqual(check(self.lab, draft), [])
-        c["estimate"]["not_obtained"] = []
+        estimate["not_obtained"] = []
         self.assertTrue(any("not_obtained" in m for m in check(self.lab, draft)))
 
 

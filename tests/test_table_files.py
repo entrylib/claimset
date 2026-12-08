@@ -21,6 +21,7 @@ from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
 from test_lab import PlanRunCase  # noqa: E402
+from shapes import inlined, planned  # noqa: E402
 
 LAB_EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 
@@ -47,7 +48,7 @@ def held_doc(folder):
 
 
 def errors(d, folder=None, rule=None):
-    found = validate(d, files_root=folder).errors
+    found = validate(planned(d), files_root=folder).errors
     return [e for e in found if rule is None or e["rule"] == rule]
 
 
@@ -113,6 +114,7 @@ class TestValidator(unittest.TestCase):
         self.assertTrue(errors(self.d, self.tmp.name, rule="38"))
 
     def test_a_test_quantity_never_binds_a_cell_held_in_a_file(self):
+        self.d = inlined(self.d)            # C2's test on the claim; `errors` writes it in plans (v0.48 §3.3.3)
         c = next(c for c in self.d["claims"] if c["id"] == "C2")
         label = self.rows[0]["label"][0]
         c["test"]["quantities"]["cell"] = {"variable": "D1", "conditions": {"horizon": "1-3", "method": label},
@@ -121,6 +123,7 @@ class TestValidator(unittest.TestCase):
         self.assertTrue(errors(self.d, rule="91"))
 
     def test_a_table_estimand_binds_it_and_the_values_are_checked_from_the_file(self):
+        self.d = inlined(self.d)
         c = next(c for c in self.d["claims"] if c["id"] == "C2")
         for f in ("hypothesis", "test"):
             c.pop(f)

@@ -9,9 +9,11 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset.lab import decision as dec
 from claimset.lab.core import verify
 from claimset.lab.export import export
+from claimset.validate import validate
 
 from test_lab import TestCli
 from test_lab_decision import FREQ, SCRIPT, RuleCase
+from shapes import with_plans
 
 SHARED = {k: v for k, v in FREQ.items() if k not in ("supported", "not_supported")}
 TWO = dict(SHARED, rules={
@@ -65,7 +67,8 @@ class TestPlanWithTwoRules(RuleCase):
         rep = verify(self.lab)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertFalse(any("repeats" in n or "holdout" in n for n in rep["notes"]), rep["notes"])
-        claims = {c["hypothesis"]["lab_event"]: c for c in export(self.lab)["draft"]["claims"]}
+        draft = export(self.lab)["draft"]
+        claims = {c["hypothesis"]["lab_event"]: c for c in with_plans(draft)["claims"]}
         t1, t2 = claims[self.h]["test"], claims[self.h2]["test"]
         self.assertEqual((t1["framework"], t1["supported"], set(t1["quantities"])),
                          ("frequentist", "p < alpha and d > 0", {"p", "d", "upper"}))
@@ -74,6 +77,15 @@ class TestPlanWithTwoRules(RuleCase):
         self.assertEqual((claims[self.h]["hypothesis"]["outcome"], claims[self.h2]["hypothesis"]["outcome"]),
                          ("supported", "not_supported"))
         self.assertNotIn("rules", t1)
+        # one plan, written once; each claim gives its own rules over it (claimset v0.48 §3.3.3)
+        c1, c2 = (next(c for c in draft["claims"] if c["hypothesis"]["lab_event"] == h) for h in (self.h, self.h2))
+        self.assertEqual(c1["plan"], c2["plan"])
+        [plan] = draft["plans"]
+        self.assertEqual(plan["test"]["lab_plan"], pl)
+        self.assertNotIn("supported", plan["test"])
+        self.assertEqual((c1["rules"]["supported"], c2["rules"]["supported"]), ("p < alpha and d > 0", "d > large"))
+        self.assertEqual(c2["rules"]["framework"], "deterministic")
+        self.assertFalse([e for e in validate(draft).errors if e["rule"] in ("126", "127", "128")])
 
     def test_a_plan_without_a_rule_for_each_hypothesis_is_refused(self):
         partial = dict(self.rule, rules={self.h: self.rule["rules"][self.h]})

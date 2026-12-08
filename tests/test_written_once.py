@@ -112,7 +112,7 @@ class TestDerivations(unittest.TestCase):
 
     def test_planning(self):
         d = load("submission-from-lab.json")
-        tested = next(c for c in d["claims"] if c.get("test"))
+        tested = next(c for c in d["claims"] if V.claim_test(d, c))
         self.assertIn(V.claim_planning(d, tested), ("confirmatory", "confirmatory_with_deviations"))
         d["limitations"] = [x for x in d["limitations"] if x["category"] != "deviation"]
         self.assertEqual(V.claim_planning(d, tested), "confirmatory")
@@ -120,7 +120,7 @@ class TestDerivations(unittest.TestCase):
                                  "affects": [tested["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
         self.assertEqual(V.claim_planning(d, tested), "confirmatory_with_deviations")
         self.assertEqual(V.claim_limitations(d, tested)[-1], "L9")
-        tested.pop("test")
+        tested.pop("plan")
         self.assertEqual(V.claim_planning(d, tested), "exploratory")
         assumption = next(c for c in d["claims"] if V.is_assumption(c))
         self.assertIsNone(V.claim_planning(d, assumption))
@@ -155,13 +155,13 @@ class TestDerivations(unittest.TestCase):
                          exp["hypotheses"].get("from_exploration", 0))
         self.assertEqual(counted["runs"]["total"], exp["runs"]["confirmatory"] + exp["runs"]["exploratory"])
         self.assertEqual(counted["tests"]["total"], sum(1 for c in d["claims"]
-                                                        if (c.get("test") or {}).get("lab_plan")))
+                                                        if (V.claim_test(d, c) or {}).get("lab_plan")))
 
     def test_preregistered_and_units(self):
         d = load("submission-native.json")
         self.assertFalse(V.evidence_preregistered(d, d["evidence"][0]))
         reg = load("submission-registered.json", "0.48")
-        cited = next(s["evidence"] for c in reg["claims"] if (c.get("test") or {}).get("registration")
+        cited = next(s["evidence"] for c in reg["claims"] if (V.claim_test(reg, c) or {}).get("registration")
                      for s in c["support"] if s.get("evidence"))
         self.assertTrue(V.evidence_preregistered(reg, next(e for e in reg["evidence"] if e["id"] == cited)))
         d["definitions"][0]["unit"] = "1"
@@ -203,15 +203,17 @@ class TestRule117(unittest.TestCase):
     def test_a_test_names_its_plan(self):
         d = load("submission-from-lab.json")
         self.assertEqual(rules(d), [])
-        c = next(c for c in d["claims"] if c.get("test"))
-        c["test"].pop("lab_plan")
-        self.assertIn(f"claims:{c['id']}.test", where(d, "117"))
+        c = next(c for c in d["claims"] if V.claim_test(d, c))
+        plan = V.claim_plan(d, c)
+        plan["test"].pop("lab_plan")
+        self.assertEqual(where(d, "117"), [f"claims:{c['id']}.test"])      # the claim as read with its plan
 
     def test_a_plan_s_time_without_what_it_planned(self):
         d = load("submission-from-lab.json")
-        c = next(c for c in d["claims"] if c.get("test"))
-        c.pop("test")
+        c = next(c for c in d["claims"] if V.claim_test(d, c))
+        V.claim_plan(d, c).pop("test")
         self.assertIn(f"claims:{c['id']}.planned_at", where(d, "117"))
+        self.assertIn(f"plans:{c['plan']}", where(d, "126"))
 
 
 class TestRule118(unittest.TestCase):
@@ -221,8 +223,7 @@ class TestRule118(unittest.TestCase):
             (lambda d: d["study"]["exploration"].update(tests={"supported": 1}), "study.exploration.tests"),
             (lambda d: d["study"]["exploration"]["runs"].update(total=40), "study.exploration.runs.total"),
             (lambda d: d["study"]["exploration"].update(stages=[{"question": "Q1"}]), "study.exploration.questions"),
-            (lambda d: next(c for c in d["claims"] if c.get("test"))["test"].update(verdict="computed"),
-             "test.verdict"),
+            (lambda d: d["plans"][0]["test"].update(verdict="computed"), "plans:G1.test.verdict"),
             (lambda d: d["evidence"][0].update(preregistered=False), "preregistered"),
             (lambda d: d["evidence"][0].update(estimand="d", estimate=0.1), ".estimand"),
         ]

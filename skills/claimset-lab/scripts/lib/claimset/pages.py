@@ -5,7 +5,7 @@ them this object, so that a page writes values as the reading view for models do
 shows the verifiability the platform computes for a file not yet published (validate), names a claimset's subfield
 (subfields), and reads a file's study and entry in every version (validate.study_of, validate.entry_of: a file of
 v0.46 or earlier has one `paper` object), and reads the values a file of v0.48 or later writes once (a claim's role,
-planning and limitations, the corrections, a unit its variable's definition gives) in a file of every version:
+planning and limitations, the corrections, a unit its variable's definition gives, what a figure shows, a claim's plan) in a file of every version:
 each by its accessor, or all at once with `with_derived_values`, which writes each where files before v0.48 gave
 it. `claimset preview` passes it; a platform passes it once (`entrylib_pages.use(FORMAT)`). Its interface is
 `entrylib_pages.format`.
@@ -15,8 +15,9 @@ from types import SimpleNamespace
 
 from . import render
 from .subfields import SUBFIELDS
-from .validate import (ENTRY_FIELDS, claim_limitations, claim_novelty, claim_planning, claim_roles, claim_verification,
-                       corrections, entry_of, exploration_counts, observation_unit, study_of, test_verdict,
+from .validate import (ENTRY_FIELDS, claim_estimate, claim_exploration, claim_limitations, claim_novelty, claim_plan,
+                       claim_planning, claim_roles, claim_test, claim_verification, corrections, entry_of,
+                       exploration_counts, figure_shows, observation_unit, study_of, test_verdict,
                        with_derived_values)
 
 
@@ -41,4 +42,5 @@ FORMAT = SimpleNamespace(
     claim_roles=claim_roles, claim_planning=claim_planning, claim_novelty=claim_novelty,
     claim_limitations=claim_limitations, claim_verification=claim_verification, test_verdict=test_verdict,
     corrections=corrections, observation_unit=observation_unit, exploration_counts=exploration_counts,
-    with_derived_values=with_derived_values)
+    figure_shows=figure_shows, claim_plan=claim_plan, claim_test=claim_test, claim_estimate=claim_estimate,
+    claim_exploration=claim_exploration, with_derived_values=with_derived_values)

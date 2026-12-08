@@ -272,7 +272,8 @@ class TestWithTheRubric(Files):
     def test_the_report(self):
         code, out, _ = run("score", str(self.write(EXAMPLE)))
         self.assertEqual(code, 0, out)
-        expected = REAL_RUBRIC.assess(with_verifiability(EXAMPLE))
+        # the file as `claimset score` gives it to the rubric: with each claim read with its plan (v0.48 §3.3.3)
+        expected = REAL_RUBRIC.assess(_cv.with_derived_values(with_verifiability(EXAMPLE)))
         key = "claimset" if "claimset" in expected else "paper"         # "paper" before entrylib-rubric 0.9.1
         self.assertIn(f"{key.upper()}: Support {expected[key]['score']} ({expected[key]['band']})", out)
         self.assertIn("BIGGEST ISSUES", out)

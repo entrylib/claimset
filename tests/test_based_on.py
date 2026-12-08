@@ -48,13 +48,43 @@ class TestRule107(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertIn("107", rules(validate(correction(based_on=bad))))
 
-    def test_a_published_file_names_an_earlier_version(self):
+    def test_a_published_file_names_the_version_before_in_previous_version_only(self):
+        """From v0.48 the version a new version is made from is written once (§9): previous_version."""
         d = copy.deepcopy(PUBLISHED)
-        d.setdefault("entry", {})["version"] = 2
-        d.setdefault("entry", {})["based_on"] = f"{ID}@v1"
+        d["entry"].update(version=2, previous_version=f"{ID}@v1")
         self.assertNotIn("107", rules(validate(d, published=True)))
-        d.setdefault("entry", {})["based_on"] = f"{ID}@v2"
+        d["entry"]["based_on"] = f"{ID}@v1"
         self.assertIn("107", rules(validate(d, published=True)))
+        d["schema_version"] = "0.47"             # a published file of v0.47 kept it, and is valid as it is
+        self.assertNotIn("107", rules(validate(d, published=True)))
+
+    def test_a_revision_names_its_version_in_its_response_only(self):
+        d = correction(based_on=f"{ID}@v1")
+        del d["entry"]["correction_reason"]
+        self.assertIn("107", rules(validate(d, revision=True)))
+        del d["entry"]["based_on"]
+        r = validate(d, revision=True)
+        self.assertNotIn("107", rules(r))
+        self.assertNotIn("W62", rules(r, "warnings"))       # its response's revises.version names it
+
+    def test_the_published_form_does_not_keep_it(self):
+        from claimset.validate import with_platform_values
+        d = correction(based_on=f"{ID}@v1")
+        self.assertNotIn("based_on", with_platform_values(d)["entry"])
+
+    def test_migrate_removes_it_from_a_published_file(self):
+        from claimset.migrate import migrate
+        d = copy.deepcopy(PUBLISHED)
+        d["schema_version"] = "0.47"
+        d["entry"].update(version=2, previous_version=f"{ID}@v1", based_on=f"{ID}@v1")
+        out, done, todo = migrate(d)
+        self.assertNotIn("based_on", out["entry"])
+        self.assertIn("entry: based_on removed (a published file names the version before it in previous_version)",
+                      done)
+        d["entry"]["based_on"] = f"{ID}@v0"
+        out, done, todo = migrate(d)
+        self.assertEqual(out["entry"]["based_on"], f"{ID}@v0")
+        self.assertTrue(any(t.startswith("entry: based_on is") for t in todo), todo)
 
     def test_a_correction_without_it_is_warned(self):
         r = validate(correction())

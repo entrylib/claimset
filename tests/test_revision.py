@@ -16,6 +16,7 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset import cli
 from claimset import revision as rv
 from claimset.validate import validate, with_platform_values
+from shapes import with_plans
 
 ROOT = Path(__file__).resolve().parents[1]
 DOI = "doi:10.0000/claimset.2026.000123"
@@ -222,10 +223,10 @@ class TestClaimsetRules(RecordCase):
 
     def test_rule_59_test_addresses(self):
         d = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
-        c = next(c for c in d["claims"] if c.get("test"))
-        c["test"]["addresses"] = [f"{V1}/RV1.c2"]
+        test = d["plans"][0]["test"]                    # a claim's test is its plan's (v0.48 §3.3.3)
+        test["addresses"] = [f"{V1}/RV1.c2"]
         self.assertEqual(validate(d).errors, [])
-        c["test"]["addresses"] = ["RV1.c2"]
+        test["addresses"] = ["RV1.c2"]
         self.assertEqual(rules(validate(d)), ["59"])
 
 
@@ -661,15 +662,15 @@ class TestNothingToAnswer(RecordCase):
         self.assertEqual(code, 0)
         draft = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(draft["entry"]["id"], DOI)
-        self.assertEqual(draft["entry"]["based_on"], V1)
+        self.assertNotIn("based_on", draft["entry"])         # the response's revises.version names V1 (claimset §9)
         self.assertNotIn("correction_reason", draft["entry"])
         self.assertEqual(validate(draft, revision=True).errors, [])
         response = json.loads((out.parent / "response.json").read_text(encoding="utf-8"))
         self.assertEqual(response["schema_version"], rv.RESPONSE_VERSION)
         self.assertEqual(sorted(e["comment"] for e in response["entries"]),
                          [f"{V1}/RV1.c1", f"{V1}/RV1.c2", f"{V1}/RV1.c3"])
-        self.assertEqual(response["other_changes"],
-                         [{"path": "entry.based_on", "reason": "the version this revision is made from"}])
+        self.assertEqual(response["revises"]["version"], V1)
+        self.assertEqual(response["other_changes"], [])
         self.assertIn("a revision of", stdout)
         self.assertIn("claimset revision check", stdout)
         self.assertEqual(rules(rv.check_revision(self.record(), draft, response)[0]), [])
@@ -771,8 +772,10 @@ class TestLabAnswersAReview(RecordCase):
                                       "--why", "Rule of PL1: rho = 0.12.", "--by", "AC2")[0], 0)
         from claimset.lab.export import export
         out = export(Lab(self.lab))
-        claim = next(c for c in out["draft"]["claims"] if c.get("test"))
+        claim = next(c for c in with_plans(out["draft"])["claims"] if c.get("test"))      # read with its plan
         self.assertEqual(claim["test"]["addresses"], [cid])
+        self.assertEqual(claim["hypothesis"]["basis"], {"kind": "review"})    # the comment is the test's addresses
+        self.assertNotIn("hypothesis.basis", json.dumps(out["completion"]))
         response, todo = rv.respond(self.record(), self.v2, lab=self.lab / "lab.jsonl")
         entry = next(e for e in response["entries"] if e["comment"] == cid)
         self.assertEqual(entry["response"], "rebutted")

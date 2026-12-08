@@ -260,11 +260,14 @@ def _cmd_migrate(args):
     return 1 if rep["errors"] else 0
 
 
-def start_correction(doc):
+def start_correction(doc, kind="correction"):
     """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns
-    (in the entry, and in claims, study and models), and the previous correction's reason removed, entry.id kept, and
-    entry.based_on set to the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
-    version). Returns (submission, based_on)."""
+    (in the entry, and in claims, study and models), and the previous correction's reason removed, entry.id kept, and,
+    for a correction, entry.based_on set to the version it is made from (`paper.id` and `paper.based_on` in a
+    claimset of v0.46 or earlier, which keeps its version). A revision, which `write_new_version` raises to the
+    current version, names that version in its response's `revises.version` only (revision §4.1, claimset v0.48 §9),
+    and gets no based_on. Returns
+    (submission, the global ID of the version it is made from)."""
     out = _validate.without_platform_values(doc)     # what the platform writes into claims (§2.2, §5)
     if _validate.has_paper_object(out):
         entry = study = out.get("paper") if isinstance(out.get("paper"), dict) else {}
@@ -278,7 +281,8 @@ def start_correction(doc):
         entry.pop(f, None)
     if isinstance(study.get("classification"), dict):
         study["classification"].pop("topics", None)             # platform-assigned (§3.1)
-    entry["based_on"] = based_on
+    if kind == "correction":
+        entry["based_on"] = based_on
     return out, based_on
 
 
@@ -348,7 +352,7 @@ def write_new_version(out, based_on, output, no_fetch=False, kind="correction"):
     with open(output, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    print(f"{output}: a {kind} of {based_on} (entry.based_on).")
+    print(f"{output}: a {kind} of {based_on} ({'entry.based_on' if kind == 'correction' else 'the response names it in revises.version'}).")
     for x in done:
         print(f"changed: {x}")
     if done:
@@ -457,13 +461,19 @@ def _cmd_search(args):
         if not words.strip():
             print("error: give the words to search for, or --cite <versioned ID>", file=sys.stderr)
             return 2
-        found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+        if args.entries:
+            found, describe = _search.search_entries(words, args.portal, args.limit), _search.describe_entries
+        elif args.definitions:
+            found, describe = _search.search_definitions(words, args.portal, args.limit), _search.describe_definitions
+        else:
+            found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+            describe = _search.describe
     except (_search.SearchError, SubmitError) as exc:
         print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
               file=sys.stdout if args.json else sys.stderr)
         return 2
     print(json.dumps({"query": words, "results": found}, indent=1, ensure_ascii=False) if args.json
-          else _search.describe(found, words))
+          else describe(found, words))
     return 0
 
 
@@ -569,13 +579,20 @@ def build_parser():
     sc.set_defaults(func=_cmd_score)
 
     se = sub.add_parser("search", help="the claims published on EntryLib that match some words, each by its versioned "
-                                       "ID with its name, statement and score: search before stating a claim, and "
-                                       "cite what an entry states instead of restating it (spec §3.15)")
+                                       "ID with its name, statement and score (or, with --entries or --definitions, "
+                                       "the entries or their definitions): search before stating a claim or defining "
+                                       "a term, and cite what an entry states instead of restating it (spec §3.15)")
     se.add_argument("words", nargs="*", help="what to search for: words, \"a phrase\", or, -word")
     se.add_argument("--cite", metavar="ID", help="instead of searching: the cited_claims or cited_definitions entry "
                                                  "for a versioned ID (entrylib:2026.000013@v6#C4 or …#D5), its words "
                                                  "copied from that version")
-    se.add_argument("--limit", type=int, default=10, help="at most this many claims (default 10, at most 50)")
+    what = se.add_mutually_exclusive_group()
+    what.add_argument("--entries", action="store_true", help="search the entries instead of their claims: each by its "
+                                                              "versioned ID, with its title and principal claims")
+    what.add_argument("--definitions", action="store_true", help="search the entries' definitions instead of their "
+                                                                  "claims: each by its versioned ID (…#D5), to cite "
+                                                                  "one instead of defining the term again")
+    se.add_argument("--limit", type=int, default=10, help="at most this many results (default 10, at most 50)")
     se.add_argument("--no-scores", action="store_true", help="do not read the claims' scores")
     se.add_argument("--portal", help="the platform searched (default: $CLAIMSET_PORTAL, else https://entrylib.org)")
     se.add_argument("--json", action="store_true", help="the results as JSON")

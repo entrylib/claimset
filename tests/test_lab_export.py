@@ -34,7 +34,7 @@ def validate(draft):
 
 from test_lab import PlanRunCase, TestCli
 from test_lab_protect import HAVE_GIT, make_repo
-from shapes import old_shape
+from shapes import old_shape, plan_of, with_plans
 
 SCRIPT = """
 import json, os, sys
@@ -75,6 +75,12 @@ class ExportCase(PlanRunCase):
         return self.add("status", body)
 
     def claim(self, out, lab_event):
+        """The claim of a hypothesis in an export's draft, read with its plan (claimset v0.48 §3.3.3)."""
+        return next(c for c in with_plans(out["draft"])["claims"]
+                    if c.get("hypothesis", {}).get("lab_event") == lab_event)
+
+    def draft_claim(self, out, lab_event):
+        """The claim of a hypothesis in an export's draft itself, to complete it."""
         return next(c for c in out["draft"]["claims"] if c.get("hypothesis", {}).get("lab_event") == lab_event)
 
     def todo(self, out):
@@ -211,7 +217,7 @@ class TestMapping(ExportCase):
         draft["study"]["licence"] = "CC-BY-4.0"
         human = next(c for c in draft["contributors"] if c["type"] == "human")
         human["positions"] = ["supervisor", "guarantor"]
-        c1 = self.claim(self.out, self.h)
+        c1 = self.draft_claim(self.out, self.h)
         c1["about"] = {"subject": "X", "relation": "improves", "object": "Y", "comparator": None,
                        "conditions": ["monthly data"]}
         draft["study"]["contributions"] = [c1["id"]]
@@ -345,7 +351,7 @@ class TestDetails(ExportCase):
         self.add("plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "changed later", "analysis": "a",
                           "decision": rule()}, supersedes=pl)
         self.status(self.h, "supported", rs, plan=pl)
-        c = export(self.lab)["draft"]["claims"][0]
+        c = with_plans(export(self.lab)["draft"])["claims"][0]
         self.assertEqual(c["planned_at"], self.lab.state().get(pl)["at"])
 
     def test_confirmatory_run_of_plan_not_naming_hypothesis_is_exploratory(self):
@@ -611,11 +617,24 @@ class TestExportCheck(TestMapping):
         from claimset.lab.export import check
         self.assertEqual(check(self.lab, copy.deepcopy(self.out["draft"])), [])
 
+    def test_the_plans_may_be_renumbered(self):
+        from claimset.lab.export import check
+        doc = copy.deepcopy(self.out["draft"])
+        self.assertTrue(doc["plans"])
+        new = {p["id"]: f"G{n}" for n, p in enumerate(reversed(doc["plans"]), 1)}
+        for x in doc["plans"] + doc["claims"] + doc["study"]["exploration"].get("not_claimed", []):
+            for k in ("id", "plan"):
+                if x.get(k) in new:
+                    x[k] = new[x[k]]
+        self.assertEqual(check(self.lab, doc), [])
+        doc["plans"][0]["planned_at_anchor"] = "platform"           # what the record gives a plan is compared
+        self.assertTrue(any(".planned_at_anchor is" in f for f in check(self.lab, doc)), check(self.lab, doc))
+
     def test_what_completion_must_not_change(self):
         from claimset.lab.export import check
         doc = copy.deepcopy(self.out["draft"])
         c = next(x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") == self.h)
-        c["test"]["supported"] = "something else"
+        plan_of(doc, c["id"])["test"]["supported"] = "something else"
         doc["limitations"].append({"id": "L99", "category": "deviation", "statement": "Not as planned.",
                                    "affects": [c["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
         found = check(self.lab, doc)
@@ -715,8 +734,7 @@ class TestPlanningOfExploratoryClaims(ExportCase):
         doc = export(self.lab)["draft"]
         self.assertEqual(check(self.lab, copy.deepcopy(doc)), [])
         c = next(x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") == self.h)
-        for f in ("exploration", "planned_at", "planned_at_anchor"):
-            del c[f]
+        doc["plans"] = [p for p in doc["plans"] if p["id"] != c.pop("plan")]     # its plan (v0.48 §3.3.3)
         self.assertTrue(any(".exploration is null" in f for f in check(self.lab, doc)), check(self.lab, doc))
         old_shape(doc, "0.45")                     # completed before v0.46: it cannot name the plan
         self.assertEqual(check(self.lab, doc), [])

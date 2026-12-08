@@ -11,7 +11,7 @@ from pathlib import Path
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.validate import SCHEMA_VERSION, validate
-from shapes import old_shape, v047
+from shapes import inlined, old_shape, planned, v047
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -56,12 +56,13 @@ def converted_base():
 
 
 class Base(unittest.TestCase):
+    # a claimset of v0.48 built with a claim's test on the claim is checked with its plans in plans (§3.3.3)
     def rules(self, doc, published=False):
-        rep = validate(doc, published=published)
+        rep = validate(planned(doc), published=published)
         return {e["rule"] for e in rep.errors}, {w["rule"] for w in rep.warnings}
 
     def assertValid(self, doc, published=False):
-        rep = validate(doc, published=published)
+        rep = validate(planned(doc), published=published)
         self.assertEqual(rep.errors, [], msg=json.dumps(rep.errors, indent=1))
 
     def assertRule(self, doc, rule, published=False):
@@ -416,7 +417,7 @@ class TestRulesV09V10(Base):
 
 class TestLabRules(Base):
     def setUp(self):
-        self.d = load("submission-from-lab.json")
+        self.d = inlined(load("submission-from-lab.json"))
 
     def test_42_hypothesis_without_planning(self):
         v047(self.d)                    # from v0.48 the planning is derived: rule 42 holds by construction
@@ -2182,7 +2183,7 @@ class TestExcerptLocators(Base):
                 self.assertEqual("78" in rules, not ok, rules)
 
     def test_qualitative_test_flags_are_valid(self):
-        d = load("submission-from-lab.json")
+        d = inlined(load("submission-from-lab.json"))
         claim = next(c for c in d["claims"] if c.get("test"))
         claim["test"]["flags"] = ["sources_captured_after_plan"]
         self.assertNotIn("47", self.rules(d)[0])

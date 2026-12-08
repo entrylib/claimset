@@ -71,7 +71,7 @@ class TestNoIntervalOnALimit(unittest.TestCase):
 class TestQuantities(unittest.TestCase):
     def test_rule_47_accepts_the_new_fields(self):
         d = copy.deepcopy(FROM_LAB)
-        c = next(c for c in d["claims"] if c.get("test", {}).get("quantities"))
+        c = next(c for c in d["plans"] if c.get("test", {}).get("quantities"))       # a plan's test (v0.48)
         q = c["test"]["quantities"][next(iter(c["test"]["quantities"]))]
         for f in ("value.limit", "value.min", "value.max"):
             q["field"] = f

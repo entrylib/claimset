@@ -17,7 +17,11 @@ from claimset import validate as V  # noqa: E402
 from claimset.lab import decision  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
 
-LAB = json.loads((resources.files("claimset") / "data" / "examples" / "submission-from-lab.json").read_text("utf-8"))
+from shapes import inlined, planned  # noqa: E402
+
+# each claim's test on the claim, as v0.47 wrote it; `planned` writes it in plans for v0.48 (claimset §3.3.3)
+LAB = inlined(json.loads((resources.files("claimset") / "data" / "examples" / "submission-from-lab.json")
+                         .read_text("utf-8")))
 # E1.T1 of the example: mean MASE by horizon (columns 1-3, 4-6, 7-12), rows r1 = D2 (method M), r2 = D3 (naive)
 
 
@@ -40,7 +44,7 @@ def doc(quantities, supported="m < n", not_supported="m >= n", outcome="supporte
 
 
 def found(d, rule):
-    rep = V.validate(d)
+    rep = V.validate(planned(d))
     return [x for x in (rep.errors if rule.isdigit() else rep.warnings) if x["rule"] == rule]
 
 

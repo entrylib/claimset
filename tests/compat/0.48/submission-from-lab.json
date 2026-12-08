@@ -218,38 +218,7 @@
         "lab_event": "H2",
         "outcome": "supported"
       },
-      "planned_at": "2026-10-02T09:14:05Z",
-      "planned_at_anchor": "git_remote",
-      "test": {
-        "framework": "frequentist",
-        "parameters": {
-          "alpha": 0.05,
-          "test": "one-sided test of mean relative MASE reduction, 95% interval from a paired bootstrap over series",
-          "sides": "greater",
-          "correction": "none",
-          "sample": "1,200 monthly series, the full collection, fixed in advance"
-        },
-        "quantities": {
-          "lower": {
-            "variable": "mean relative MASE reduction, method M vs seasonal naive",
-            "conditions": {
-              "frequency": "monthly"
-            },
-            "field": "interval.lower"
-          },
-          "upper": {
-            "variable": "mean relative MASE reduction, method M vs seasonal naive",
-            "conditions": {
-              "frequency": "monthly"
-            },
-            "field": "interval.upper"
-          }
-        },
-        "supported": "lower > 0",
-        "not_supported": "upper < 0.02",
-        "runs": 1,
-        "lab_plan": "PL3"
-      }
+      "plan": "G1"
     },
     {
       "id": "C4",
@@ -290,9 +259,50 @@
         "lab_event": "H3",
         "outcome": "not_supported"
       },
+      "provenance": "author_stated",
+      "plan": "G2"
+    }
+  ],
+  "plans": [
+    {
+      "id": "G1",
+      "planned_at": "2026-10-02T09:14:05Z",
+      "planned_at_anchor": "git_remote",
+      "test": {
+        "framework": "frequentist",
+        "parameters": {
+          "alpha": 0.05,
+          "test": "one-sided test of mean relative MASE reduction, 95% interval from a paired bootstrap over series",
+          "sides": "greater",
+          "correction": "none",
+          "sample": "1,200 monthly series, the full collection, fixed in advance"
+        },
+        "quantities": {
+          "lower": {
+            "variable": "mean relative MASE reduction, method M vs seasonal naive",
+            "conditions": {
+              "frequency": "monthly"
+            },
+            "field": "interval.lower"
+          },
+          "upper": {
+            "variable": "mean relative MASE reduction, method M vs seasonal naive",
+            "conditions": {
+              "frequency": "monthly"
+            },
+            "field": "interval.upper"
+          }
+        },
+        "supported": "lower > 0",
+        "not_supported": "upper < 0.02",
+        "runs": 1,
+        "lab_plan": "PL3"
+      }
+    },
+    {
+      "id": "G2",
       "planned_at": "2026-10-02T09:20:41Z",
       "planned_at_anchor": "none",
-      "provenance": "author_stated",
       "test": {
         "framework": "equivalence",
         "parameters": {
