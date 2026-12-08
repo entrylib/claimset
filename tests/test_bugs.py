@@ -3,7 +3,9 @@ crash (rule 86 as the last resort), a percentage in a statement matches a value 
 digits are not numbers (warning 17), and warning 13 reads the assessment rationale (errata of 2026-11-12); a
 recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13); a table ID that is a
 list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
-2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08)."""
+2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08);
+the qualitative extension reports definitions and a count's codes of the wrong type by their rules (qualitative 0.1
+erratum of 2026-12-08)."""
 
 import os
 import copy
@@ -133,6 +135,40 @@ class TestNamesWithDigits(unittest.TestCase):
                 d = load(v)
                 principal(d)["statement"] = f"[[D2:Method M]] reached {number} on the [[D4:UK monthly retail sales]]."
                 self.assertEqual(len(warned(d, "W17")), 1, (v, number))
+
+
+class TestQualitativeWrongTypes(unittest.TestCase):
+    """Qualitative 0.1, erratum of 2026-12-08: definitions that are not a list, and a count's codes that are not a list
+    of texts, are reported by their rules; the check never stops (rule 86). Every version, with the version of the
+    extension it may declare."""
+
+    def test_definitions_that_are_not_a_list(self):
+        from claimset import extensions
+        for v in VERSIONS:
+            for value in (7, {"D1": {}}, [{"id": ["D1"]}]):
+                d = load(v)
+                d["extensions"] = {"qualitative": extensions.current("qualitative", v)}
+                d["definitions"] = value
+                r = validate(d)
+                self.assertTrue(r.errors, (v, value))
+                self.assertNotIn("86", rules(r), (v, value))
+
+    def test_codes_that_are_not_a_list_of_texts(self):
+        from claimset import extensions
+        for v in VERSIONS:
+            for value in (7, [["D90"]], [{"id": "D90"}]):
+                d = load(v, "submission-from-lab.json")
+                d["extensions"] = {"qualitative": extensions.current("qualitative", v)}
+                d["definitions"].append({"id": "D90", "term": "arranging", "kind": "concept", "definition": "d",
+                                         "ext": {"qualitative": {"code": {"include": "asks for arranging"}}}})
+                block = {"qualitative": {"counts": {"n": {"codes": value}}}}
+                if d["extensions"]["qualitative"] == "0.2":          # on the plan of a test (qualitative 0.2 §1.3)
+                    next(p for p in d["plans"] if isinstance(p.get("test"), dict))["ext"] = block
+                else:                                                # on a claim with a test (0.1 §1.3)
+                    next(c for c in d["claims"] if isinstance(c.get("test"), dict) or c.get("plan"))["ext"] = block
+                r = validate(d)
+                self.assertIn("qualitative.4", rules(r), (v, value))
+                self.assertNotIn("86", rules(r), (v, value))
 
 
 class TestNumbersInDisplayedFormulas(unittest.TestCase):

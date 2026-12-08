@@ -47,10 +47,12 @@ def _counter():
 
 
 def check(blocks, doc, r):
-    defs = {d.get("id"): d for d in doc.get("definitions") or [] if isinstance(d, dict)}
+    # Erratum of 2026-12-08: definitions or a count's codes of the wrong type are reported by their rules, not rule 86.
+    defs = {d.get("id"): d for d in (doc.get("definitions") if isinstance(doc.get("definitions"), list) else [])
+            if isinstance(d, dict) and isinstance(d.get("id"), str)}
 
     def is_code(did):
-        d = defs.get(did)
+        d = defs.get(did) if isinstance(did, str) else None
         ext = d.get("ext") if isinstance(d, dict) else None
         block = ext.get("qualitative") if isinstance(ext, dict) else None
         return isinstance(block, dict) and isinstance(block.get("code"), dict)
@@ -84,7 +86,7 @@ def check(blocks, doc, r):
             for name, spec in counts.items():
                 for p in _counter().spec_problems(name, spec):
                     r.err("qualitative.4", f"{where}.counts.{name}", p)
-                for c in (spec.get("codes") or []) if isinstance(spec, dict) else []:
+                for c in spec["codes"] if isinstance(spec, dict) and isinstance(spec.get("codes"), list) else []:
                     if not is_code(c):
                         r.err("qualitative.4", f"{where}.counts.{name}.codes",
                               f"{c} is not a code: a definition with a qualitative block holding its criteria")
