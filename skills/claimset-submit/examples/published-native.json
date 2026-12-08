@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.48",
+  "schema_version": "0.49",
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",

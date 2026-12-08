@@ -2,6 +2,10 @@
 
 Status: working draft · Date: 2026-11-06 · Core: claimset v0.38 and later; lab record v0.20 and later · Name in files: `qualitative`
 
+## Errata
+
+- 2026-12-08. The validator stopped (claimset rule 86) on a file whose `definitions` was not a list, or a count whose `codes` was not a list or held a value that is not a text, instead of reporting it by the rule of the field. It now checks the rest; such a file stays invalid, by those rules.
+
 Qualitative research reads material, codes it against a codebook, and draws its findings from the coded material: themes with their excerpts, and counts of what was coded. The core holds what every field shares: captured sources, excerpts with their locators, definitions of concepts and themes, interpretive claims with their warrants, and the `qual` evidence profile (claimset §3.4; lab record §5.20). This extension adds the codebook, the codings, and counts of coded material, in the claimset and in the lab record.
 
 ## 1. In a claimset

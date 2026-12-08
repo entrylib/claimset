@@ -10,7 +10,7 @@ The claimset core holds what research in every field shares: claims, their evide
 - **In a claimset:** name it in the top-level `extensions`, with the version you follow, and put its fields in `ext` blocks on the objects it extends:
 
   ```json
-  {"schema_version": "0.48", "extensions": {"qualitative": "0.1"},
+  {"schema_version": "0.49", "extensions": {"qualitative": "0.2"},
    "definitions": [{"id": "D4", "term": "arrange for ensemble", "kind": "concept", "definition": "…",
                     "ext": {"qualitative": {"code": {"include": "asks for automatic arranging for named instruments"}}}}]}
   ```
@@ -23,8 +23,8 @@ The claimset core holds what research in every field shares: claims, their evide
 
 | Extension | For | Use it when | What you record | Specification |
 |---|---|---|---|---|
-| `qualitative` 0.1 | Research that codes material against a codebook | you assign codes to passages of sources and report themes or counts of coded material | the codes with their criteria, each coding of a passage, and the counts a planned test uses | [qualitative-v0.1.md](qualitative-v0.1.md) |
-| `review` 0.1 | Literature reviews, narrative or systematic | your claims state what other works establish | the protocol, the searches and screening counts, how far each work was read, the passages each claim rests on, and the works that disagree | [review-v0.1.md](review-v0.1.md) |
+| `qualitative` 0.2 | Research that codes material against a codebook | you assign codes to passages of sources and report themes or counts of coded material | the codes with their criteria, each coding of a passage, and the counts a planned test uses | [qualitative-v0.2.md](qualitative-v0.2.md) |
+| `review` 0.2 | Literature reviews, narrative or systematic | your claims state what other works establish | the protocol, the searches and screening counts, how far each work was read, and the passages each claim rests on | [review-v0.2.md](review-v0.2.md) |
 | `linguistics` 0.1 | Linguistic examples | your evidence quotes examples that need a gloss | the interlinear gloss of each example, its segmentation into morphemes, and its acceptability judgement | [linguistics-v0.1.md](linguistics-v0.1.md) |
 
 `candidates.md` surveys the extensions the format may need next (trials, surveys, wet-lab work and others). None of them exists until it is registered below.
@@ -35,11 +35,15 @@ Extensions add to the claimset core (claimset specification §2.7), and to the l
 
 An extension is registered here before it is used. A validator knows the extensions registered when it was released; an extension or a version registered later is refused by it with a message saying so (rule 80), and a current validator checks it.
 
-| Extension | Versions | Adds | Objects | Core and lab record |
-|---|---|---|---|---|
-| `linguistics` | 0.1 (`linguistics-v0.1.md`) | Interlinear glosses of linguistic examples, their segmentation into morphemes, acceptability judgements | result entries with an excerpt value | from v0.38 |
-| `qualitative` | 0.1 (`qualitative-v0.1.md`) | Codebooks, codings and counts of coded material | claimset: definitions (codes), claims (test flags, counts); lab record: terms, plans, runs, and the event type `coding` | from v0.38; lab record from v0.20 |
-| `review` | 0.1 (`review-v0.1.md`) | Literature reviews: the protocol, searches and screening flow; how far each cited work was read; the passages claims rest on; works that disagree | claimset: study (`paper` before claimset v0.47), references, claims; lab record: the event types `protocol`, `search`, `screening` and `extract` | from v0.42; lab record from v0.22 |
+A version of an extension may be **retired for new files** from a version of the core: a claimset of that core version or later declares a later version of the extension (claimset rule 129), and `claimset migrate` converts its blocks. A file of an earlier core version keeps the retired version, valid for good (§2.6). The column *Retired* gives the core version from which each is retired.
+
+| Extension | Version | Adds | Objects | Core and lab record | Retired |
+|---|---|---|---|---|---|
+| `linguistics` | 0.1 (`linguistics-v0.1.md`) | Interlinear glosses of linguistic examples, their segmentation into morphemes, acceptability judgements | result entries with an excerpt value | from v0.38 | |
+| `qualitative` | 0.1 (`qualitative-v0.1.md`) | Codebooks, codings and counts of coded material | claimset: definitions (codes), claims (test flags, counts); lab record: terms, plans, runs, and the event type `coding` | from v0.38; lab record from v0.20 | from v0.49 |
+| `qualitative` | 0.2 (`qualitative-v0.2.md`) | The same; a count is written once, on its plan, and its quantity is derived | claimset: definitions (codes), claims (test flags), plans (counts); lab record: as 0.1 | from v0.49; lab record from v0.20 | |
+| `review` | 0.1 (`review-v0.1.md`) | Literature reviews: the protocol, searches and screening flow; how far each cited work was read; the passages claims rest on; works that disagree | claimset: study (`paper` before claimset v0.47), references, claims; lab record: the event types `protocol`, `search`, `screening` and `extract` | from v0.42; lab record from v0.22 | from v0.49 |
+| `review` | 0.2 (`review-v0.2.md`) | The same, each fact written once: extracts on the support entries they quote, the copy read named by its artefact, `identified` derived from the searches | claimset: study, references, claims, `cited` support entries; lab record: as 0.1 | from v0.49; lab record from v0.22 | |
 
 `candidates.md` surveys the extensions the format may need, by kind of work, and the needs found to belong in the core instead (informative).
 
@@ -50,6 +54,6 @@ An extension is registered here before it is used. A validator knows the extensi
 - **Point to the file's objects** by ID (a definition, an artefact, a result); do not repeat them.
 - **Rules** are numbered within the extension (`<name>.1`, `<name>.2`, warnings `<name>.w1`), each with a test: a valid block that passes and a broken one that fails with that rule.
 - **What two extensions would both define belongs in the core.** Propose it there instead.
-- **Versions:** the first is 0.1. A new version may add optional fields and loosen rules; stricter rules apply to blocks of the new version only. A released version's validator is never edited.
+- **Versions:** the first is 0.1. A new version may add optional fields and loosen rules; stricter rules apply to blocks of the new version only. A released version's validator is never edited. A version that writes a fact twice is retired for new files by a later version of the core (rule 129), never for files already written: a new version drops the repeat, and `claimset migrate` converts.
 - **Lab record part**, when the work records something in the lab: blocks on lab events (`LAB_BLOCKS`), event types of its own (`LAB_EVENTS`, with their ID prefixes), and how export carries them into the claimset.
-- **Implementation:** a module `src/claimset/extensions/<name>_v<major>_<minor>.py`, listed in `KNOWN` in `src/claimset/extensions/__init__.py`, and a row in the table above; its lab part is implemented by the lab tool in the module its `LAB` names.
+- **Implementation:** a module `src/claimset/extensions/<name>_v<major>_<minor>.py`, listed in `KNOWN` in `src/claimset/extensions/__init__.py` (and in `RETIRED` once retired for new files), and a row in the table above; its lab part is implemented by the lab tool in the module its `LAB` names.

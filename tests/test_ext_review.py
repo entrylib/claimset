@@ -1,4 +1,4 @@
-"""The review extension (spec/extensions/review-v0.1.md): its claimset rules and warnings, its lab events, flags,
+"""The review extension, version 0.1 (spec/extensions/review-v0.1.md): its claimset rules and warnings, its lab events, flags,
 verification and export."""
 
 import os
@@ -29,8 +29,10 @@ def target(d):
 
 
 def reviewed():
-    """The native example as a review: a reference read in full, a cited claim with its extract, a protocol."""
+    """The native example as a review of version 0.1, in a file of claimset v0.48 (the last that may declare it, rule
+    129): a reference read in full, a cited claim with its extract, a protocol."""
     d = copy.deepcopy(BASE)
+    d["schema_version"] = "0.48"
     d["extensions"] = dict(d.get("extensions") or {}, review="0.1")
     d.setdefault("references", []).append({"id": "B90", "target": "10.1198/jasa.2011.r10138", "id_type": "doi",
                                           "ext": {"review": {"read": "full_text", "version": "preprint",
@@ -271,18 +273,21 @@ class TestLab(LabCase):
                                    "rationale": "Gneiting (2011, Section 5)."}, by=self.agent)
         out = export(self.lab)
         d = out["draft"]
-        self.assertEqual(d["extensions"].get("review"), "0.1")
+        self.assertEqual(d["extensions"].get("review"), "0.2")       # claimset v0.49: written in review 0.2
         ref = next(r for r in d["references"] if r["target"] == "10.1198/jasa.2011.r10138")
         self.assertEqual(ref["ext"]["review"]["read"], "full_text")
         self.assertEqual(ref["ext"]["review"]["version"], "preprint")
-        art = ref["ext"]["review"]["artefact"]
-        self.assertEqual(next(a for a in d["artefacts"] if a["id"] == art)["reference"], ref["id"])
+        self.assertNotIn("artefact", ref["ext"]["review"])            # the artefact names the reference (0.2 §1.1)
+        art = next(a["id"] for a in d["artefacts"] if a.get("reference") == ref["id"])
         self.assertFalse(any(r["id_type"] == "url" for r in d["references"]))   # the copy's page URL is not cited
         claim = d["claims"][0]
-        self.assertIn({"kind": "cited", "reference": ref["id"], "locator": "Section 5"}, claim["support"])
-        ex = claim["ext"]["review"]["extracts"][0]
+        entry = next(s for s in claim["support"] if s.get("reference") == ref["id"])
+        self.assertEqual((entry["kind"], entry["locator"]), ("cited", "Section 5"))
+        self.assertNotIn("extracts", claim["ext"]["review"])          # on the support entry it quotes (0.2 §1.2)
+        ex = entry["ext"]["review"]["extracts"][0]
         self.assertEqual(ex["exact"], "squared error scoring function is consistent")
         self.assertEqual((ex["artefact"], ex["lab_event"]), (art, xt))
+        self.assertNotIn("reference", ex)
         self.assertEqual(claim["ext"]["review"]["kind"], "recommendation")
         self.assertEqual(claim["novelty"], "synthesis")                # claimset v0.43: it states what the work says
         self.assertTrue(any("exported as synthesis" in c["what"] for c in out["completion"]
@@ -290,8 +295,11 @@ class TestLab(LabCase):
         block = d["study"]["ext"]["review"]
         self.assertEqual(block["protocol"]["sources"], ["Google Scholar"])
         self.assertEqual(block["searches"][0]["results"], 12)
-        self.assertEqual(block["flow"], {"identified": 12, "screened": 1, "excluded_screening": 1, "assessed": 1,
+        self.assertEqual(block["flow"], {"screened": 1, "excluded_screening": 1, "assessed": 1,    # identified: summed
                                          "included": 1})
+        from claimset.validate import review_extracts, review_flow
+        self.assertEqual(review_flow(d)["identified"], 12)
+        self.assertEqual(review_extracts(d, claim)[0]["reference"], ref["id"])
         self.assertNotIn("flags", block)
         self.assertFalse(any(c["where"] == f"claims.{claim['id']}.support" for c in out["completion"]))
         report = validate(d)

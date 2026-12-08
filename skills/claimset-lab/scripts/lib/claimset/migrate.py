@@ -48,6 +48,12 @@ Only what is mechanical is changed:
   (with its own `rules` when the plan decided each hypothesis by its own); claims whose copies of a plan disagree
   are listed, unchanged, never merged by a guess; an entry of `not_claimed` names its plan in place of its
   `lab_plan`;
+- v0.49: the blocks of review 0.1 and qualitative 0.1, retired for new files (rule 129), become blocks of 0.2
+  (`review_v0_2`, `qualitative_v0_2`), each fact written once: an extract moves into the `cited` support entry whose
+  reference and locator it repeated (a claim's `contested_by` is kept as written); a reference's `artefact` is the
+  artefact that names it; `flow.identified` is dropped when it is the searches' results summed; a claim's `counts`
+  move to its plan, whose test no longer writes the quantities they give. A value that disagrees with what 0.2
+  derives is kept and listed;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -304,7 +310,184 @@ def migrate(doc):
     written_once(out, done, todo)
     cited_entries(out, done, todo)
     plans_once(out, done, todo)
+    review_v0_2(out, done, todo)
+    qualitative_v0_2(out, done, todo)
     return out, done, todo
+
+
+def _declare(out, name, version, done):
+    exts = out.get("extensions")
+    if isinstance(exts, dict) and exts.get(name) != version:
+        done.append(f"extensions.{name}: {exts.get(name)} -> {version}")
+        exts[name] = version
+
+
+def _drop_empty_block(obj, name):
+    """Remove an extension's block from an object when it is empty, and `ext` when it holds nothing else."""
+    ext = obj.get("ext")
+    if isinstance(ext, dict) and ext.get(name) == {}:
+        del ext[name]
+        if not ext:
+            del obj["ext"]
+
+
+def review_v0_2(out, done, todo):
+    """v0.49 (review 0.2, spec/extensions/review-v0.2.md): the blocks of review 0.1 become blocks of 0.2, each fact
+    written once. A claim's extracts move into the cited support entries they quote (the entry with the extract's
+    reference and locator; one is added when the claim cites the work at that locator nowhere, and the writer is told);
+    `contested_by` is kept as written; a reference's `artefact` is
+    dropped once the artefact names the reference (set when it names none; kept and listed when it names another);
+    `flow.identified` is dropped when it is the searches' results summed (kept and listed otherwise)."""
+    if as_dict(out.get("extensions")).get("review") != "0.1":
+        return
+    review_blocks(out, done, todo)
+    _declare(out, "review", "0.2", done)
+
+
+def review_blocks(out, done, todo):
+    """The moves of review_v0_2, which lab export also makes on the blocks it writes (lab record §9)."""
+    refs = {r.get("id"): r for r in as_list(out.get("references")) if isinstance(r, dict)}
+    arts = {a.get("id"): a for a in as_list(out.get("artefacts")) if isinstance(a, dict)}
+    for rid, r in refs.items():
+        block = as_dict(as_dict(r.get("ext")).get("review"))
+        if "artefact" not in block:
+            continue
+        aid, w = block["artefact"], f"references:{rid}.ext.review.artefact"
+        a = arts.get(aid) if isinstance(aid, str) else None
+        if a is not None and a.get("reference") in (None, rid):
+            if a.get("reference") is None:
+                a["reference"] = rid
+                done.append(f"artefacts:{aid}.reference: {rid} (the copy of {rid} that was read, review 0.2 §1.1)")
+            del block["artefact"]
+            done.append(f"{w} removed: the artefact {aid} names {rid} (review 0.2 §1.1)")
+        else:
+            todo.append(f"{w} names {json.dumps(aid)}, " + (f"which names {a.get('reference')}, not {rid}"
+                                                             if a is not None else "which is not an artefact of the "
+                                                                                   "file")
+                        + ": in review 0.2 the artefact holding the copy that was read names the reference (§1.1). "
+                          "Set the right artefact's reference, then remove artefact here")
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        block = as_dict(c.get("ext")).get("review")
+        if not isinstance(block, dict):
+            continue
+        cid = c.get("id")
+        if isinstance(block.get("extracts"), list):
+            kept = []
+            for i, e in enumerate(block["extracts"]):
+                where = f"claims:{cid}.ext.review.extracts[{i}]"
+                if not isinstance(e, dict) or not isinstance(e.get("reference"), str):
+                    kept.append(e)
+                    todo.append(f"{where}: an extract names the reference of a cited support entry of the claim; "
+                                f"move its passage into that entry's ext.review.extracts (review 0.2 §1.2)")
+                    continue
+                support = c.setdefault("support", []) if isinstance(c.get("support", []), list) else None
+                if support is None:
+                    kept.append(e)
+                    continue
+                cited = [s for s in support if isinstance(s, dict) and s.get("kind") == "cited"
+                         and s.get("reference") == e["reference"]]
+                same = [s for s in cited if s.get("locator") == e.get("locator")]
+                passage = {k: v for k, v in e.items() if k not in ("reference", "locator")}
+                if same:
+                    entry = same[0]
+                elif e.get("locator") is not None or not cited:
+                    entry = {"kind": "cited", "reference": e["reference"]}
+                    if e.get("locator") is not None:
+                        entry["locator"] = e["locator"]
+                    support.append(entry)
+                    todo.append(f"{where}: the claim cited {e['reference']} nowhere"
+                                + (f" at {json.dumps(e.get('locator'))}" if e.get("locator") is not None else "")
+                                + ": a cited support entry was added for its extract (review 0.2 §1.2); check it, and "
+                                  "merge it with the claim's other citation of the work if they are the same place")
+                else:
+                    entry = cited[0]
+                    todo.append(f"{where}: the extract gave no locator, and the claim cites {e['reference']} at "
+                                f"{json.dumps(entry.get('locator'))}: it was put in that support entry (review 0.2 "
+                                f"§1.2); check that the passage is there")
+                ext = entry.setdefault("ext", {})
+                ext.setdefault("review", {}).setdefault("extracts", []).append(passage)
+                done.append(f"{where} -> the cited support entry of {e['reference']}"
+                            + (f" at {json.dumps(entry['locator'])}" if entry.get("locator") is not None else ""))
+            if kept:
+                block["extracts"] = kept
+            else:
+                del block["extracts"]
+        _drop_empty_block(c, "review")
+    study = study_of(out)
+    block = as_dict(as_dict(study.get("ext")).get("review"))
+    flow = block.get("flow")
+    if isinstance(flow, dict) and "identified" in flow and as_list(block.get("searches")):
+        results = [as_dict(s).get("results") for s in block["searches"]]
+        total = sum(n for n in results if isinstance(n, int) and not isinstance(n, bool))
+        if flow["identified"] == total and all(isinstance(n, int) and not isinstance(n, bool) for n in results):
+            del flow["identified"]
+            done.append("study.ext.review.flow.identified removed (the searches' results summed, review 0.2 §1.3)")
+        else:
+            todo.append(f"study.ext.review.flow.identified is {json.dumps(flow['identified'])}, but the searches "
+                        f"returned {total} records: in review 0.2 it is their sum and is not written (§1.3). Correct "
+                        f"the searches' results if a count is wrong, then remove identified")
+
+
+def qualitative_v0_2(out, done, todo):
+    """v0.49 (qualitative 0.2, spec/extensions/qualitative-v0.2.md): a claim's counts move to the plan of its test,
+    once, and the test no longer writes the quantity `{"variable": "count: <name>"}` each gives. Counts that
+    disagree between the claims of one plan, or a claim without a plan, are listed, unchanged."""
+    if as_dict(out.get("extensions")).get("qualitative") != "0.1":
+        return
+    counts_to_plans(out, done, todo)
+    _declare(out, "qualitative", "0.2", done)
+
+
+def counts_to_plans(out, done, todo):
+    """The move of qualitative_v0_2, which lab export also makes once it has written the plans (lab record §9):
+    each claim's counts to its plan, once, and the quantities they give out of the plan's test."""
+    plans = {p.get("id"): p for p in as_list(out.get("plans")) if isinstance(p, dict)}
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        block = as_dict(c.get("ext")).get("qualitative")
+        if not isinstance(block, dict) or not isinstance(block.get("counts"), dict):
+            continue
+        cid = c.get("id")
+        plan = plans.get(c.get("plan")) if isinstance(c.get("plan"), str) else None
+        if plan is None or not isinstance(plan.get("test"), dict):
+            todo.append(f"claims:{cid}.ext.qualitative.counts: counts are quantities of a test, and in qualitative 0.2 "
+                        f"they are on the test's plan (§1.3); the claim names no plan with a test: give it one, then "
+                        f"run `claimset migrate` again")
+            continue
+        pw = f"plans:{plan['id']}"
+        mine = plan.setdefault("ext", {}).setdefault("qualitative", {}).setdefault("counts", {})
+        clash = [n for n, v in block["counts"].items() if n in mine and mine[n] != v]
+        if clash:
+            todo.append(f"claims:{cid}.ext.qualitative.counts: {', '.join(clash)} differ from the counts of the same "
+                        f"name another claim of {plan['id']} gives: a plan's counts are written once, on it "
+                        f"(qualitative 0.2 §1.3); make them agree, then run `claimset migrate` again")
+            continue
+        mine.update(block["counts"])
+        del block["counts"]
+        done.append(f"claims:{cid}.ext.qualitative.counts -> {pw}.ext.qualitative.counts")
+        _drop_empty_block(c, "qualitative")
+    from .extensions.qualitative_count import result_variable
+    for pid, plan in plans.items():
+        counts = as_dict(as_dict(as_dict(plan.get("ext")).get("qualitative")).get("counts"))
+        test = as_dict(plan.get("test"))
+        quantities = test.get("quantities")
+        if not counts or not isinstance(quantities, dict):
+            continue
+        for name in counts:
+            q = quantities.get(name)
+            if q == {"variable": result_variable(name)}:
+                del quantities[name]
+                done.append(f"plans:{pid}.test.quantities.{name} removed (the count {name} gives it, qualitative 0.2 "
+                            f"§1.3)")
+            elif q is not None:
+                todo.append(f"plans:{pid}.test.quantities.{name} is {json.dumps(q)}: in qualitative 0.2 the count "
+                            f"{name} gives the quantity {{\"variable\": \"{result_variable(name)}\"}}, which is not "
+                            f"written (§1.3); remove it, or rename the count if the quantity binds something else")
+        if not quantities:
+            del test["quantities"]
 
 
 def _plan_key(c, kind):

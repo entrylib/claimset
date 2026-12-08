@@ -2,7 +2,7 @@
 
 | File | Contents |
 |---|---|
-| `claimset-v0.48.md` | The claimset format: a study reported as structured, self-contained claims; a claimset published on a registry is an entry |
+| `claimset-v0.49.md` | The claimset format: a study reported as structured, self-contained claims; a claimset published on a registry is an entry |
 | `lab-record-v0.25.md` | The lab record: the append-only log of research from which claimsets are distilled |
 | `claimset-revision-v0.8.md` | Revision: reviews of an entry, the author's response, revised versions, disputes and scores |
 | `extensions/` | Extensions of the claimset format, one per kind of work, each with its own version; `extensions/README.md` is the registry |

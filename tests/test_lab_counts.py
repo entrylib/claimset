@@ -112,14 +112,17 @@ class TestCountedTests(CountCase):
         self.assertIn("coded_before_plan", flags)                 # coded, then planned: the flag says so
         claim = next(c for c in with_plans(export(self.lab)["draft"])["claims"]
                      if c.get("hypothesis", {}).get("lab_event") == h)
-        self.assertEqual(claim["test"]["quantities"]["years"], {"variable": "count: years"})
-        self.assertEqual(claim["ext"]["qualitative"]["counts"]["years"]["distinct_by"], "year")
+        self.assertEqual(claim["test"]["quantities"]["years"], {"variable": "count: years"})   # as a reader sees it
+        draft = export(self.lab)["draft"]
+        plan = next(p for p in draft["plans"] if p["id"] == claim["plan"])   # claimset v0.49: on the plan, once
+        self.assertNotIn("years", plan["test"].get("quantities", {}))     # derived from the count (qualitative 0.2)
+        self.assertEqual(plan["ext"]["qualitative"]["counts"]["years"]["distinct_by"], "year")
+        self.assertNotIn("counts", claim["ext"]["qualitative"])
         self.assertIn("coded_before_plan", claim["ext"]["qualitative"]["test_flags"])   # the extension's flag
         self.assertNotIn("code_changed_after_plan", claim["test"].get("flags", []))  # the counter is the tool's code
-        self.assertEqual(export(self.lab)["draft"]["extensions"], {"qualitative": "0.1"})
-        draft = export(self.lab)["draft"]
+        self.assertEqual(draft["extensions"], {"qualitative": "0.2"})      # the record declared 0.1 (lab record §9)
         defs = {d["term"]: d["id"] for d in draft["definitions"]}
-        self.assertEqual(claim["ext"]["qualitative"]["counts"]["years"]["codes"], [defs["arranging"]])
+        self.assertEqual(plan["ext"]["qualitative"]["counts"]["years"]["codes"], [defs["arranging"]])
         ev = next(e for e in draft["evidence"] if e["id"] == claim["support"][0]["evidence"])
         self.assertEqual((claim["support"][0]["kind"], ev["profile"], ev["analytic_approach"], ev["data_sources"],
                           ev["n_participants_or_cases"]), ("empirical_qual", "qual", "content_analysis", ["document"], 6))

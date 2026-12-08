@@ -1656,6 +1656,13 @@ class _Exporter:
         _migrate.plans_once(draft, moved, conflicts)
         for what in conflicts:
             self.todo("plans", what)
+        # claimset v0.49: the blocks are written in the extensions' current versions, each fact once (review 0.2 §2.7,
+        # qualitative 0.2 §2.7): extracts in the support entries they quote, counts on the plans of their tests
+        moved, left = [], []
+        _migrate.review_blocks(draft, moved, left)
+        _migrate.counts_to_plans(draft, moved, left)
+        for what in left:
+            self.todo("ext", what)
         used = self.extensions_used(draft)
         if used:
             draft["extensions"] = used
@@ -1829,7 +1836,9 @@ class _Exporter:
                                      else _tables.rounded(v) for k, v in enumerate(row.get("values") or [])]
 
     def extensions_used(self, draft):
-        """{name: version} of the extensions whose blocks the draft has, at the versions the record declared."""
+        """{name: version} of the extensions whose blocks the draft has, each at the latest version a claimset of
+        this version may declare (claimset rule 129), whatever version the record declared: an extension's lab part
+        is the same in its versions (lab record §9, amended 2026-12-08)."""
         names = set()
 
         def walk(x):
@@ -1843,7 +1852,7 @@ class _Exporter:
                     walk(v)
         walk(draft)
         from .. import extensions as _ext
-        return {n: self.st.extensions.get(n) or _ext.latest(n) for n in sorted(names)}
+        return {n: _ext.current(n, SPEC_VERSION) or self.st.extensions.get(n) for n in sorted(names)}
 
 
 #: Lab record §9, Credit: the CRediT role the events of each type show, in the order roles are listed.
