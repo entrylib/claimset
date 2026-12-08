@@ -193,10 +193,14 @@ class TestClaimsets(InRepo):
         self.assertEqual(draft["study"]["lab_study"], "eigen-checker")
         self.assertEqual(len(draft["claims"]), 1)
         exp = draft["study"]["exploration"]
-        self.assertEqual(exp["questions"], 1)
-        self.assertEqual(exp["hypotheses"]["total"], 1)
-        self.assertEqual(exp["covers"]["questions"], ["Q2"])
-        self.assertEqual(exp["covers"]["lab"]["hypotheses"]["total"], 2)
+        self.assertEqual([x["question"] for x in exp["stages"]], ["Q2"])     # v0.48: the questions, counted
+        self.assertNotIn("questions", exp["covers"])
+        from claimset.validate import exploration_counts
+        counted = exploration_counts(draft)
+        self.assertEqual(counted["questions"], 1)
+        self.assertEqual(counted["hypotheses"]["total"], 1)
+        self.assertEqual(counted["covers"]["questions"], ["Q2"])
+        self.assertEqual(counted["covers"]["lab"]["hypotheses"]["total"], 2)
         self.assertEqual(exp["covers"]["other_claimsets"], [{"name": "eigen-checker", "questions": ["Q1"]}])
         self.assertNotIn("55", {e["rule"] for e in validate(draft).errors})
         code, _, err = self.cli("lab", "export", "--claimset", "eigen-checker-cpp")
@@ -300,10 +304,12 @@ class TestValidatorRules(unittest.TestCase):
 
     def covers(self):
         exp = self.d["study"]["exploration"]
-        h, t = copy.deepcopy(exp["hypotheses"]), copy.deepcopy(exp["tests"])
-        lab_h = dict(h, total=h["total"] + 1, open=h["open"] + 1)
-        exp["questions"] = 1
-        exp["covers"] = {"questions": ["Q1"], "lab": {"questions": 2, "hypotheses": lab_h, "tests": t},
+        h = copy.deepcopy(exp["hypotheses"])
+        t = {"supported": 1, "not_supported": 1, "inconclusive": 0}
+        lab_h = dict(h, open=h["open"] + 1)
+        exp.pop("questions", None)                  # v0.48: the questions are those of stages
+        exp["stages"] = [{"question": "Q1"}]
+        exp["covers"] = {"lab": {"questions": 2, "hypotheses": lab_h, "tests": t},
                          "other_papers": [{"name": "second-paper", "questions": ["Q2"]}]}
         return exp
 
@@ -314,8 +320,8 @@ class TestValidatorRules(unittest.TestCase):
     def test_55_broken_covers(self):
         exp = self.covers()
         exp["covers"]["other_papers"][0]["questions"] = ["Q1"]               # Q1 in two papers
-        exp["covers"]["lab"]["hypotheses"]["total"] = 0                      # fewer than the paper's
-        exp["questions"] = 3
+        exp["covers"]["lab"]["hypotheses"]["open"] = 0                       # fewer than the paper's
+        exp["covers"]["lab"]["questions"] = 0
         self.assertIn("55", self.errors(self.d))
 
     def test_56_study_name(self):

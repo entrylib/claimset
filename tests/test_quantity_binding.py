@@ -26,7 +26,8 @@ def cell(method, horizon="1-3", **extra):
 def doc(quantities, supported="m < n", not_supported="m >= n", outcome="supported", table=None, version=None):
     """The example with claim C2's test on E1's table: `m` and `n` are method M's and the naive method's MASE."""
     d = copy.deepcopy(LAB)
-    if version:
+    if version:                         # with each value v0.48 derives where earlier versions wrote it
+        d = V.with_derived_values(d)
         d["schema_version"] = version
     c2 = next(c for c in d["claims"] if c["id"] == "C2")
     c2["test"].update(quantities=quantities, supported=supported, not_supported=not_supported)

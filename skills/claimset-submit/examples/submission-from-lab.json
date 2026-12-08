@@ -22,12 +22,10 @@
     ],
     "autonomy": "human_supervised",
     "contribution_record": "complete",
-    "origin": "native",
     "exploration": {
       "lab_record": "A3",
       "questions": 1,
       "hypotheses": {
-        "total": 5,
         "supported": 1,
         "not_supported": 1,
         "inconclusive": 0,
@@ -35,14 +33,7 @@
         "abandoned": 1,
         "open": 1
       },
-      "tests": {
-        "total": 2,
-        "supported": 1,
-        "not_supported": 1,
-        "inconclusive": 0
-      },
       "runs": {
-        "total": 37,
         "confirmatory": 4,
         "exploratory": 33,
         "failed": 3
@@ -110,7 +101,6 @@
       "name": "Example model",
       "version": "1.0",
       "identifier": "example-model-1-0",
-      "weights": "api_only",
       "accessed": "2026-10-01"
     }
   ],
@@ -158,7 +148,6 @@
       "id": "C1",
       "statement": "Monthly retail sales series exhibit annual seasonality.",
       "type": "descriptive",
-      "role": "supporting",
       "support": [
         {
           "kind": "assumption"
@@ -172,7 +161,6 @@
       "id": "C3",
       "statement": "Forecast errors of method M are independent across series.",
       "type": "descriptive",
-      "role": "supporting",
       "support": [
         {
           "kind": "assumption"
@@ -195,7 +183,6 @@
         ]
       },
       "type": "descriptive",
-      "role": "principal",
       "novelty": "no_prior_found",
       "scope": {
         "conditions": [
@@ -219,9 +206,6 @@
         "C1",
         "C3"
       ],
-      "limitations": [
-        "L1"
-      ],
       "assessments": [
         {
           "by": "author",
@@ -234,7 +218,6 @@
         "lab_event": "H2",
         "outcome": "supported"
       },
-      "planning": "confirmatory",
       "planned_at": "2026-10-02T09:14:05Z",
       "planned_at_anchor": "git_remote",
       "test": {
@@ -264,7 +247,6 @@
         },
         "supported": "lower > 0",
         "not_supported": "upper < 0.02",
-        "verdict": "computed",
         "runs": 1,
         "lab_plan": "PL3"
       }
@@ -282,7 +264,6 @@
         ]
       },
       "type": "descriptive",
-      "role": "secondary",
       "novelty": "no_prior_found",
       "scope": {
         "conditions": [
@@ -309,7 +290,6 @@
         "lab_event": "H3",
         "outcome": "not_supported"
       },
-      "planning": "confirmatory",
       "planned_at": "2026-10-02T09:20:41Z",
       "planned_at_anchor": "none",
       "provenance": "author_stated",
@@ -340,7 +320,6 @@
         },
         "supported": "lower >= upper_bound",
         "not_supported": "lower_bound < lower and upper < upper_bound",
-        "verdict": "computed",
         "runs": 1,
         "lab_plan": "PL4"
       }
@@ -367,17 +346,8 @@
         ]
       },
       "design": "benchmark",
-      "estimand": "mean relative MASE reduction",
-      "estimate": 0.08,
-      "interval": {
-        "level": 0.95,
-        "lower": 0.05,
-        "upper": 0.11,
-        "kind": "confidence"
-      },
       "n": 1200,
       "data_origin": "secondary",
-      "preregistered": false,
       "artefacts": [
         "A1",
         "A2"
@@ -404,6 +374,17 @@
             "frequency": "monthly"
           },
           "artefact": "A2"
+        },
+        {
+          "id": "R2",
+          "variable": "mean relative MASE reduction",
+          "value": 0.08,
+          "interval": {
+            "level": 0.95,
+            "lower": 0.05,
+            "upper": 0.11,
+            "kind": "confidence"
+          }
         }
       ],
       "tables": [
@@ -486,7 +467,6 @@
       "design": "benchmark",
       "n": 900,
       "data_origin": "secondary",
-      "preregistered": false,
       "artefacts": [
         "A1",
         "A2"

@@ -47,7 +47,6 @@ HEAD_OBJECTS = ("study", "entry", "paper")
 # Fields the platform assigns: not part of what the author changes (claimset §2.2). The entry's fields are in
 # `entry`, or in `paper` in claimsets of v0.46 and earlier.
 PLATFORM_ENTRY = ("id", "version", "previous_version", "changes", "date", "status", "status_notice", "answers")
-PLATFORM_CLAIM = ("verifiability", "verifiability_flags")
 
 DOC_ID = {"review": re.compile(r"^RV([1-9]\d*)$"), "response": re.compile(r"^RP([1-9]\d*)$"),
           "resolution": re.compile(r"^RL([1-9]\d*)$")}
@@ -354,11 +353,7 @@ def _content(doc):
             cls.pop("topics", None)
             if not cls:
                 head.pop("classification", None)
-    for c in _as_list(d.get("claims")):
-        if isinstance(c, dict):
-            for f in PLATFORM_CLAIM:
-                c.pop(f, None)
-    return d
+    return _validate.without_platform_values(d)     # what the platform writes into claims, study and models
 
 
 def _ptr(*parts):
@@ -1226,7 +1221,8 @@ def cmd_status(args):
             print(f"  {cid}: {x.get('score')}{why}")
     else:
         print("No scores yet: the version has not been reviewed.")
-    labels = {c.get("id"): c.get("novelty") for c in _as_list(rec.current.claimset.get("claims")) if isinstance(c, dict)}
+    labels = {c.get("id"): _validate.claim_novelty(rec.current.claimset, c)
+              for c in _as_list(rec.current.claimset.get("claims")) if isinstance(c, dict)}
     for cid, x in rec.novelty().items():
         closest = ", ".join(str(_as_dict(c).get("target")) for c in _as_list(x.get("closest"))) or "none found"
         doubt = _as_list(x.get("comments"))

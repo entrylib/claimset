@@ -9,7 +9,7 @@ from pathlib import Path
 
 from claimset import cli
 from claimset.validate import SCHEMA_VERSION, validate
-from shapes import old_shape
+from shapes import old_shape, v047
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -32,12 +32,11 @@ def converted_base():
     """A minimal valid converted claimset, built from the native example."""
     d = load("submission-native.json")
     d["study"].pop("autonomy")
-    d["study"]["origin"] = "converted"
     d["study"]["converted_from"] = {
         "source_id": "arXiv:2601.00000", "id_type": "arxiv", "source_version": "v2",
         "source_licence": "CC-BY-4.0",
         "source_authors": [{"name": "B. Scholar", "orcid": "0000-0000-0000-0001"}],
-        "source_status_at_conversion": "active", "converter": "P1", "date": "2026-10-14",
+        "source_status_at_conversion": "active", "date": "2026-10-14",
     }
     d["contributors"] = [
         {"id": "P1", "type": "agent", "name": "Converter", "positions": ["converter"],
@@ -110,12 +109,15 @@ class TestRulesEveryFile(Base):
         self.assertRule(self.d, "3")
 
     def test_04_claims_are_the_papers_own(self):
-        for field, value in (("role", "background"), ("novelty", "restatement")):
-            d = load("submission-native.json")
-            claim(d, "C2")[field] = value
-            self.assertRule(d, "4")
+        d = load("submission-native.json")
+        claim(d, "C2")["novelty"] = "restatement"
+        self.assertRule(d, "4")
+        d = v047(load("submission-native.json"))            # a role is the platform's from v0.48 (rule 24)
+        claim(d, "C2")["role"] = "background"
+        self.assertRule(d, "4")
 
     def test_05_contribution_not_principal(self):
+        v047(self.d)                    # from v0.48 a claim listed in contributions is principal (§3.3)
         self.d["study"]["contributions"].append("C1")
         self.assertRule(self.d, "5")
 
@@ -127,9 +129,8 @@ class TestRulesEveryFile(Base):
         self.d["evidence"].append({"id": "E2", "profile": "formal", "availability": {"level": "public"}, "description": "Derivation.",
                                    "steps": [{"id": "S1", "statement": "$x=x$", "by": [], "rule": "identity"}]})
         self.d["claims"].append({"id": "C4", "statement": "Identity holds for every real $x$.",
-                                 "type": "formal", "role": "supporting", "novelty": "no_prior_found",
-                                 "support": [{"kind": "formal_proof", "evidence": "E2"}],
-                                 "verification": "unchecked", "provenance": "author_stated"})
+                                 "type": "formal", "novelty": "no_prior_found",
+                                 "support": [{"kind": "formal_proof", "evidence": "E2"}], "provenance": "author_stated"})
         self.assertRule(self.d, "7")
 
     def test_08_cycle(self):
@@ -153,8 +154,11 @@ class TestRulesEveryFile(Base):
         self.assertRule(self.d, "12")
 
     def test_13_wrong_verifiability(self):
+        d = load("published-native.json")
+        claim(d, "C2")["verifiability"] = "unverifiable"
+        self.assertRule(d, "13", published=True)
         claim(self.d, "C2")["verifiability"] = "unverifiable"
-        self.assertRule(self.d, "13")
+        self.assertRule(self.d, "24")                   # a submission gives none
 
     def test_14_guarantor_without_orcid(self):
         del self.d["contributors"][1]["orcid"]
@@ -294,9 +298,8 @@ class TestRulesV09V10(Base):
                                    "foundation": "ZFC",
                                    "steps": [{"id": "S1", "statement": "$x=x$", "by": [], "rule": "identity"}]})
         c = {"id": "C4", "statement": "Identity holds for every real $x$.", "type": "formal",
-             "role": "supporting", "novelty": "no_prior_found",
-             "support": [{"kind": "formal_proof", "evidence": "E2"}],
-             "verification": "unchecked", "provenance": "author_stated"}
+             "novelty": "no_prior_found",
+             "support": [{"kind": "formal_proof", "evidence": "E2"}], "provenance": "author_stated"}
         c.update(extra)
         self.d["claims"].append(c)
         return c
@@ -311,18 +314,24 @@ class TestRulesV09V10(Base):
                                        "tools": ["code_execution"], "record_source": "harness"})
 
     def test_formal_unchecked_is_valid(self):
-        self.add_formal()
+        from claimset.validate import claim_verification
+        c = self.add_formal()
         self.assertValid(self.d)
+        self.assertEqual(claim_verification(self.d, c), "unchecked")
 
     def test_33_refutation_without_relation(self):
         claim(self.d, "C2")["novelty"] = "refutation"
         self.assertRule(self.d, "33")
 
     def test_33_refutation_with_relation_is_valid(self):
+        from claimset.validate import claim_novelty
         c = claim(self.d, "C2")
-        c["novelty"] = "refutation"
+        c.pop("novelty")
         c["relations"] = [{"type": "contradicts", "target": "doi:10.1/x", "id_type": "doi", "self": False}]
         self.assertValid(self.d)
+        self.assertEqual(claim_novelty(self.d, c), "refutation")     # the relation gives it (v0.48)
+        c["novelty"] = "refutation"
+        self.assertRule(self.d, "24")
 
     def test_34_url_relation_without_archive(self):
         claim(self.d, "C2")["relations"] = [{"type": "supports", "target": "https://x.org", "id_type": "url"}]
@@ -333,18 +342,28 @@ class TestRulesV09V10(Base):
         self.assertRule(self.d, "35")
 
     def test_36_agent_checked_without_checks(self):
-        self.add_formal(verification="agent_checked")
+        self.add_formal()
+        v047(self.d)                    # from v0.48 the platform derives verification from the checks
+        claim(self.d, "C4")["verification"] = "agent_checked"
         self.assertRule(self.d, "36")
+        self.setUp()
+        self.add_formal(verification="agent_checked")
+        self.assertRule(self.d, "24")
 
     def test_36_agent_checked_with_check_is_valid(self):
+        from claimset.validate import claim_verification
         self.add_checker(model="M2")
-        self.add_formal(verification="agent_checked",
-                        checks=[{"by": "P5", "outcome": "confirmed", "extent": "full", "notes": "ok"}])
+        c = self.add_formal(checks=[{"by": "P5", "outcome": "confirmed", "extent": "full", "notes": "ok"}])
         self.assertValid(self.d)
+        self.assertEqual(claim_verification(self.d, c), "agent_checked")
 
     def test_36_dispute_requires_disputed(self):
+        from claimset.validate import claim_verification
         self.add_checker(model="M2")
-        self.add_formal(checks=[{"by": "P5", "outcome": "disputed", "extent": "partial", "notes": "S1 fails"}])
+        c = self.add_formal(checks=[{"by": "P5", "outcome": "disputed", "extent": "partial", "notes": "S1 fails"}])
+        self.assertEqual(claim_verification(self.d, c), "disputed")
+        v047(self.d)
+        claim(self.d, "C4")["verification"] = "unchecked"
         self.assertRule(self.d, "36")
 
     def test_37_theorem_field(self):
@@ -371,8 +390,7 @@ class TestRulesV09V10(Base):
 
     def test_w11_same_model_check(self):
         self.add_checker(model="M1")
-        self.add_formal(verification="agent_checked",
-                        checks=[{"by": "P5", "outcome": "confirmed", "extent": "full", "notes": "ok"}])
+        self.add_formal(checks=[{"by": "P5", "outcome": "confirmed", "extent": "full", "notes": "ok"}])
         self.assertWarning(self.d, "W11")
 
     def test_w12_number_mismatch(self):
@@ -399,6 +417,7 @@ class TestLabRules(Base):
         self.d = load("submission-from-lab.json")
 
     def test_42_hypothesis_without_planning(self):
+        v047(self.d)                    # from v0.48 the planning is derived: rule 42 holds by construction
         del claim(self.d, "C2")["planning"]
         self.assertRule(self.d, "42")
 
@@ -412,9 +431,13 @@ class TestLabRules(Base):
 
     def test_45_counts_do_not_add_up(self):
         self.d["study"]["exploration"]["hypotheses"]["total"] = 99
+        self.assertRule(self.d, "118")
+        v047(self.d)
+        self.d["study"]["exploration"]["hypotheses"]["total"] = 99
         self.assertRule(self.d, "45")
 
     def test_46_more_outcomes_than_tests(self):
+        v047(self.d)                    # from v0.48 the tests are counted from the claims
         t = self.d["study"]["exploration"]["tests"]
         t["not_supported"] = 0
         t["total"] = t["supported"] + t["inconclusive"]
@@ -431,10 +454,12 @@ class TestLabRules(Base):
         self.assertRule(self.d, "46")
 
     def test_45_tests_total(self):
+        v047(self.d)                    # from v0.48 no total is written (rule 118)
         self.d["study"]["exploration"]["tests"]["total"] = 7
         self.assertRule(self.d, "45")
 
     def test_47_confirmatory_without_test(self):
+        v047(self.d)                    # from v0.48 a claim without a test is not confirmatory
         del claim(self.d, "C2")["test"]
         self.assertRule(self.d, "47")
 
@@ -447,20 +472,29 @@ class TestLabRules(Base):
         self.assertRule(self.d, "47")
 
     def test_47_statistical_test_needs_quantities(self):
+        v047(self.d)
         del claim(self.d, "C4")["test"]["quantities"]
         self.assertRule(self.d, "47")      # its verdict is computed
 
     def test_47_text_rules_give_judged_verdicts(self):
         plan = claim(self.d, "C2")["test"]["lab_plan"]
         claim(self.d, "C2")["test"] = {"framework": "formal", "supported": "A proof of the statement.",
-                                       "not_supported": "A counterexample.", "verdict": "judged", "lab_plan": plan}
+                                       "not_supported": "A counterexample.", "lab_plan": plan}
         self.assertValid(self.d)
 
     def test_47_verdict_source_required(self):
+        claim(self.d, "C2")["test"]["verdict"] = "computed"
+        self.assertRule(self.d, "118")                  # from v0.48 the quantities give it
+        v047(self.d)
         del claim(self.d, "C2")["test"]["verdict"]
         self.assertRule(self.d, "47")
 
     def test_47_computed_verdict_needs_quantities(self):
+        from claimset.validate import test_verdict
+        d = copy.deepcopy(self.d)
+        del claim(d, "C2")["test"]["quantities"]
+        self.assertEqual(test_verdict(claim(d, "C2")["test"]), "judged")      # v0.48: without them, judged
+        v047(self.d)
         del claim(self.d, "C2")["test"]["quantities"]
         self.assertRule(self.d, "47")
         claim(self.d, "C2")["test"]["verdict"] = "judged"
@@ -481,6 +515,7 @@ class TestLabRules(Base):
         self.assertIn("unanchored_plan", rep.computed["C4"]["verifiability_flags"])
 
     def test_w13_exploratory_principal(self):
+        v047(self.d)                    # W13 is dropped in v0.48: the reading view gives the planning first
         claim(self.d, "C2")["planning"] = "exploratory"
         for k in ("planned_at", "planned_at_anchor"):
             claim(self.d, "C2").pop(k)
@@ -598,9 +633,8 @@ class TestRulesV014(Base):
         d["evidence"].append({"id": "E2", "profile": "formal", "availability": {"level": "public"}, "description": "Derivation of the identity.",
                               "foundation": "real analysis", "source_spans": ["p3.4", "p3.5"]})
         d["claims"].append({"id": "C4", "statement": "Identity holds for every real $x$.", "type": "formal",
-                            "role": "supporting", "novelty": "no_prior_found",
-                            "support": [{"kind": "formal_proof", "evidence": "E2"}],
-                            "verification": "unchecked", "provenance": "extracted", "source_spans": ["p3.4"]})
+                            "novelty": "no_prior_found",
+                            "support": [{"kind": "formal_proof", "evidence": "E2"}], "provenance": "extracted", "source_spans": ["p3.4"]})
         errors, _ = self.rules(d)
         self.assertNotIn("7", errors)
         del d["evidence"][-1]["source_spans"]
@@ -610,9 +644,8 @@ class TestRulesV014(Base):
         self.d["evidence"].append({"id": "E2", "profile": "formal", "availability": {"level": "public"}, "description": "Derivation.",
                                    "foundation": "ZFC", "source_spans": ["sec2:p1"]})
         self.d["claims"].append({"id": "C4", "statement": "Identity holds for every real $x$.", "type": "formal",
-                                 "role": "supporting", "novelty": "no_prior_found",
-                                 "support": [{"kind": "formal_proof", "evidence": "E2"}],
-                                 "verification": "unchecked", "provenance": "author_stated"})
+                                 "novelty": "no_prior_found",
+                                 "support": [{"kind": "formal_proof", "evidence": "E2"}], "provenance": "author_stated"})
         self.assertRule(self.d, "7")
 
     def test_evidence_source_spans_must_be_strings(self):
@@ -650,11 +683,12 @@ class TestRulesV015(Base):
     def test_49_broken_corrections(self):
         good = {"field": "C1.statement", "where": "p2.3", "printed": "a", "recorded": "b", "reason": "r"}
         for bad in ([dict(good, reason="")], [dict(good, field="C99.statement")], [{"field": "C1"}], "x"):
-            d = converted_base()
+            d = v047(converted_base())     # from v0.48 corrections are in study.corrections (rule 119)
             d["study"]["converted_from"]["corrections"] = bad
             self.assertRule(d, "49")
 
     def test_49_corrections_only_in_converted_papers(self):
+        v047(self.d)
         self.d["study"]["converted_from"] = {"corrections": []}
         self.assertRule(self.d, "49")
 
@@ -713,7 +747,7 @@ class TestRulesV016(Base):
         self.assertRule(self.d, "34")
 
     def test_52_listed_correction_must_be_marked_inferred(self):
-        d = converted_base()
+        d = v047(converted_base())         # from v0.48 a correction is recorded once (rule 119)
         d["study"]["converted_from"]["corrections"] = [
             {"field": "C2.statement", "where": "p2.3", "printed": "a", "recorded": "b", "reason": "r"}]
         self.assertRule(d, "52")
@@ -769,7 +803,7 @@ class TestReadingView(Base):
     def test_render_command_refuses_invalid_file(self):
         import tempfile
         d = load("submission-native.json")
-        claim(d, "C2")["role"] = "background"
+        claim(d, "C2")["novelty"] = "restatement"
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
             json.dump(d, fh)
         buf = io.StringIO()
@@ -798,15 +832,16 @@ class TestRulesV018(Base):
         self.assertRule(self.d, "54")
 
     def test_secondary_role_is_valid_and_not_warned(self):
+        from claimset.validate import claim_role
         d = load("submission-from-lab.json")
-        self.assertEqual(claim(d, "C4")["role"], "secondary")
+        self.assertEqual(claim_role(d, claim(d, "C4")), "secondary")
         self.assertValid(d)
         _, warnings = self.rules(d)
         self.assertNotIn("W15", warnings)
         self.assertNotIn("W16", warnings)
 
     def test_w15_supporting_claim_nothing_rests_on(self):
-        d = load("submission-from-lab.json")
+        d = v047(load("submission-from-lab.json"))     # from v0.48 the role is derived: W15 holds by construction
         claim(d, "C4")["role"] = "supporting"
         self.assertWarning(d, "W15")
         _, warnings = self.rules(self.d)          # C1 and C3 are assumptions of the principal claim
@@ -819,10 +854,14 @@ class TestRulesV018(Base):
         self.assertNotIn("W15", warnings)
 
     def test_w16_principal_rests_on_secondary(self):
+        v047(self.d)                    # from v0.48 the role is derived: W16 holds by construction
         claim(self.d, "C1")["role"] = "secondary"
         self.assertWarning(self.d, "W16")
 
     def test_rule_4_rejects_other_roles(self):
+        claim(self.d, "C1")["role"] = "peripheral"
+        self.assertRule(self.d, "24")
+        v047(self.d)
         claim(self.d, "C1")["role"] = "peripheral"
         self.assertRule(self.d, "1")
 
@@ -851,7 +890,7 @@ class TestReadingViewV018(Base):
     def test_claims_without_evidence_grouped_last(self):
         d = load("submission-native.json")
         d["claims"].append({"id": "C9", "statement": "Method M is likely to work for weekly sales as well.",
-                            "type": "predictive", "role": "secondary", "novelty": "no_prior_found",
+                            "type": "predictive", "novelty": "no_prior_found",
                             "support": [{"kind": "unstated"}]})
         claim(d, "C2")["support"] = [{"kind": "unstated"}]       # a principal claim stays with the principals
         text = self.render(d)
@@ -958,7 +997,7 @@ class TestRulesV024(Base):
     def setUp(self):
         self.d = load("submission-native.json")
         self.d["claims"].append({"id": "C9", "statement": "Accurate retail forecasts are crucial for every business.",
-                                 "type": "descriptive", "role": "secondary", "novelty": "no_prior_found",
+                                 "type": "descriptive", "novelty": "no_prior_found",
                                  "support": [{"kind": "consensus"}], "provenance": "author_stated"})
 
     def w23(self, doc=None):
@@ -976,7 +1015,10 @@ class TestRulesV024(Base):
         self.assertEqual(self.w23(), [])
 
     def test_w23_exemptions(self):
-        for change in ({"role": "principal"}, {"type": "formal"},
+        d = copy.deepcopy(self.d)
+        d["study"]["contributions"].append("C9")               # principal (v0.48 §3.3)
+        self.assertEqual(self.w23(d), [])
+        for change in ({"type": "formal"},
                        {"support": [{"kind": "argument", "warrant": "W1"}]},
                        {"support": [{"kind": "empirical_quant", "evidence": "E1"}]}):
             d = copy.deepcopy(self.d)
@@ -1058,13 +1100,12 @@ class TestRulesV027(Base):
     def setUp(self):
         self.d = load("submission-native.json")
         self.d["claims"].append({"id": "C9", "statement": "Method M has a higher median MASE than ETS on the yearly retail series.",
-                                 "type": "descriptive", "role": "secondary", "novelty": "no_prior_found",
+                                 "type": "descriptive", "novelty": "no_prior_found",
                                  "support": [{"kind": "empirical_quant", "evidence": "E1"}]})
 
     def test_w25_secondary_result_a_claim_rests_on_passes(self):
-        principal = next(c for c in self.d["claims"] if c["role"] == "principal")
+        principal = claim(self.d, self.d["study"]["contributions"][0])
         principal["depends_on"] = list(principal.get("depends_on") or []) + ["C9"]
-        claim(self.d, "C9")["role"] = "supporting"
         errors, warnings = self.rules(self.d)
         self.assertNotIn("W25", warnings)
 
@@ -1106,7 +1147,7 @@ class TestRulesV029(Base):
         self.d["definitions"].append({"id": "D9", "term": "method Q",
                                       "definition": "A forecasting method that weights past observations exponentially."})
         self.d["claims"].append({"id": "C9", "statement": "[[D9:method Q]] is unbiased for every sample size.",
-                                 "type": "formal", "role": "secondary", "novelty": "no_prior_found",
+                                 "type": "formal", "novelty": "no_prior_found",
                                  "support": [{"kind": "argument", "warrant": "W9"}], "warrant": "W9"})
         self.d.setdefault("warrants", []).append({"id": "W9", "reasoning": "deductive", "premises": [],
                                                   "text": "The expectation of each weighted error is zero."})
@@ -1209,8 +1250,7 @@ class TestRulesV030(Base):
     # ----- W27 -----
     def test_w27_supporting_claim_without_about(self):
         self.d["claims"].append({"id": "C4", "statement": "[[D2:Method M]] is faster to fit than the "
-                                 "[[D3:seasonal naive method]].", "type": "descriptive", "role": "secondary",
-                                 "novelty": "no_prior_found",
+                                 "[[D3:seasonal naive method]].", "type": "descriptive", "novelty": "no_prior_found",
                                  "support": [{"kind": "empirical_quant", "evidence": "E1"}],
                                  "provenance": "author_stated"})
         self.assertWarning(self.d, "W27")
@@ -1400,9 +1440,8 @@ class TestRulesV032(Base):
         self.d["definitions"].append({"id": "D9", "term": "method Q", "kind": "method",
                                       "definition": "```\nfor t in 1..n: s = a*y[t] + (1-a)*s\n```"})
         self.d["claims"].append({"id": "C9", "statement": "[[D9:method Q]] is unbiased.", "type": "formal",
-                                 "role": "secondary", "novelty": "no_prior_found",
-                                 "support": [{"kind": "argument", "warrant": "W9"}], "warrant": "W9",
-                                 "verification": "unchecked"})
+                                 "novelty": "no_prior_found",
+                                 "support": [{"kind": "argument", "warrant": "W9"}], "warrant": "W9"})
         self.d.setdefault("warrants", []).append({"id": "W9", "reasoning": "deductive", "premises": [], "text": "t"})
         self.assertNotIn("W26", self.warnings())
 
@@ -1460,7 +1499,7 @@ class TestRulesV032(Base):
     # ----- rule 71: relations within the paper -----
     def test_71_relations_within_the_paper(self):
         self.d["claims"].append({"id": "C4", "statement": "[[D2:Method M]] estimates its initial states jointly.",
-                                 "type": "methodological", "role": "secondary", "novelty": "no_prior_found",
+                                 "type": "methodological", "novelty": "no_prior_found",
                                  "about": {"subject": "D2", "relation": "estimates jointly", "object": "initial states",
                                            "comparator": None, "conditions": []},
                                  "support": [{"kind": "argument", "warrant": "W1"}], "warrant": "W1",
@@ -1600,7 +1639,8 @@ class TestRulesV033(Base):
         definition(self.d, "D3")["assumptions"] = ["C3"]          # the seasonal naive method, compared with
         self.c2["assumptions"] = ["C1"]
         self.assertEqual(self.inherited(self.c2), [])
-        self.assertWarning(self.d, "W15")                         # C3 is supporting, and nothing rests on it
+        from claimset.validate import claim_role
+        self.assertEqual(claim_role(self.d, claim(self.d, "C3")), "secondary")    # nothing rests on it
 
     def test_assumptions_of_cases_hold_for_every_claim(self):
         definition(self.d, "D4")["assumptions"] = ["C3"]          # the data
@@ -1766,7 +1806,8 @@ class TestMigrate(Base):
                          {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]})
         from claimset.validate import SCHEMA_VERSION
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)
-        self.assertEqual(len(done), 6)                            # with paper -> study (v0.47)
+        self.assertEqual(len(done), 13)       # with paper -> study (v0.47) and the values v0.48 derives
+        self.assertIn("claims:C2: planning removed", " ".join(done))
         self.assertTrue(any(t.startswith("D2") for t in todo))
         self.assertTrue(any(t.startswith("C2") and "rule 64" in t for t in todo))
         self.assertEqual(d["schema_version"], "0.29")          # the input is not changed
@@ -1859,7 +1900,7 @@ class TestRulesV031(Base):
 
     def _w28_claim(self, about_subject, support):
         self.d["claims"].append({"id": "C9", "statement": f"[[{about_subject}:the methods]] beat the naive method.",
-                                 "type": "descriptive", "role": "secondary", "novelty": "no_prior_found",
+                                 "type": "descriptive", "novelty": "no_prior_found",
                                  "support": support,
                                  "about": {"subject": about_subject, "relation": "beat", "object": None,
                                            "comparator": "the naive method", "conditions": []}})

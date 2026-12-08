@@ -16,7 +16,8 @@ import contextvars
 import decimal
 import json
 
-from .validate import MAX_SHORT_CHARS, claimset_text, inherited_assumptions, other_claimsets, shorten_term, study_of
+from .validate import (MAX_SHORT_CHARS, claimset_text, inherited_assumptions, other_claimsets, shorten_term, study_of,
+                       with_derived_values)
 
 
 
@@ -607,7 +608,9 @@ def _corrections(p):
 
 
 def render(doc):
-    """The reading view of a claimset, as a string."""
+    """The reading view of a claimset, as a string. A value a file of v0.48 or later writes once (a claim's role and
+    planning, which the platform assigns; a unit its variable's definition gives) is shown where it always was."""
+    doc = with_derived_values(doc)
     p = study_of(doc)
     out = [f"CLAIMSET {p.get('title', '')}"]
     if isinstance(p.get("summary"), str) and p["summary"].strip():

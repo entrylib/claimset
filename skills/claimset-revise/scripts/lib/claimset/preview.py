@@ -145,7 +145,11 @@ def preview(path, folder=".", open_pages=False):
     note = ("<p class=\"muted\">Drawn by <code>claimset preview</code> on this machine, without the scores "
             "(<code>claimset score</code> gives them). Check every claim, its evidence and its figures as a reader "
             "will see them before submitting: the switch above shows the write-up and its record.</p>")
-    html = entrylib_pages.preview_page(doc, fmt=FORMAT, note=note,
+    # the file as it will be published (what the platform writes into it, §2.2), with every value written once
+    # also where the pages read it in files of every version (validate.with_derived_values)
+    from .validate import with_derived_values, with_platform_values
+    shown = with_derived_values(with_platform_values(doc, rep.computed))
+    html = entrylib_pages.preview_page(shown, fmt=FORMAT, note=note,
                                        file_url=_embedded(where, entrylib_pages.file_url))
     out = Path(where) / f"{stem}.preview.html"
     out.write_text(html, encoding="utf-8")

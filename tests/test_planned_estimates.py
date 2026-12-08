@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
-from shapes import old_shape  # noqa: E402
+from shapes import old_shape, v047  # noqa: E402
 
 LAB_EXAMPLE = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
 VARIABLE = "mean relative MASE reduction, method M vs seasonal naive"
@@ -29,7 +29,6 @@ def estimate_doc():
     c["statement"] = ("On the 900 [[D5:UK weekly retail sales]] series, [[D2:Method M]] changed the "
                       "[[D1:mean absolute scaled error]] of the [[D3:seasonal naive method]] by a mean relative "
                       "reduction of -0.004.")
-    c["planning"] = "planned_estimate"
     c["estimate"] = {"estimands": {"lower": {"variable": VARIABLE, "conditions": {"frequency": "weekly"},
                                              "field": "interval.lower"},
                                    "d": {"variable": VARIABLE, "conditions": {"frequency": "weekly"}}},
@@ -53,7 +52,7 @@ class TestPlannedEstimate(unittest.TestCase):
     def test_it_needs_its_estimate_and_its_plan(self):
         d = estimate_doc()
         claim(d).pop("estimate")
-        self.assertTrue(errors(d, "95"))
+        self.assertTrue(errors(d, "117"))          # v0.48: a plan's time with nothing it planned
         d = estimate_doc()
         claim(d)["estimate"].pop("lab_plan")
         self.assertTrue(errors(d, "95"))
@@ -70,10 +69,10 @@ class TestPlannedEstimate(unittest.TestCase):
         self.assertTrue(errors(d, "95"))
         d = estimate_doc()
         claim(d)["test"] = copy.deepcopy(claim(LAB_EXAMPLE)["test"])
-        self.assertTrue(errors(d, "95"))
+        self.assertTrue(errors(d, "117"))          # v0.48: a test or an estimate, not both
 
     def test_only_a_planned_estimate_has_an_estimate(self):
-        d = estimate_doc()
+        d = v047(estimate_doc())                   # from v0.48 the estimate gives the planning
         claim(d)["planning"] = "exploratory"
         self.assertTrue(errors(d, "95"))
 

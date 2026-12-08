@@ -26,7 +26,8 @@ NEW = ("W17", "W18", "W19", "W20", "W21", "W22", "W23")
 
 def fixture_claimset():
     d = json.loads((FIXTURE / "claimset.json").read_text(encoding="utf-8"))
-    d["schema_version"] = SCHEMA_VERSION      # written under v0.18; the checks are what is tested here
+    d["schema_version"] = "0.47"              # written under v0.18; the checks are what is tested here (migrated
+    #                                           below from v0.47, whose shape it has once its paper is split)
     for c in d["claims"]:                     # the novelty labels as renamed in v0.22
         if any(s.get("kind") == "assumption" for s in c["support"]):
             c.pop("novelty", None)
@@ -55,6 +56,9 @@ def fixture_claimset():
     for ev in d["evidence"]:                          # setups, required in v0.32 (rule 61)
         if ev.get("profile") != "formal":
             ev["setup"] = {"studied": ["D4"], "cases": ["D8"]}
+    for lim in d["limitations"]:      # L5 records a departure from the plans: v0.48 reads the planning from it
+        if lim["id"] == "L5":
+            lim["category"] = "deviation"
     from claimset.migrate import migrate, split_paper  # quantity -> variable (v0.32); study and entry (v0.47)
     d, _, _ = migrate(split_paper(d, []))
     d["study"]["declarations"] = {"funding": [], "competing_interests": "None declared."}
@@ -177,7 +181,7 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_w20_not_raised_for_converted_papers(self):
         d = fixture_claimset()
-        d["study"]["origin"] = "converted"      # invalid otherwise; only the scope of W20 is tested
+        d["study"]["converted_from"] = {}       # converted (v0.48); invalid otherwise; only W20's scope is tested
         self.assertEqual(warned(validate(d), "W20"), {})
 
     def test_w21_pinned_commit_is_not_warned(self):
@@ -196,9 +200,10 @@ class TestValidatorChecks(unittest.TestCase):
     def test_rule_58_from_exploration(self):
         d = example("submission-from-lab.json")
         hyp = d["study"]["exploration"]["hypotheses"]
-        hyp["from_exploration"] = hyp["total"]
+        total = sum(v for k, v in hyp.items() if k != "from_exploration")       # v0.48 writes no total
+        hyp["from_exploration"] = total
         self.assertEqual(validate(d).errors, [])
-        for bad in (hyp["total"] + 1, -1, 1.5, "2"):
+        for bad in (total + 1, -1, 1.5, "2"):
             hyp["from_exploration"] = bad
             self.assertEqual([e["rule"] for e in validate(d).errors], ["58"], bad)
 

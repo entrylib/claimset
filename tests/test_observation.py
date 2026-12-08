@@ -24,7 +24,7 @@ def doc():
                            "description": "Western blot of RAC2 after knockdown, with a loading control."})
     d["definitions"].append({"id": "D9", "term": "knockdown of RAC2", "kind": "intervention",
                              "definition": "siRNA against RAC2."})
-    d["evidence"].append({"id": "E9", "profile": "observation", "data_origin": "primary", "preregistered": False,
+    d["evidence"].append({"id": "E9", "profile": "observation", "data_origin": "primary",
                           "description": "Western blot after knockdown.", "setup": {"studied": ["D9"]},
                           "records": [{"kind": "image", "artefact": "A9", "description": "The blot"}],
                           "results": [{"id": "R1", "variable": "RAC2 band reduced", "value": True,
@@ -33,7 +33,7 @@ def doc():
     d["claims"].append({"id": "C9", "statement": "The [[D9:knockdown of RAC2]] reduced the RAC2 protein.",
                         "about": {"subject": "D9", "relation": "reduces", "object": "the RAC2 protein",
                                   "comparator": None, "conditions": []},
-                        "type": "descriptive", "role": "secondary", "novelty": "not_applicable",
+                        "type": "descriptive", "novelty": "not_applicable",
                         "support": [{"kind": "empirical_obs", "evidence": "E9", "results": ["E9.R1"]}],
                         "provenance": "author_stated"})
     return d

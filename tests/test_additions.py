@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
@@ -27,7 +28,7 @@ def rules(report):
 
 
 def principal(d):
-    return next(c for c in d["claims"] if c["role"] == "principal")
+    return next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
 
 
 def defn(d, did):

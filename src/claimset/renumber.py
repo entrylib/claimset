@@ -21,7 +21,7 @@ spans, the targets of relations to other works and the rest of the text are left
 
 import re
 
-from .validate import entry_of, has_paper_object, study_of
+from .validate import claim_roles, entry_of, has_paper_object, study_of
 
 SPAN = re.compile(r"p(\d+)\.(\d+)")
 MARK = re.compile(r"\[\[(D\d+):")
@@ -42,8 +42,11 @@ def is_assumption(claim):
     return any(isinstance(s, dict) and s.get("kind") == "assumption" for s in claim.get("support") or [])
 
 
-def claim_key(claim):
-    group = 3 if is_assumption(claim) else ROLE_ORDER.get(claim.get("role"), 4)
+def claim_key(claim, roles=None):
+    """Where a claim goes in `role` order: by role (`roles`: claim ID -> role, validate.claim_roles), the
+    assumptions after the claims, then by its first source span."""
+    role = (roles or {}).get(claim.get("id"), claim.get("role"))
+    group = 3 if is_assumption(claim) else ROLE_ORDER.get(role, 4)
     return (group, first_span(claim))
 
 
@@ -59,7 +62,9 @@ def default_order(doc):
 
 def claim_order(doc, order):
     """The claims in their new order."""
-    by_role = sorted([c for c in doc.get("claims") or [] if isinstance(c, dict)], key=claim_key)  # stable
+    roles = claim_roles(doc)
+    by_role = sorted([c for c in doc.get("claims") or [] if isinstance(c, dict)],
+                     key=lambda c: claim_key(c, roles))                                           # stable
     if order != "sections":
         return by_role
     claims = {c.get("id"): c for c in by_role}

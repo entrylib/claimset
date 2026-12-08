@@ -18,6 +18,7 @@ from claimset.lab.core import LabError
 from claimset.lab.export import check as export_check
 from claimset.lab.export import export
 from claimset.render import render
+from claimset import validate as _cv
 from claimset.validate import validate as _validate
 
 from test_lab import LabCase, TestCli
@@ -211,7 +212,8 @@ class TestFormalExport(ExportCase):
                                (self.dropped, self.pl1, "inconclusive", "abandoned", None)])
         self.assertIn(f"decided again under {self.pl2}", exp["not_claimed"][0]["why"])
         self.assertEqual(exp["not_claimed"][1]["why"], "Merged into the main result as its part (b).")
-        self.assertEqual(exp["tests"], {"total": 4, "supported": 2, "not_supported": 0, "inconclusive": 2})
+        self.assertEqual(_cv.exploration_counts(self.out["draft"])["tests"],
+                         {"total": 4, "supported": 2, "not_supported": 0, "inconclusive": 2})
         self.assertFalse([e for e in validate(self.out["draft"]).errors if e["rule"] in ("45", "46", "99")])
 
     def test_the_reading_view_names_them(self):

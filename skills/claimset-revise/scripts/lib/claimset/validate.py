@@ -417,10 +417,9 @@ def check_covers(r, exp):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
     qs = cov.get("questions")
     if not (isinstance(qs, list) and qs and all(isinstance(q, str) and q for q in qs)):
-        r.err("55", "study.exploration.covers.questions", "must be a non-empty list of lab question IDs")
+        r.err("55", "study.exploration.stages", "a study that reports some of its lab's questions lists them in "
+                                                "stages, by their lab-record IDs (§3.1.1)")
         qs = []
-    elif exp.get("questions") != len(qs):
-        r.err("55", "study.exploration.questions", "must equal the number of questions in covers.questions")
     lab = as_dict(cov.get("lab"))
     if not nonneg(lab.get("questions")):
         r.err("55", "study.exploration.covers.lab.questions", "must be a non-negative integer")
@@ -434,7 +433,7 @@ def check_covers(r, exp):
             elif nonneg(mine.get(k)) and mine[k] > total[k]:
                 r.err("55", f"study.exploration.{part}.{k}", f"cannot exceed the lab's count ({total[k]})")
     if nonneg(lab.get("questions")) and len(qs) > lab["questions"]:
-        r.err("55", "study.exploration.covers.questions", "cannot exceed the lab's count of questions")
+        r.err("55", "study.exploration.stages", "cannot list more questions than the lab's count of questions")
     seen = set(qs)
     for i, o in enumerate(as_list(cov.get("other_claimsets"))):
         o = as_dict(o)
@@ -609,6 +608,17 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
     for where, msg in problems:
         r.err("106", where, msg)
     check_table_files(r, doc, published)
+    # Each fact is written once (from v0.48): what the platform assigns, removed fields, corrections, units. The
+    # other rules read a view of the file with each such value where earlier versions wrote it.
+    written = {_h(as_dict(o).get("id")) for k in PREFIX for o in as_list(as_dict(doc).get(k))} - {None}
+    # a file of an earlier version that no frozen validator checks (rule 79) is checked by the current rules, so read
+    # as the current version
+    given = as_dict(doc).get("schema_version")
+    current = doc if derives(doc) else dict(as_dict(doc), schema_version=SCHEMA_VERSION)
+    check_written_once(r, current, published, written)
+    doc = with_derived_values(current, validating=True)
+    if "schema_version" in as_dict(current) and current is not doc:
+        doc["schema_version"] = given
     for key in ("study", "contributors", "models", "claims"):
         if key not in doc:
             r.err("19", key, "missing required top-level section")
@@ -942,13 +952,9 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         for f in ("provider", "name", "version"):
             if not m.get(f):
                 r.err("19", f"{w}.{f}", "missing required field")
-        for f in ("identifier", "weights", "accessed"):
+        for f in ("identifier", "accessed"):          # weights: assigned by the platform (from v0.48)
             if not m.get(f):
                 r.warn("W1", f"{w}.{f}", "recommended field missing")
-        if m.get("weights") is not None:
-            check_enum(r, "1", f"{w}.weights", m.get("weights"), "weights")
-        if m.get("weights") == "open" and not m.get("weights_uri"):
-            r.warn("W1", f"{w}.weights_uri", "recommended for open-weights models")
 
     # ---------- Open questions (rule 62) ----------
     for q in coll["open_questions"]:
@@ -1308,6 +1314,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
     validate_contributors(r, coll["contributors"], head, ref, converted)
 
     # ---------- Computed verifiability (rule 13) ----------
+    platform = platform_values(doc)
     for cid, c in claims.items():
         exp_v, exp_flags, notes = compute_verifiability(c, by_id, read_from_artefacts(coll))
         if (as_dict(c.get("hypothesis")).get("lab_event") or as_dict(c.get("estimate")).get("lab_plan")) \
@@ -1327,11 +1334,12 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         r.computed[cid] = {"verifiability": exp_v, "verifiability_flags": sorted(exp_flags)}
         for n in notes:
             r.warn("W-verif", f"claims:{cid}", n)
-        if published or "verifiability" in c:
+        r.computed[cid].update(platform["claims"].get(cid, {}))
+        if published:
             got_v = c.get("verifiability")
             if got_v != exp_v:
                 r.err("13", f"claims:{cid}.verifiability", f"expected '{exp_v}', found '{got_v}'")
-        if published or "verifiability_flags" in c:
+        if published:
             got_flags = set(as_list(c.get("verifiability_flags")))
             if got_flags != exp_flags:
                 r.err("13", f"claims:{cid}.verifiability_flags",
@@ -1961,9 +1969,10 @@ def check_plan(r, c, w, by_id):
     test = as_dict(c.get("test"))
     reg = test.get("registration")
     if not test.get("lab_plan") and not reg:
-        r.err("81", f"{w}.test", "a confirmatory test names the plan it was tested under: lab_plan (a lab-record plan) "
-                                 "or registration (the ID of the registration in references); a hypothesis with "
-                                 "neither is exploratory")
+        r.err("117", f"{w}.test", "a test makes its claim confirmatory (from v0.48): it names the plan it was fixed "
+                                  "in, lab_plan (a lab-record plan) or registration (the ID of the registration in "
+                                  "references). A hypothesis tested with no plan fixed in advance gives no test: "
+                                  "the claim is exploratory, and its outcome is in hypothesis")
     if reg is not None and (not isinstance(reg, str) or by_id(reg, "references") is None):
         r.err("81", f"{w}.test.registration", f"the ID of the registration in references (B1, B2, …), not {reg!r}: "
                                               f"list the registration there with its identifier (§3.13)")
@@ -2045,12 +2054,14 @@ def check_stage_v048(r, c, w):
 
 
 def check_stages(r, exp):
-    """Rule 116 (from v0.48, §3.1.1): the stage each question of the study is in, and since when."""
+    """Rule 116 (from v0.48, §3.1.1): the study's questions, each with the stage it is in and since when (a question
+    of a record begun before lab record v0.25 has none)."""
     if "stages" not in exp:
         return
     stages = exp.get("stages")
     if not isinstance(stages, list) or not stages:
-        r.err("116", "study.exploration.stages", "a non-empty list of {question, stage, since, since_anchor}")
+        r.err("116", "study.exploration.stages", "a non-empty list of {question, stage, since, since_anchor}, one "
+                                                 "per question of the study")
         return
     seen = set()
     for i, x in enumerate(stages):
@@ -2068,6 +2079,8 @@ def check_stages(r, exp):
             r.err("116", f"{w}.question", f"{q} is listed twice")
         else:
             seen.add(q)
+        if not any(f in x for f in ("stage", "since", "since_anchor")):
+            continue                    # a question of a record begun before lab record v0.25, which has no stage
         check_enum(r, "116", f"{w}.stage", x.get("stage"), "stage", required=True)
         if not (isinstance(x.get("since"), str) and DATETIME_RE.match(x["since"])):
             r.err("116", f"{w}.since", "when the question entered its stage (ISO 8601, UTC)")
@@ -2084,8 +2097,9 @@ def check_estimate(r, c, w, by_id):
     est = c.get("estimate")
     for f in ("hypothesis", "test"):
         if f in c:
-            r.err("95", f"{w}.{f}", "a planned estimate tests no hypothesis: nothing is supported or refuted. A plan "
-                                    "that fixed a rule for deciding was a test, and the claim is confirmatory")
+            r.err("117" if f == "test" else "95", f"{w}.{f}",
+                  "a planned estimate tests no hypothesis: nothing is supported or refuted. A plan that fixed a rule "
+                  "for deciding was a test, and the claim is confirmatory: give test or estimate, not both")
     if not isinstance(est, dict):
         r.err("95", f"{w}.estimate", "required for a planned estimate: {estimands, runs, lab_plan or registration}")
         est = {}
@@ -3356,9 +3370,10 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
         a = as_dict(a)
         if a.get("kind") != "figure":
             continue
-        if a.get("function") == "data_plot" and not a.get("shows") and not a.get("underlying_data"):
+        if a.get("function") == "data_plot" and not a.get("shows"):
             r.warn("W30", f"artefacts:{a.get('id')}", "a data plot that names neither the observations it shows nor "
-                                                      "its underlying data: record its values as observations")
+                                                      "the data it is drawn from (shows): record its values as "
+                                                      "observations")
         if a.get("function") == "specimen" and _h(a.get("id")) not in read_from:
             r.warn("W30", f"artefacts:{a.get('id')}", "a specimen from which no observation is read: record what "
                                                       "the claimset reads from it, with read_from")
@@ -3723,6 +3738,9 @@ def math_texts(head, coll):
     for i, k in enumerate(as_list(published.get("corrections"))):
         for f in ("printed", "recorded", "reason"):
             yield f"study.published_as.corrections[{i}].{f}", as_dict(k).get(f)
+    for i, k in enumerate(as_list(head.get("corrections"))):           # v0.48: the one list (§3.1, rule 119)
+        for f in ("printed", "recorded", "reason"):
+            yield f"study.corrections[{i}].{f}", as_dict(k).get(f)
 
 
 def strings_in(x, where):
@@ -3888,7 +3906,15 @@ def check_published_corrections(r, head, coll):
 
 def check_published_as(r, head, artefacts):
     """Rule 97: `study.published_as`, in native claimsets only, names a published paper by a known identifier type.
-    Warning 49: a native claimset whose manuscript artefact is a published paper does not give `published_as`."""
+    Rule 121 (from v0.48; warning 49 before): a manuscript artefact is an unpublished version; a published paper is
+    named once, in `published_as` (or, for a conversion by others, in `converted_from`)."""
+    for a in artefacts:
+        if (isinstance(a, dict) and a.get("kind") == "manuscript" and isinstance(a.get("uri"), str)
+                and PUBLISHED_URI.match(a["uri"].strip())):
+            r.err("121", f"artefacts:{a.get('id')}.uri", "names a published paper: a manuscript artefact is an "
+                                                         "unpublished version of the work. Name the paper in "
+                                                         "study.published_as {id_type, id} (§3.1), and remove this "
+                                                         "artefact, or give it the draft's own location")
     pub = head.get("published_as")
     if pub is not None:
         if head.get("origin") != "native":
@@ -3903,17 +3929,6 @@ def check_published_as(r, head, artefacts):
                 r.err("97", "study.published_as.id", "the paper's identifier, as text (§3.1)")
             if "version" in pub and not isinstance(pub["version"], str):
                 r.err("97", "study.published_as.version", "the version converted, as text (§3.1)")
-        return
-    if head.get("origin") != "native":
-        return
-    for a in artefacts:
-        if (isinstance(a, dict) and a.get("kind") == "manuscript" and isinstance(a.get("uri"), str)
-                and PUBLISHED_URI.match(a["uri"].strip())):
-            r.warn("W49", f"artefacts:{a.get('id')}", "this manuscript is a published paper: give study.published_as "
-                                                      "{id_type, id} with its identifier, so that readers and "
-                                                      "platforms can tell a conversion by its authors from a draft "
-                                                      "(§3.1)")
-            return
 
 
 def check_references_present(r, references):
@@ -4433,17 +4448,799 @@ def _zip_problems(z):
     return out + package_problems(payload)
 
 
-def with_verifiability(doc, computed=None):
-    """A copy of a claimset with what the platform sets on each claim at publication (§5): `verifiability` and
-    `verifiability_flags`, from a validation report's `computed` (validated here when not given). The file as it would
-    be published, for scoring it; nothing else changes."""
+# ---------- Values written once (v0.48; spec §2.2 and *Changes since v0.47*) ----------
+#
+# From v0.48 a value that other fields of the file determine is not written by authors: the platform assigns it at
+# publication (§2.2), or nothing writes it and readers compute it. The functions below compute each value for a
+# file of v0.48, and read it from a file of an earlier version, where the authors wrote it; every reader of this
+# package reads the values through them.
+
+#: The first version in which these values are derived.
+DERIVED_FROM = (0, 48)
+#: The fields of a claim the platform assigns in files of v0.48 (§2.2): `novelty` only when a relation to another
+#: work gives it (`claim_novelty`).
+PLATFORM_CLAIM_FIELDS = ("role", "planning", "novelty", "limitations", "verification", "verifiability",
+                         "verifiability_flags")
+#: The novelty a relation to another work gives (§3.7), in order of precedence.
+NOVELTY_RELATIONS = (("refutation", ("contradicts", "fails_to_replicate")), ("replication", ("replicates",)),
+                     ("extension", ("extends",)))
+#: The values of `novelty` authors write in files of v0.48: those no relation gives.
+AUTHOR_NOVELTY = ("no_prior_found", "synthesis", "not_applicable")
+OUTCOMES = ("supported", "not_supported", "inconclusive")
+HYPOTHESIS_COUNTS = ("supported", "not_supported", "inconclusive", "revised", "abandoned", "open")
+
+
+def derives(doc):
+    """Whether a claimset follows v0.48 or later, where the values above are derived; a file whose version is unknown
+    is read as the current version."""
+    v = schema_version_tuple(as_dict(doc).get("schema_version"))
+    return v is None or v >= DERIVED_FROM
+
+
+def _claims_by_id(doc):
+    return {c["id"]: c for c in as_list(as_dict(doc).get("claims")) if isinstance(c, dict) and isinstance(c.get("id"), str)}
+
+
+def _objects_by_id(doc, key):
+    return {x["id"]: x for x in as_list(as_dict(doc).get(key)) if isinstance(x, dict) and isinstance(x.get("id"), str)}
+
+
+def _affected(doc):
+    """claim ID -> the IDs of the limitations that affect it, in the order of `limitations` (§3.9)."""
+    out = {}
+    for lim in as_list(as_dict(doc).get("limitations")):
+        if isinstance(lim, dict) and isinstance(lim.get("id"), str):
+            for cid in as_list(lim.get("affects")):
+                if isinstance(cid, str) and lim["id"] not in out.setdefault(cid, []):
+                    out[cid].append(lim["id"])
+    return out
+
+
+def _deviated(doc):
+    """The IDs of the claims a limitation of category `deviation` affects (§3.9)."""
+    return {cid for lim in as_list(as_dict(doc).get("limitations")) if as_dict(lim).get("category") == "deviation"
+            for cid in as_list(as_dict(lim).get("affects")) if isinstance(cid, str)}
+
+
+def claim_limitations(doc, c):
+    """The IDs of the limitations of a claim (§3.9): those whose `affects` names it and, in a file before v0.48, those
+    its own `limitations` lists, in that order, each once."""
+    cid = as_dict(c).get("id")
+    out = list(_affected(doc).get(cid, [])) if isinstance(cid, str) else []
+    if not derives(doc):
+        out += [x for x in as_list(as_dict(c).get("limitations")) if isinstance(x, str) and x not in out]
+    return out
+
+
+def derived_planning(doc, c, deviated=None):
+    """How a claim was planned, from its record (§3.3.3, from v0.48): `planned_estimate` with `estimate`;
+    `confirmatory` with `test`, or `confirmatory_with_deviations` when a limitation of category `deviation` affects
+    it; otherwise `exploratory`. None for an assumption."""
+    c = as_dict(c)
+    if is_assumption(c):
+        return None
+    if c.get("estimate") is not None:
+        return "planned_estimate"
+    if c.get("test") is not None:
+        deviated = _deviated(doc) if deviated is None else deviated
+        return "confirmatory_with_deviations" if c.get("id") in deviated else "confirmatory"
+    return "exploratory"
+
+
+def claim_planning(doc, c):
+    """A claim's planning (§3.3.3): derived from its record in a file of v0.48 or later, as written before."""
+    return derived_planning(doc, c) if derives(doc) else as_dict(c).get("planning")
+
+
+def _rests_on(c, claims, defs, evidence):
+    """The claims a claim rests on: `depends_on`, `assumptions`, the assumptions of the evidence it cites and those
+    it inherits from the terms it rests on (§3.2)."""
+    out = list(as_list(c.get("depends_on"))) + list(as_list(c.get("assumptions")))
+    for s in as_list(c.get("support")):
+        e = evidence.get(_h(as_dict(s).get("evidence")))
+        if e is not None:
+            out += list(as_list(e.get("assumptions")))
+    out += inherited_assumptions(c, defs, evidence)
+    return [x for x in out if isinstance(x, str) and x in claims]
+
+
+def derived_roles(doc):
+    """claim ID -> role (§3.3, from v0.48): `principal` when `study.contributions` lists the claim; `supporting` when
+    a principal claim rests on it, directly or through other claims (`depends_on`, `assumptions`, the assumptions of
+    the evidence a claim cites and of the terms it rests on); otherwise `secondary`."""
+    claims = _claims_by_id(doc)
+    defs, evidence = _objects_by_id(doc, "definitions"), _objects_by_id(doc, "evidence")
+    principal = {x for x in as_list(study_of(doc).get("contributions")) if isinstance(x, str) and x in claims}
+    reached, stack = set(), list(principal)
+    while stack:
+        for nxt in _rests_on(claims[stack.pop()], claims, defs, evidence):
+            if nxt not in reached:
+                reached.add(nxt)
+                stack.append(nxt)
+    return {cid: "principal" if cid in principal else "supporting" if cid in reached else "secondary"
+            for cid in claims}
+
+
+def claim_roles(doc):
+    """claim ID -> role, for a file of any version: derived from v0.48, as written before."""
+    if derives(doc):
+        return derived_roles(doc)
+    return {cid: c.get("role") for cid, c in _claims_by_id(doc).items()}
+
+
+def claim_role(doc, c):
+    """A claim's role (§3.3); `claim_roles` gives every claim's at once."""
+    if not derives(doc):
+        return as_dict(c).get("role")
+    return derived_roles(doc).get(as_dict(c).get("id"))
+
+
+def relation_novelty(c):
+    """The novelty a claim's relations to other works give (§3.7, from v0.48): `refutation` with `contradicts` or
+    `fails_to_replicate`, else `replication` with `replicates`, else `extension` with `extends`; None without them.
+    A relation within the claimset (`id_type: local`) gives none."""
+    types = {as_dict(x).get("type") for x in as_list(as_dict(c).get("relations"))
+             if as_dict(x).get("id_type") != "local"}
+    return next((label for label, given in NOVELTY_RELATIONS if types & set(given)), None)
+
+
+def claim_novelty(doc, c):
+    """A claim's novelty (§3.7): in a file of v0.48 or later, what its relations give, else the authors' value
+    (`no_prior_found`, `synthesis`, `not_applicable`); as written before. None for an assumption."""
+    c = as_dict(c)
+    if derives(doc) and not is_assumption(c):
+        return relation_novelty(c) or c.get("novelty")
+    return c.get("novelty")
+
+
+def verified(c):
+    """Whether a claim carries `verification` (§5): it rests on `formal_proof` support, or is `formal` and argued."""
+    kinds = {_h(as_dict(s).get("kind")) for s in as_list(as_dict(c).get("support"))}
+    return "formal_proof" in kinds or (as_dict(c).get("type") == "formal" and "argument" in kinds)
+
+
+def derived_verification(doc, c):
+    """A formal claim's verification, from its checks and evidence (§5, from v0.48): `disputed` with an unresolved
+    disputed check; else `machine_checked` when the formal evidence it cites has `proof_artefact` and `checker`;
+    else `peer_checked` with a full confirmed check by a person, `agent_checked` with one by an agent; else
+    `unchecked`. None for a claim that needs none."""
+    c = as_dict(c)
+    if not verified(c):
+        return None
+    people = _objects_by_id(doc, "contributors")
+    evidence = _objects_by_id(doc, "evidence")
+    full = set()
+    for ck in as_list(c.get("checks")):
+        ck = as_dict(ck)
+        if ck.get("outcome") == "disputed" and not ck.get("resolution"):
+            return "disputed"
+        if ck.get("outcome") == "confirmed" and ck.get("extent") == "full":
+            full.add(as_dict(people.get(_h(ck.get("by")))).get("type"))
+    if any(as_dict(e).get("proof_artefact") and as_dict(e).get("checker")
+           for e in (evidence.get(_h(as_dict(s).get("evidence"))) for s in as_list(c.get("support"))
+                     if as_dict(s).get("kind") == "formal_proof")):
+        return "machine_checked"
+    return "peer_checked" if "human" in full else "agent_checked" if "agent" in full else "unchecked"
+
+
+def claim_verification(doc, c):
+    """A claim's verification (§5): derived in a file of v0.48 or later, as written before."""
+    return derived_verification(doc, c) if derives(doc) else as_dict(c).get("verification")
+
+
+def study_origin(doc):
+    """Whether the claimset is `native` or `converted` (§3.1): from v0.48, `converted` exactly when the study gives
+    `converted_from`; as written before."""
+    study = study_of(doc)
+    if derives(doc):
+        return "converted" if study.get("converted_from") is not None else "native"
+    return study.get("origin")
+
+
+def converter(doc):
+    """The ID of the converting agent of a converted claimset (§3.1, §3.11): the contributor with position
+    `converter` (from v0.48, the only place it is written), or `converted_from.converter` in earlier files."""
+    if not derives(doc):
+        named = as_dict(study_of(doc).get("converted_from")).get("converter")
+        if named is not None:
+            return named
+    return next((p.get("id") for p in as_list(as_dict(doc).get("contributors"))
+                 if isinstance(p, dict) and "converter" in as_list(p.get("positions"))), None)
+
+
+def model_weights(doc, m):
+    """Whether a model's weights are `open` or `api_only` (§3.12): from v0.48, `open` when the model gives
+    `weights_uri`, else `api_only`; as written before (None when not given)."""
+    m = as_dict(m)
+    if derives(doc):
+        return "open" if m.get("weights_uri") else "api_only"
+    return m.get("weights")
+
+
+def test_verdict(test):
+    """How a test's outcome was reached (§3.3.3): `computed` when its rules are expressions over `quantities`,
+    `judged` otherwise; a file before v0.48 may say so in `verdict`."""
+    test = as_dict(test)
+    if test.get("verdict") in ("computed", "judged"):
+        return test["verdict"]
+    return "computed" if test.get("quantities") else "judged"
+
+
+def assumption_check(c):
+    """How an assumption was checked (§3.8): `untestable` for an axiom (from v0.48 not written), else its `check`."""
+    c = as_dict(c)
+    if c.get("assumption_category") == "axiom" and c.get("check") is None:
+        return "untestable"
+    return c.get("check")
+
+
+def claim_warrants(c):
+    """The warrants behind a claim (§3.3, §4): its argument support entries' and its own `warrant`, each once."""
+    c = as_dict(c)
+    out = [as_dict(s).get("warrant") for s in as_list(c.get("support")) if as_dict(s).get("kind") == "argument"]
+    out.append(c.get("warrant"))
+    return list(dict.fromkeys(x for x in out if isinstance(x, str) and x))
+
+
+def figure_data(a):
+    """The bulk data a figure is drawn from (§3.6): the artefacts its `shows` names, and, in a file before v0.48,
+    its `underlying_data`."""
+    a = as_dict(a)
+    out = [x for x in as_list(a.get("shows")) if isinstance(x, str) and re.match(r"^A\d+$", x)]
+    if isinstance(a.get("underlying_data"), str) and a["underlying_data"] not in out:
+        out.insert(0, a["underlying_data"])
+    return out
+
+
+def evidence_preregistered(doc, e):
+    """Whether an evidence object's analysis was registered before the data were seen (§3.4): from v0.48, whether a
+    claim citing it names a registration in its `test` or `estimate`; in earlier files, its `preregistered`."""
+    e = as_dict(e)
+    if not derives(doc):
+        return e.get("preregistered")
+    eid = e.get("id")
+    for c in as_list(as_dict(doc).get("claims")):
+        c = as_dict(c)
+        if any(as_dict(s).get("evidence") == eid for s in as_list(c.get("support"))) and (
+                as_dict(c.get("test")).get("registration") or as_dict(c.get("estimate")).get("registration")):
+            return True
+    return False
+
+
+def definition_unit(doc, variable):
+    """The unit of a variable named by a definition's ID (§3.2), or None."""
+    if not isinstance(variable, str):
+        return None
+    d = _objects_by_id(doc, "definitions").get(variable)
+    u = as_dict(d).get("unit")
+    return u if isinstance(u, str) and u.strip() else None
+
+
+def observation_unit(doc, variable, unit=None):
+    """The unit of an observation (§3.4): its own `unit`, else (from v0.48) its variable's definition's."""
+    if isinstance(unit, str) and unit.strip():
+        return unit
+    return definition_unit(doc, variable) if derives(doc) else unit
+
+
+def corrections(doc):
+    """The corrections of the source a claimset records (§3.1), for a file of any version: each
+    `{kind, field, where, printed, recorded, reason, found_by, against}`, where `against` is `source` (a converted
+    claimset's source) or `published` (the published paper of a native claimset). From v0.48 they are one list,
+    `study.corrections`; before, `converted_from.corrections` (no `kind`: evident errors, here `misprint`) and
+    `published_as.corrections`."""
+    study = study_of(doc)
+    if derives(doc):
+        against = "source" if study.get("converted_from") is not None else "published"
+        return [dict(x, against=against) for x in as_list(study.get("corrections")) if isinstance(x, dict)]
+    out = [dict({"kind": "misprint"}, **x, against="source")
+           for x in as_list(as_dict(study.get("converted_from")).get("corrections")) if isinstance(x, dict)]
+    out += [dict(x, against="published")
+            for x in as_list(as_dict(study.get("published_as")).get("corrections")) if isinstance(x, dict)]
+    return out
+
+
+def field_provenance(doc, c, path):
+    """The provenance of one field of a claim (§3.3): from v0.48, `inferred` for a field a correction of a
+    converted claimset's source names (§3.1); else what `field_provenance` gives it, else the claim's `provenance`."""
+    c = as_dict(c)
+    if derives(doc) and any(x["against"] == "source" and x.get("field") == f"{c.get('id')}.{path}"
+                            for x in corrections(doc)):
+        return "inferred"
+    return as_dict(c.get("field_provenance")).get(path) or c.get("provenance")
+
+
+def _counted(counts, keys):
+    """A count object with its `total`: the sum of `keys`, each 0 when not an integer."""
+    counts = dict(as_dict(counts))
+    counts["total"] = sum(v for v in (counts.get(k, 0) for k in keys)
+                          if isinstance(v, int) and not isinstance(v, bool))
+    return counts
+
+
+def derived_tests(doc):
+    """The planned tests of the lab record that ran, by verdict (§3.1.1, from v0.48): the claims whose test names a
+    lab-record plan, by outcome, and the verdicts of `exploration.not_claimed`."""
+    out = dict.fromkeys(OUTCOMES, 0)
+    for c in as_list(as_dict(doc).get("claims")):
+        c = as_dict(c)
+        oc = _h(as_dict(c.get("hypothesis")).get("outcome"))
+        if as_dict(c.get("test")).get("lab_plan") and oc in out:
+            out[oc] += 1
+    for x in as_list(as_dict(study_of(doc).get("exploration")).get("not_claimed")):
+        if _h(as_dict(x).get("outcome")) in out:
+            out[x["outcome"]] += 1
+    return out
+
+
+def stage_questions(exploration):
+    """The study's questions in `exploration.stages` (§3.1.1), in order."""
+    return [x["question"] for x in as_list(as_dict(exploration).get("stages"))
+            if isinstance(x, dict) and isinstance(x.get("question"), str)]
+
+
+def exploration_counts(doc):
+    """The exploration summary (§3.1.1) with every count a reader shows, for a file of any version: a copy of
+    `exploration` with `questions` (a number), `hypotheses`, `tests` and `runs` with their `total`, and, with
+    `covers`, its `questions` (a list) and the lab's totals. From v0.48 the totals are sums, `tests` comes from the
+    claims and `not_claimed`, and the questions are those of `stages` (or, without `stages`, counted in
+    `questions`); before, as written. None without `exploration`."""
+    exp = study_of(doc).get("exploration")
+    if not isinstance(exp, dict):
+        return None
+    out = json.loads(json.dumps(exp))
+    if not derives(doc):
+        return out
+    if "stages" in exp or not isinstance(exp.get("questions"), int):
+        out["questions"] = len(stage_questions(exp))
+    out["hypotheses"] = _counted(exp.get("hypotheses"), HYPOTHESIS_COUNTS)
+    out["tests"] = _counted(derived_tests(doc), OUTCOMES)
+    runs = as_dict(exp.get("runs"))
+    out["runs"] = _counted(runs, ("confirmatory", "exploratory"))
+    if isinstance(exp.get("covers"), dict):
+        cov = out["covers"]
+        cov["questions"] = stage_questions(exp)
+        lab = as_dict(cov.get("lab"))
+        if lab:
+            lab["hypotheses"] = _counted(lab.get("hypotheses"), HYPOTHESIS_COUNTS)
+            lab["tests"] = _counted(lab.get("tests"), OUTCOMES)
+            cov["lab"] = lab
+    return out
+
+
+def estimate_result(e):
+    """The single estimate of a `quant` evidence object written in its own fields (`estimand`, `estimate`,
+    `interval`, `uncertainty`; files before v0.48) as a result entry `{id, variable, value, interval, uncertainty}`
+    with the next free result ID; None when it has none. From v0.48 it is a result. (`n`, the number of
+    observations, stays the evidence's.)"""
+    e = as_dict(e)
+    if e.get("profile") != "quant" or all(e.get(k) is None for k in ("estimand", "estimate", "interval",
+                                                                       "uncertainty")):
+        return None
+    taken = {as_dict(x).get("id") for x in as_list(e.get("results"))}
+    n = 1
+    while f"R{n}" in taken:
+        n += 1
+    out = {"id": f"R{n}", "variable": e.get("estimand") if e.get("estimand") is not None else "estimate"}
+    for k, to in (("estimate", "value"), ("interval", "interval"), ("uncertainty", "uncertainty")):
+        if e.get(k) is not None:
+            out[to] = e[k]
+    return out
+
+
+def evidence_results(doc, e):
+    """An evidence object's result entries (§3.4), for a file of any version: its `results`, and, in a file before
+    v0.48, its single estimate as one more result (`estimate_result`)."""
+    e = as_dict(e)
+    out = [x for x in as_list(e.get("results")) if isinstance(x, dict)]
+    extra = None if derives(doc) else estimate_result(e)
+    return out + ([extra] if extra else [])
+
+
+def platform_values(doc):
+    """What the platform writes into a claimset of v0.48 or later at publication besides `entry` (§2.2): for each
+    claim its `role`, `planning`, `limitations` (when any limitation affects it), `verification` (when it needs
+    one) and `novelty` (when a relation gives it); the study's `origin`; each model's `weights`. Computed from the
+    file. {"claims": {id: {field: value}}, "origin": …, "weights": {model ID: …}}."""
+    roles, affected, deviated = derived_roles(doc), _affected(doc), _deviated(doc)
+    claims = {}
+    for cid, c in _claims_by_id(doc).items():
+        values = {"role": roles.get(cid)}
+        for k, v in (("planning", derived_planning(doc, c, deviated)), ("novelty", None if is_assumption(c) else
+                     relation_novelty(c)), ("limitations", affected.get(cid)),
+                     ("verification", derived_verification(doc, c))):
+            if v:
+                values[k] = v
+        claims[cid] = values
+    return {"claims": claims, "origin": study_origin(doc),
+            "weights": {mid: model_weights(doc, m) for mid, m in _objects_by_id(doc, "models").items()}}
+
+
+#: Where each value the platform writes goes in a claim: after the first of these fields the claim has.
+_CLAIM_PLACE = {"role": ("type", "about", "summary", "name", "statement"), "novelty": ("role", "type"),
+                "planning": ("hypothesis", "checks", "verification", "relations", "depends_on", "warrant",
+                             "assessments", "support"),
+                "limitations": ("assumptions", "support"), "verification": ("relations", "depends_on", "warrant",
+                                                                            "assessments", "support"),
+                "verifiability": ("assessments", "limitations", "assumptions", "support"),
+                "verifiability_flags": ("verifiability",)}
+
+
+def _placed(obj, key, value, after):
+    """`obj` with `key` set to `value`: where it was, or after the first of `after` that `obj` has, or at the end."""
+    if key in obj:
+        obj[key] = value
+        return obj
+    at = next((k for k in after if k in obj), None)
+    if at is None:
+        obj[key] = value
+        return obj
+    out = {}
+    for k, v in obj.items():
+        out[k] = v
+        if k == at:
+            out[key] = value
+    obj.clear()
+    obj.update(out)
+    return obj
+
+
+def with_platform_values(doc, computed=None):
+    """A copy of a claimset with what the platform writes at publication (§2.2) besides `entry`: in a file of v0.48
+    or later, the values of `platform_values`; in a file of any version, each claim's `verifiability` and
+    `verifiability_flags`, from a validation report's `computed` (validated here when not given). The file as it
+    would be published, for scoring it or drawing its pages; nothing else changes."""
     out = json.loads(json.dumps(doc))
     if computed is None:
         computed = validate(out).computed
+    values = platform_values(out) if derives(out) else None
     for c in as_list(out.get("claims")):
-        values = computed.get(c.get("id")) if isinstance(c, dict) else None
-        if isinstance(values, dict):
-            c.update({k: values[k] for k in ("verifiability", "verifiability_flags") if k in values})
+        if not isinstance(c, dict):
+            continue
+        given = dict(as_dict(values["claims"].get(_h(c.get("id"))))) if values else {}
+        v = computed.get(c.get("id")) if isinstance(computed, dict) else None
+        if isinstance(v, dict):
+            given.update({k: v[k] for k in ("verifiability", "verifiability_flags") if k in v})
+        for k in PLATFORM_CLAIM_FIELDS:
+            if k in given:
+                _placed(c, k, given[k], _CLAIM_PLACE.get(k, ()))
+    if values:
+        study = out.get("study")
+        if isinstance(study, dict):
+            _placed(study, "origin", values["origin"], ("contribution_record", "autonomy", "published_as",
+                                                        "contributions"))
+        for m in as_list(out.get("models")):
+            if isinstance(m, dict) and m.get("id") in values["weights"]:
+                _placed(m, "weights", values["weights"][m["id"]], ("identifier", "version"))
+    return out
+
+
+def with_verifiability(doc, computed=None):
+    """`with_platform_values`, by its earlier name: the file as it would be published."""
+    return with_platform_values(doc, computed)
+
+
+def without_platform_values(doc):
+    """A copy of a published claimset without what the platform writes into its claims, study and models (§2.2):
+    each claim's `verifiability` and `verifiability_flags`, and, in a file of v0.48 or later, the values of
+    `platform_values` (a claim's `novelty` only when a relation gives it). The start of a correction or revision."""
+    out = json.loads(json.dumps(doc))
+    later = derives(out)
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        for k in ("verifiability", "verifiability_flags") + (("role", "planning", "limitations", "verification")
+                                                               if later else ()):
+            c.pop(k, None)
+        if later and relation_novelty(c) and not is_assumption(c):
+            c.pop("novelty", None)
+    if later:
+        as_dict(out.get("study")).pop("origin", None)
+        for m in as_list(out.get("models")):
+            if isinstance(m, dict):
+                m.pop("weights", None)
+    return out
+
+
+#: Fields v0.48 removed (rule 118): where each fact is now written. (object kind, field) -> what to do instead.
+REMOVED_V048 = {
+    "exploration.hypotheses.total": "the sum of the other hypothesis counts",
+    "exploration.tests": "counted from the claims whose test names a lab-record plan and from not_claimed",
+    "exploration.runs.total": "confirmatory + exploratory",
+    "exploration.questions": "the number of questions stages lists; give it only without stages",
+    "exploration.covers.questions": "the study's questions are those stages lists",
+    "exploration.covers.lab.hypotheses.total": "the sum of the other hypothesis counts",
+    "exploration.covers.lab.tests.total": "the sum of the verdict counts",
+    "converted_from.converter": "the contributor with position converter",
+    "converted_from.corrections": "study.corrections",
+    "published_as.corrections": "study.corrections",
+    "test.verdict": "computed when the test has quantities, judged when its rules are text",
+    "evidence.preregistered": "a claim citing the evidence names its registration in test or estimate",
+    "evidence.estimand": "a result: {variable, value, interval, uncertainty}",
+    "artefact.underlying_data": "the figure's shows names the data artefact",
+}
+QUANT_SHORTCUT = ("estimand", "estimate", "interval", "uncertainty")
+
+
+def _removed(r, where, key):
+    r.err("118", where, f"removed in v0.48: {REMOVED_V048[key]} (`claimset migrate` converts it)")
+
+
+def check_removed_v048(r, doc):
+    """Rule 118 (from v0.48): fields whose value other fields determine, or that repeat another field, are not
+    written: each fact is written once (§2.6, *Changes since v0.47*)."""
+    study = study_of(doc)
+    exp = study.get("exploration")
+    if isinstance(exp, dict):
+        if "total" in as_dict(exp.get("hypotheses")):
+            _removed(r, "study.exploration.hypotheses.total", "exploration.hypotheses.total")
+        if "tests" in exp:
+            _removed(r, "study.exploration.tests", "exploration.tests")
+        if "total" in as_dict(exp.get("runs")):
+            _removed(r, "study.exploration.runs.total", "exploration.runs.total")
+        if "questions" in exp and "stages" in exp:
+            _removed(r, "study.exploration.questions", "exploration.questions")
+        cov = as_dict(exp.get("covers"))
+        if "questions" in cov:
+            _removed(r, "study.exploration.covers.questions", "exploration.covers.questions")
+        for part in ("hypotheses", "tests"):
+            if "total" in as_dict(as_dict(cov.get("lab")).get(part)):
+                _removed(r, f"study.exploration.covers.lab.{part}.total", f"exploration.covers.lab.{part}.total")
+    cf = study.get("converted_from")
+    for f in ("converter", "corrections"):
+        if f in as_dict(cf):
+            _removed(r, f"study.converted_from.{f}", f"converted_from.{f}")
+    if "corrections" in as_dict(study.get("published_as")):
+        _removed(r, "study.published_as.corrections", "published_as.corrections")
+    for c in as_list(doc.get("claims")):
+        c = as_dict(c)
+        if "verdict" in as_dict(c.get("test")):
+            _removed(r, f"claims:{c.get('id')}.test.verdict", "test.verdict")
+    for e in as_list(doc.get("evidence")):
+        e = as_dict(e)
+        if "preregistered" in e:
+            _removed(r, f"evidence:{e.get('id')}.preregistered", "evidence.preregistered")
+        if e.get("profile") == "quant":
+            for f in QUANT_SHORTCUT:
+                if f in e:
+                    _removed(r, f"evidence:{e.get('id')}.{f}", "evidence.estimand")
+    for a in as_list(doc.get("artefacts")):
+        if "underlying_data" in as_dict(a):
+            _removed(r, f"artefacts:{a.get('id')}.underlying_data", "artefact.underlying_data")
+
+
+def check_platform_values(r, doc, published):
+    """Rules 24, 27 and 13 for what the platform writes into a claimset of v0.48 (§2.2): absent from a submission;
+    in a published file present where computed, and equal to what is computed."""
+    values = platform_values(doc)
+    for c in as_list(doc.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        w = f"claims:{c.get('id')}"
+        mine = as_dict(values["claims"].get(_h(c.get("id"))))
+        if not published:
+            for f in ("role", "planning", "limitations", "verification", "verifiability", "verifiability_flags"):
+                if f in c:
+                    r.err("24", f"{w}.{f}", f"assigned by the platform (§2.2): {DERIVED_WHY[f]}; remove it")
+            if "novelty" in c and not is_assumption(c) and (c.get("novelty") not in AUTHOR_NOVELTY or "novelty" in mine):
+                r.err("24", f"{w}.novelty", "assigned by the platform when a relation to another work gives it (§3.7): "
+                                            "contradicts or fails_to_replicate make a refutation, replicates a "
+                                            "replication, extends an extension; remove it" + (
+                                                "" if "novelty" in mine else
+                                                f" and give the relation, or write one of {', '.join(AUTHOR_NOVELTY)}"))
+            continue
+        for f in ("role", "planning", "limitations", "verification", "novelty"):
+            expected, got = mine.get(f), c.get(f)
+            if f == "novelty" and expected is None:
+                continue
+            if expected is not None and f not in c:
+                r.err("27", f"{w}.{f}", "platform-assigned field missing from published file")
+            elif expected != got:
+                r.err("13", f"{w}.{f}", f"expected {json.dumps(expected)}, found {json.dumps(got)}")
+    study = as_dict(doc.get("study"))
+    models = [m for m in as_list(doc.get("models")) if isinstance(m, dict)]
+    if not published:
+        if "origin" in study:
+            r.err("24", "study.origin", f"assigned by the platform (§2.2): {DERIVED_WHY['origin']}; remove it")
+        for m in models:
+            if "weights" in m:
+                r.err("24", f"models:{m.get('id')}.weights", f"assigned by the platform (§2.2): "
+                                                            f"{DERIVED_WHY['weights']}; remove it")
+        return
+    for where, got, expected, present in [("study.origin", study.get("origin"), values["origin"], "origin" in study)] + [
+            (f"models:{m.get('id')}.weights", m.get("weights"), values["weights"].get(m.get("id")), "weights" in m)
+            for m in models]:
+        if not present:
+            r.err("27", where, "platform-assigned field missing from published file")
+        elif got != expected:
+            r.err("13", where, f"expected {json.dumps(expected)}, found {json.dumps(got)}")
+
+
+DERIVED_WHY = {
+    "role": "principal when study.contributions lists the claim, supporting when a principal claim rests on it, "
+            "otherwise secondary",
+    "planning": "planned_estimate with estimate; confirmatory with test (with deviations when a limitation of "
+                "category deviation affects the claim); otherwise exploratory",
+    "limitations": "the limitations whose affects names the claim",
+    "verification": "computed from the claim's checks and its formal evidence (§5)",
+    "verifiability": "computed from the availability of what the claim rests on (§5)",
+    "verifiability_flags": "computed with verifiability (§5)",
+    "origin": "converted when the study gives converted_from, otherwise native",
+    "weights": "open when the model gives weights_uri, otherwise api_only",
+}
+
+
+def check_corrections_v048(r, doc, ids):
+    """Rule 119 (from v0.48): `study.corrections`, the one list of the corrections of a claimset's source (§3.1)."""
+    study = study_of(doc)
+    if "corrections" not in study:
+        return
+    cs, w = study.get("corrections"), "study.corrections"
+    converted = study.get("converted_from") is not None
+    if not converted and study.get("published_as") is None:
+        r.err("119", w, "corrections of a source: of a converted claimset's source (converted_from) or of the "
+                        "published paper a native claimset restates (published_as)")
+    if not isinstance(cs, list) or not cs:
+        r.err("119", w, "a non-empty list of {kind, field, where, printed, recorded, reason, found_by}")
+        return
+    claims = _claims_by_id(doc)
+    for i, x in enumerate(cs):
+        xw = f"{w}[{i}]"
+        if not isinstance(x, dict):
+            r.err("119", xw, "an object {kind, field, where, printed, recorded, reason, found_by}")
+            continue
+        for f in x:
+            if f not in ("kind", "field", "where", "printed", "recorded", "reason", "found_by"):
+                r.err("119", f"{xw}.{f}", "not a field of a correction (kind, field, where, printed, recorded, "
+                                          "reason, found_by)")
+        if x.get("kind") not in ("misprint", "correction"):
+            r.err("119", f"{xw}.kind", "misprint or correction")
+        elif converted and x["kind"] != "misprint":
+            r.err("119", f"{xw}.kind", "a conversion corrects only evident errors of its source (misprint); a "
+                                       "correction of the source's findings is its authors' to make")
+        for f in ("field", "where", "printed", "recorded", "reason"):
+            if not (isinstance(x.get(f), str) and x[f].strip()):
+                r.err("119", f"{xw}.{f}", "non-empty text")
+        fld = x.get("field")
+        if isinstance(fld, str) and fld.split(".")[0] not in ids:
+            r.err("119", f"{xw}.field", f"'{fld}' does not begin with the ID of an object in the file")
+        elif converted and isinstance(fld, str) and "." not in fld:
+            r.err("119", f"{xw}.field", "the corrected field: an object ID and a field path (C28.statement)")
+        elif converted and isinstance(fld, str):
+            oid, path = fld.split(".", 1)
+            if as_dict(as_dict(claims.get(oid)).get("field_provenance")).get(path) == "inferred":
+                r.err("119", f"claims:{oid}.field_provenance.{path}", "a corrected field is inferred: the correction "
+                                                                      "says so (§3.1); remove it here")
+        if "found_by" in x and not any(as_dict(p).get("id") == x["found_by"] for p in as_list(doc.get("contributors"))):
+            r.err("119", f"{xw}.found_by", "the ID of a contributor")
+
+
+def check_units_v048(r, doc):
+    """Rule 120 and warning 72 (from v0.48): a unit is written once, on the variable's definition (§3.2); an
+    observation gives one only when its variable has none, or a different one."""
+    def check(where, variable, unit):
+        own = definition_unit(doc, variable)
+        if own is None or not (isinstance(unit, str) and unit.strip()):
+            return
+        if unit.strip() == own.strip():
+            r.err("120", where, f"{variable} has unit {own}: the definition says it; remove it here")
+        else:
+            r.warn("W72", where, f"unit {unit}, where {variable} has unit {own}: check that this value is in "
+                                 f"another unit, or remove the unit here")
+
+    for e in as_list(doc.get("evidence")):
+        e = as_dict(e)
+        w = f"evidence:{e.get('id')}"
+        for i, x in enumerate(as_list(e.get("results"))):
+            check(f"{w}.results[{i}].unit", as_dict(x).get("variable"), as_dict(x).get("unit"))
+        for i, t in enumerate(as_list(e.get("tables"))):
+            t = as_dict(t)
+            for k, (col, u) in enumerate(zip(as_list(t.get("columns")), as_list(t.get("units")))):
+                var = col if isinstance(col, str) else as_dict(col).get("variable")
+                check(f"{w}.tables[{i}].units[{k}]", var, u)
+    for a in as_list(doc.get("artefacts")):
+        for i, col in enumerate(as_list(as_dict(a).get("columns"))):
+            col = as_dict(col)
+            check(f"artefacts:{as_dict(a).get('id')}.columns[{i}].unit", col.get("variable"), col.get("unit"))
+
+
+def check_written_once(r, doc, published, ids):
+    """What v0.48 changed so that each fact is written once (§2.6, *Changes since v0.47*): the values the platform
+    assigns (rules 24, 27, 13), removed fields (rule 118), the one list of corrections (rule 119), units (rule 120),
+    an axiom's check (rule 3) and a warrant given twice (rule 6)."""
+    check_platform_values(r, doc, published)
+    check_removed_v048(r, doc)
+    check_corrections_v048(r, doc, ids)
+    check_units_v048(r, doc)
+    for c in as_list(doc.get("claims")):
+        c = as_dict(c)
+        w = f"claims:{c.get('id')}"
+        if c.get("assumption_category") == "axiom" and "check" in c:
+            r.err("3", f"{w}.check", "an axiom is untestable, which its category says: remove check (from v0.48)")
+        argued = {as_dict(s).get("warrant") for s in as_list(c.get("support")) if as_dict(s).get("kind") == "argument"}
+        if isinstance(c.get("warrant"), str) and c["warrant"] in argued:
+            r.err("6", f"{w}.warrant", f"{c['warrant']} is the warrant of the claim's argument support: give it there "
+                                       f"only (from v0.48)")
+
+
+def with_derived_values(doc, validating=False):
+    """A copy of a claimset in which every value a file of v0.48 or later writes once is also where files of earlier
+    versions wrote it, for readers written for both: the values the platform assigns (`platform_values`), the
+    exploration's totals and counts (`exploration_counts`), each test's `verdict`, an axiom's `check`,
+    `converted_from.converter`, the corrections in `converted_from.corrections` or `published_as.corrections`, and
+    each observation's unit when its variable's definition gives one. A file of an earlier version is copied as it
+    is. `validating`: the view the validator's rules read: the removed fields left out (rule 118 reports them), and
+    the corrections and units where v0.48 writes them (rules 119, 120)."""
+    out = json.loads(json.dumps(doc))
+    if not derives(out):
+        return out
+    values = platform_values(out)
+    counted = exploration_counts(out)
+    found = corrections(out)
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        mine = as_dict(values["claims"].get(_h(c.get("id"))))
+        for f in ("role", "planning", "limitations", "verification"):
+            if f in mine:
+                _placed(c, f, mine[f], _CLAIM_PLACE.get(f, ()))
+            else:
+                c.pop(f, None)
+        if "novelty" in mine:
+            _placed(c, "novelty", mine["novelty"], _CLAIM_PLACE["novelty"])
+        if isinstance(c.get("test"), dict):
+            c["test"]["verdict"] = test_verdict(c["test"])
+        if c.get("assumption_category") == "axiom" and "check" not in c:
+            c["check"] = "untestable"
+    study = out.get("study")
+    if isinstance(study, dict):
+        _placed(study, "origin", values["origin"], ("contribution_record", "autonomy", "published_as", "contributions"))
+        cf = study.get("converted_from")
+        if isinstance(cf, dict):
+            cf.pop("corrections", None)
+            if converter(out) is not None:
+                cf["converter"] = converter(out)
+        if isinstance(study.get("published_as"), dict):
+            study["published_as"].pop("corrections", None)
+        if found and not validating:
+            home = cf if isinstance(cf, dict) else study.get("published_as")
+            if isinstance(home, dict):
+                home["corrections"] = [{k: v for k, v in x.items() if k != "against"} for x in found]
+        if isinstance(study.get("exploration"), dict):
+            exp = study["exploration"]
+            for k in ("questions", "hypotheses", "tests", "runs"):
+                exp[k] = counted[k]
+            if isinstance(exp.get("covers"), dict):
+                exp["covers"] = counted["covers"]
+    for m in as_list(out.get("models")):
+        if isinstance(m, dict) and _h(m.get("id")) in values["weights"]:
+            _placed(m, "weights", values["weights"][_h(m["id"])], ("identifier", "version"))
+    for e in as_list(out.get("evidence")):
+        if not isinstance(e, dict):
+            continue
+        if validating:
+            e.pop("preregistered", None)
+            if e.get("profile") == "quant":
+                for f in QUANT_SHORTCUT:
+                    e.pop(f, None)
+            continue
+        if evidence_preregistered(out, e):
+            e["preregistered"] = True
+        for x in as_list(e.get("results")):
+            if isinstance(x, dict) and not x.get("unit") and definition_unit(out, x.get("variable")):
+                x["unit"] = definition_unit(out, x.get("variable"))
+        for t in as_list(e.get("tables")):
+            if not isinstance(t, dict):
+                continue
+            cols = as_list(t.get("columns"))
+            given = as_list(t.get("units"))
+            units = [given[k] if k < len(given) and given[k] else definition_unit(
+                out, col if isinstance(col, str) else as_dict(col).get("variable")) for k, col in enumerate(cols)]
+            if any(units):
+                t["units"] = units
+    for a in as_list(out.get("artefacts")):
+        if isinstance(a, dict) and validating:
+            a.pop("underlying_data", None)
     return out
 
 
@@ -4807,6 +5604,11 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
             r.err("42", f"{w}.planning", "required when the claim carries a hypothesis")
     check_planning_v046(r, c, w, by_id)
     check_stage_v048(r, c, w)
+    if any(f in c for f in ("planned_at", "planned_at_anchor")) and \
+            not any(c.get(f) is not None for f in ("test", "estimate", "exploration")):
+        r.err("117", f"{w}.planned_at", "when a plan was recorded, so only on a claim that gives what the plan fixed: "
+                                        "its test (confirmatory), its estimate (a planned estimate) or its "
+                                        "exploration; give it, or remove planned_at and planned_at_anchor (§3.3.3)")
     if "estimate" in c and c.get("planning") != "planned_estimate":
         r.err("95", f"{w}.estimate", "only a planned estimate has estimate: set planning to planned_estimate, or "
                                      "remove it (§3.3.3)")
@@ -4829,8 +5631,6 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
                 as_dict(by_id(l, "limitations")).get("category") == "deviation" for l in as_list(c.get("limitations"))):
             r.warn("W34", w, "confirmatory with deviations, but no limitation of category deviation: record each "
                              "departure from the plan as a limitation and list it on the claim")
-        if c.get("planning") == "exploratory" and c.get("role") == "principal" and not says_exploratory(c):
-            r.warn("W13", w, "exploratory principal claim: say so in the assessment rationale")
     ver = c.get("verification")
     if "verified_by" in c:
         r.err("40", f"{w}.verified_by", "removed in v0.10: record the check in checks instead")
@@ -4983,12 +5783,11 @@ def compute_verifiability(c, by_id, read_from=frozenset()):
             continue
         levels.append(as_dict(a.get("availability")).get("level"))
         if a.get("kind") == "figure":
-            if a.get("underlying_data"):
-                queue.append(a["underlying_data"])
+            queue += figure_data(a)           # the data it is drawn from (§3.6): bulk data its shows names
             if a.get("function") == "specimen":
                 if aid not in read_from:
                     flags.add("figure_without_data")
-            elif not a.get("underlying_data") and not as_list(a.get("shows")):
+            elif not as_list(a.get("shows")):
                 flags.add("figure_without_data")
 
     if any(l == "unavailable" for l in levels):

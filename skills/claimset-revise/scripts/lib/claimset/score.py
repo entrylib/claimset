@@ -90,7 +90,7 @@ def score(path, find=None, cited=None):
     the published claims to compare principal claims with (rubric.assess); without it novelty is not checked.
     `cited` is score_of(global claim ID), the scores on EntryLib of the published claims the file cites (rubric 0.5);
     without it they cost as any cited work."""
-    from .validate import with_verifiability
+    from .validate import with_derived_values, with_verifiability
     rubric = _rubric()
     rep, doc = _load(path)
     out = {"valid": not rep.errors, "errors": rep.errors, "warnings": rep.warnings, "novelty_checked": find is not None,
@@ -99,7 +99,9 @@ def score(path, find=None, cited=None):
         known = None
         if cited is not None:
             known = {t: v for t in cited_claims(doc) for v in [cited(t)] if v is not None}
-        out["scores"] = _assess(rubric, with_verifiability(doc, rep.computed), find, rep.warnings, known)
+        # the file as it will be published, each value written once also where files of every version give it
+        published = with_derived_values(with_verifiability(doc, rep.computed))
+        out["scores"] = _assess(rubric, published, find, rep.warnings, known)
     return out
 
 

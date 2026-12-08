@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset import cli  # noqa: E402
-from claimset.validate import PLATFORM_ENTRY_FIELDS, SCHEMA_VERSION, validate  # noqa: E402
+from claimset.validate import PLATFORM_ENTRY_FIELDS, SCHEMA_VERSION, validate, without_platform_values  # noqa: E402
 from shapes import old_shape  # noqa: E402
 
 PUBLISHED = json.loads((ROOT / "examples" / "published-native.json").read_text(encoding="utf-8"))
@@ -23,7 +23,7 @@ ID = PUBLISHED["entry"]["id"]
 
 
 def correction(**entry):
-    d = copy.deepcopy(PUBLISHED)
+    d = without_platform_values(PUBLISHED)
     for f in PLATFORM_ENTRY_FIELDS:
         d["entry"].pop(f, None)
     d["entry"]["correction_reason"] = "Corrects a value read from the wrong table row."

@@ -284,14 +284,17 @@ class TestExport(StageCase):
             {"kind": "theory"}
         self.assertTrue(any(".hypothesis" in m for m in check(self.lab, done)))
 
-    def test_records_begun_earlier_export_no_stages(self):
+    def test_records_begun_earlier_list_their_questions_without_stages(self):
+        """A record begun before v0.25 has no stages: export lists its questions in `stages` by their IDs alone,
+        which is where claimset v0.48 counts them (§3.1.1)."""
         from claimset.lab.core import Lab
         lab = Lab.create(Path(self.tmp.name) / "old", "Old", lab_spec_version="0.24")
         h = lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")["id"]
         q = lab.append("question", {"text": "Q?"}, by=h)["id"]
         lab.append("hypothesis", {"statement": "X.", "question": q, "origin": "a_priori"}, by=h)
         out = export(lab)["draft"]
-        self.assertNotIn("stages", out["study"]["exploration"])
+        self.assertEqual(out["study"]["exploration"]["stages"], [{"question": q}])
+        self.assertNotIn("116", {e["rule"] for e in validate(out).errors})
         self.assertFalse(any("stage" in c for c in out["claims"]))
 
 

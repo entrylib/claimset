@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from claimset.validate import validate  # noqa: E402
+from shapes import v047  # noqa: E402
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 MANUSCRIPT = {"id": "A99", "kind": "manuscript", "uri": "https://doi.org/10.1016/j.ijforecast.2025.01.001",
@@ -40,13 +41,22 @@ class TestPublishedAs(unittest.TestCase):
                     {"id_type": "doi", "id": "10.1/x", "version": 2}):
             self.assertTrue(found(validate(doc(bad)), "97"), bad)
 
-    def test_warning_49(self):
-        self.assertEqual(len(found(validate(doc(manuscript=MANUSCRIPT)), "W49")), 1)
+    def test_rule_121(self):
+        """v0.48: a manuscript artefact whose URI names a published paper is refused; the paper is named once, in
+        published_as (W49 in earlier versions)."""
+        self.assertEqual(len(found(validate(doc(manuscript=MANUSCRIPT)), "121")), 1)
         both = doc({"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}, MANUSCRIPT)
+        self.assertEqual(len(found(validate(both), "121")), 1)
+        draft = dict(MANUSCRIPT, uri="files/draft.pdf")                            # a draft: nothing to name
+        self.assertEqual(found(validate(doc(manuscript=draft)), "121"), [])
+        self.assertEqual(found(validate(doc(manuscript=MANUSCRIPT)), "W49"), [])
+
+    def test_warning_49(self):
+        self.assertEqual(len(found(validate(v047(doc(manuscript=MANUSCRIPT))), "W49")), 1)
+        both = v047(doc({"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}, MANUSCRIPT))
         self.assertEqual(found(validate(both), "W49"), [])
         draft = dict(MANUSCRIPT, uri="files/draft.pdf")                            # a draft: nothing to name
-        self.assertEqual(found(validate(doc(manuscript=draft)), "W49"), [])
-
+        self.assertEqual(found(validate(v047(doc(manuscript=draft))), "W49"), [])
 
 if __name__ == "__main__":
     unittest.main()

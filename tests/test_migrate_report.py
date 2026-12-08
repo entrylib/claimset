@@ -103,13 +103,13 @@ class TestCommand(unittest.TestCase):
         path.write_text(json.dumps(doc))
         return str(path)
 
-    def test_a_principal_claim_without_planning_must_say_how_it_was_planned(self):
-        """v0.46, rule 110: a principal claim states its planning; migrate cannot guess it, and says so."""
+    def test_a_principal_claim_without_planning_is_given_the_derived_one(self):
+        """v0.46, rule 110: a principal claim states its planning, which migrate could not guess. From v0.48 the
+        planning follows from the claim's test or estimate (§3.3.3): nothing is left to decide."""
         code, out, _ = run("migrate", self.write(load("0.40", "submission-native.json")), "--json")
         rep = json.loads(out)
-        self.assertEqual(code, 1)
-        self.assertIn("110", rules(rep["must_change"]))
-        self.assertTrue(any("C2 is a principal claim without planning" in t for t in rep["to_decide"]), rep)
+        self.assertNotIn("110", rules(rep["must_change"]))
+        self.assertFalse(any("without planning" in t for t in rep["to_decide"]), rep)
 
     def test_errors_left_fail_the_command(self):
         d = load("0.40", "submission-from-lab.json")
@@ -121,8 +121,9 @@ class TestCommand(unittest.TestCase):
         self.assertIn("The migrated file has errors", out)
         code, out, _ = run("migrate", self.write(d), "--json")
         rep = json.loads(out)
-        self.assertEqual((code, rules(rep["must_change"]), rep["changed"]),
+        self.assertEqual((code, rules(rep["must_change"]), rep["changed"][:2]),
                          (1, ["91"], ["paper -> study", f"schema_version 0.40 -> {NOW}"]))
+        self.assertIn("claims:C2: planning removed", " ".join(rep["changed"]))      # derived from v0.48
 
     def test_a_clean_migration(self):
         code, out, _ = run("migrate", self.write(load("0.40", "submission-from-lab.json")))

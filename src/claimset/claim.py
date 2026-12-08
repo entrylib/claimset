@@ -9,7 +9,7 @@ claim is its file among the split views (views.claim_view).
 
 import re
 
-from .validate import entry_of, study_of
+from .validate import entry_of, study_of, with_derived_values
 
 #: Lists of a claimset whose objects a bundle may hold, in reading order.
 LISTS = ("claims", "definitions", "evidence", "warrants", "limitations", "artefacts", "references")
@@ -35,7 +35,9 @@ def _ids_in(x, known, skip_keys=()):
 
 def claim_bundle(doc, claim_id):
     """The bundle of one claim: a dict with the claimset's header, the claim's ID, and the objects it rests on. Raises
-    KeyError if the claimset has no such claim."""
+    KeyError if the claimset has no such claim. A value a file of v0.48 or later writes once (a claim's role and
+    limitations, which the platform assigns) is in the bundle where it always was, computed from the whole file."""
+    doc = with_derived_values(doc)
     where = {}
     for lst in LISTS:
         for x in doc.get(lst) or []:

@@ -59,7 +59,7 @@ class TestWrongTypes(unittest.TestCase):
         found by tools/fuzz_types.py once the examples' principal claim was exploratory."""
         for v in VERSIONS:
             d = load(v)
-            c = next(c for c in d["claims"] if c.get("role") == "principal")
+            c = principal(d)
             c["planning"], c["assessments"] = "exploratory", 7
             self.assertNotIn("86", rules(validate(d)), v)
 
@@ -86,7 +86,7 @@ class TestPercentages(unittest.TestCase):
         for v in VERSIONS:
             for value in (76.7, 0.767):
                 d = load(v)
-                c = next(c for c in d["claims"] if c["role"] == "principal")
+                c = principal(d)
                 e = d["evidence"][0]
                 e["results"] = [{"id": "R1", "variable": "D1", "value": value, "unit": "%" if value > 1 else "1"}]
                 c["support"] = [{"kind": "empirical_quant", "evidence": e["id"], "results": [f"{e['id']}.R1"]}]
@@ -110,7 +110,7 @@ class TestPercentages(unittest.TestCase):
 
 
 def principal(d):
-    return next(c for c in d["claims"] if c.get("role") == "principal")
+    return next(c for c in d["claims"] if current.claim_role(d, c) == "principal")
 
 
 def warned(d, rule):
@@ -153,6 +153,8 @@ class TestNumbersInDisplayedFormulas(unittest.TestCase):
 class TestExploratoryRationale(unittest.TestCase):
     def test_w13_reads_the_rationale(self):
         for v in VERSIONS:
+            if tuple(int(x) for x in v.split(".")) >= (0, 48):
+                continue                        # W13 is dropped in v0.48: the reading view gives the planning first
             d = load(v)
             c = principal(d)
             c["planning"] = "exploratory"

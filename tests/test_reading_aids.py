@@ -127,7 +127,7 @@ def related():
                              {"id": "r2", "label": ["7 to 12 months"], "values": [0.07]}]}]
     c2 = claim(d, "C2")
     c4 = {k: copy.deepcopy(v) for k, v in c2.items() if k in ("type", "support", "provenance", "assessments")}
-    c4.update({"id": "C4", "role": "secondary", "novelty": c2.get("novelty", "no_prior_found"),
+    c4.update({"id": "C4", "novelty": c2.get("novelty", "no_prior_found"),
                "statement": "The improvement of [[D2:method M]] in [[D1:forecast skill]] is larger at horizons of 1 to "
                             "6 months than at horizons of 7 to 12 months.",
                "relations": [{"type": "supports", "target": "C2", "id_type": "local",

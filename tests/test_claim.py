@@ -52,8 +52,10 @@ class TestBundle(unittest.TestCase):
     def test_only_what_is_cited(self):
         d = copy.deepcopy(NATIVE)
         d["definitions"].append({"id": "D99", "term": "unused", "kind": "concept", "definition": "Not cited."})
+        c2 = next(c for c in d["claims"] if c["id"] == "C2")
+        d["claims"].append({**copy.deepcopy(c2), "id": "C9", "assumptions": []})     # C2 does not rest on it
         d["limitations"].append({"id": "L99", "category": "other", "statement": "On another claim.",
-                                 "affects": ["C3"], "impact": "limits_scope", "mitigation": "none"})
+                                 "affects": ["C9"], "impact": "limits_scope", "mitigation": "none"})
         b = claim_bundle(d, "C2")
         self.assertNotIn("D99", ids(b, "definitions"))
         self.assertNotIn("L99", ids(b, "limitations"))
@@ -61,7 +63,7 @@ class TestBundle(unittest.TestCase):
     def test_a_relation_does_not_pull_in_its_target(self):
         d = copy.deepcopy(NATIVE)
         c2 = next(c for c in d["claims"] if c["id"] == "C2")
-        d["claims"].append({**copy.deepcopy(c2), "id": "C9", "assumptions": [], "role": "secondary"})
+        d["claims"].append({**copy.deepcopy(c2), "id": "C9", "assumptions": []})
         c2["relations"] = [{"type": "supports", "target": "C9"}]
         b = claim_bundle(d, "C2")
         self.assertNotIn("C9", ids(b, "claims"))

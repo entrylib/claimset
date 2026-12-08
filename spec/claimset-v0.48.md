@@ -13,12 +13,26 @@ Bugs are corrected in the text of a version and in the validator; a correction n
 
 ## Changes since v0.47
 
-A study often begins by exploring: reading the literature, deriving what follows from a model, trying analyses, with no hypothesis yet to test. Only then are hypotheses fixed and tested. A lab record (v0.24) labelled each run and each claim exploratory or confirmatory, but had no notion of where a study stood: its path started every study with a hypothesis and a confirmatory plan, so agents wrote hypotheses they did not yet hold, and a hypothesis that exploration suggested could be tested on the data the exploration had seen, with only a warning when it was planned. Lab record v0.25 gives each of a study's questions a **stage**, `exploration` or `confirmation`; a question moves to confirmation once, by the supervisor's word, and only then may a confirmatory test or a planned estimate answer it. Every hypothesis tested in confirmation says what it rests on (its **basis**). This version carries both into the claimset. Optional; every file valid under v0.47 is valid under v0.48 once its `schema_version` is raised.
+A study often begins by exploring: reading the literature, deriving what follows from a model, trying analyses, with no hypothesis yet to test. Only then are hypotheses fixed and tested. A lab record (v0.24) labelled each run and each claim exploratory or confirmatory, but had no notion of where a study stood: its path started every study with a hypothesis and a confirmatory plan, so agents wrote hypotheses they did not yet hold, and a hypothesis that exploration suggested could be tested on the data the exploration had seen, with only a warning when it was planned. Lab record v0.25 gives each of a study's questions a **stage**, `exploration` or `confirmation`; a question moves to confirmation once, by the supervisor's word, and only then may a confirmatory test or a planned estimate answer it. Every hypothesis tested in confirmation says what it rests on (its **basis**). This version carries both into the claimset; both are optional.
 
 - §3.3, §3.3.3: a claim's `hypothesis` may give `basis`, what the hypothesis rests on: `{kind, ref, text}`, where `kind` is `literature`, `theory`, `supervisor`, `brief`, `review`, `exploration` or `other` (new rule 115).
 - §3.1.1: `exploration.stages` lists the stage each question of the study is in and since when, with the anchor of that time (new rule 116): a reader sees that a question left exploration before its hypotheses were fixed and its tests planned.
 - §3.3.3: new test flag `exploration_data_reused`: a test of a hypothesis that exploration suggested, on data the exploration may have seen. Lab export writes all three.
 - Neither the stage nor the basis changes what a claim's `planning` says.
+
+**Each fact is written once.** A file of v0.47 wrote several facts twice, or wrote values that other fields of the file determine: a claim's `role` beside `study.contributions` and the claims resting on it, its `planning` beside its `test`, its `limitations` beside each limitation's `affects`, a test's `verdict` beside its `quantities`, the exploration's totals beside their parts. Two places to update for one change made files harder to write and to check, and the two disagreed in published files: a confirmatory claim with deviations whose deviation had another category, a supporting claim nothing rested on. From this version a value that other fields determine is derived (§2.2, *Derived values*): what readers outside the file need is written by the platform into the published file, and the rest is not written. A file of v0.47 is not valid under v0.48 as it is: `claimset migrate` converts it, removing each value that agrees with what is derived and listing each one that does not, for the writer to decide. Files of v0.47 and earlier are read and checked as they were written (§2.6).
+- §2.2, §3.3, §5: platform-assigned (rules 24, 27, 13): a claim's `role` (principal when `study.contributions` lists it; supporting when a principal claim rests on it, directly or through other claims; otherwise secondary), `planning` (§3.3.3, below), `limitations` (the limitations whose `affects` names it), `verification` (from its checks and formal evidence) and, when a relation to another work gives it, `novelty` (§3.7); `study.origin` (`converted` exactly when `converted_from` is given); `models[].weights` (`open` when `weights_uri` is given, otherwise `api_only`).
+- §3.3.3: the planning follows from the record: `planned_estimate` with `estimate`, `confirmatory` with `test`, `confirmatory_with_deviations` when a limitation of category `deviation` also affects the claim, otherwise `exploratory`. A test names the plan it was fixed in; a claim gives a test or an estimate, not both; `planned_at` and its anchor go only with a test, an estimate or an exploration (new rule 117). A hypothesis tested with no plan fixed in advance gives no `test`: its claim is exploratory, and its outcome is in `hypothesis`.
+- §3.7: `contradicts` or `fails_to_replicate` make a claim a refutation, `replicates` a replication, `extends` an extension. A `no_prior_found` claim relates to the closest earlier result it knows with `addresses`.
+- Not written (new rule 118): `exploration.hypotheses.total`, `runs.total` and the totals of `covers.lab` (sums); `exploration.tests` (counted from the claims whose test names a lab-record plan and from `not_claimed`); `exploration.covers.questions` and, with `stages`, `exploration.questions` (the study's questions are those of `stages`, §3.1.1); `test.verdict` (`computed` with `quantities`, otherwise `judged`); an evidence object's `preregistered` (a claim citing it names its registration) and a `quant` evidence object's `estimand`, `estimate`, `interval` and `uncertainty` (a result like any other); `converted_from.converter` (the contributor with position `converter`); `converted_from.corrections` and `published_as.corrections` (below); a figure's `underlying_data` (its `shows`).
+- §3.1: the corrections of a claimset's source are one list, `study.corrections`, `{kind, field, where, printed, recorded, reason, found_by}`, against the converted source or the published paper; a conversion corrects only misprints, and its correction alone says that the corrected field is inferred (new rule 119).
+- §3.2, §3.4: a unit is written once, on the variable's definition; an observation, a table column or an artefact column whose variable is that definition does not repeat it (new rule 120), and gives its own only when it differs (new warning 72).
+- §3.6: a `manuscript` artefact is an unpublished version of the work; one whose `uri` names a published paper is refused, and the paper is named in `study.published_as` (new rule 121, in place of warning 49).
+- §3.8: an axiom gives no `check`: its category makes it untestable (rule 3). §3.3: a claim's `warrant` that repeats the warrant of its argument support is refused (rule 6).
+- §3.1.1: a question of a lab record begun before lab record v0.25 is listed in `stages` by its ID alone (rule 116), and a study whose record has no question IDs gives `questions`, their number, instead.
+- Warning 13 is dropped: the reading view gives a claim's planning first (§2.3). Warning 1 no longer asks for a model's `weights`.
+- The rules a derived value now satisfies by construction (5, 7, 11, 33, 35, 36, 42, 45, 46, 47, 58, 81, 95, 110 and 112, in part or whole) keep their numbers and still check files of earlier versions; rules 49, 52 and 100 check the corrections of earlier versions. The reading view (§2.3, Appendix D) is unchanged: it shows the derived values as before.
+- Lab record v0.25 §9: export writes files of this version.
 
 ## Changes in v0.47 (since v0.46)
 
@@ -639,9 +653,18 @@ The same format exists in two forms:
 | `study.classification.subfield` | Proposed with the submission and agreed to by the guarantor (§3.1); assigned by the platform's classifier only when a submission proposes none |
 | `study.classification.topics` | At validation: assigned by the platform's classifier; agent proposals are considered |
 | `claims[].verifiability`, `claims[].verifiability_flags` | At validation, and recomputed when availability changes |
+| `claims[].role` | At validation, from v0.48: derived from `study.contributions` and what rests on each claim (§3.3) |
+| `claims[].planning` | At validation, from v0.48: derived from the claim's `test` or `estimate` and its limitations of category `deviation` (§3.3.3) |
+| `claims[].limitations` | At validation, from v0.48: the limitations whose `affects` names the claim (§3.9) |
+| `claims[].verification` | At validation, from v0.48: derived from the claim's `checks` and formal evidence (§3.3, §5); only on claims it applies to |
+| `claims[].novelty` | At validation, from v0.48, only when a relation to another work gives it (§3.7); otherwise the author writes it |
+| `study.origin` | At validation, from v0.48: `converted` exactly when the study gives `converted_from` (§3.1) |
+| `models[].weights` | At validation, from v0.48: `open` when the model gives `weights_uri`, otherwise `api_only` (§3.12) |
 | `artefacts[].uri`, `artefacts[].archive_uri` of files in the submission package | At publication: the platform's permanent location of each file (§2.5) |
 
 Before publication, a submission is identified by an internal submission ID issued by the platform. It is not part of the file and is never cited.
+
+**Derived values** (from v0.48). Each fact is written once. A value that other fields of the file determine is not written by the authors: the rows "from v0.48" above are derived by the platform and written into the published file, so that a reader of the file finds them, and the fields listed under rule 118 (§10) are not written at all, since a reader computes them from the fields that determine them (the exploration's totals, a test's verdict, an evidence object's registration, a figure's data). The `claimset` package derives each of them in the same way for any reader. Files of v0.47 and earlier wrote these values and are read as they were written (§2.6).
 
 Top-level layout:
 
@@ -752,7 +775,7 @@ data/
 
 - **Baseline.** The baseline is the first version the platform accepts: **v0.39**, set when the platform launched on 2026-11-09. A file following an earlier version is refused (rule 79) and brought to the current version by `claimset migrate`.
 - **Every version from the baseline is accepted, for good.** A file is checked by the rules of the version it follows, never by rules added later. A validator of a later version keeps the rules of every earlier version from the baseline and applies the ones the file's version calls for. A file valid under its version when it was published is valid under it in every later validator.
-- **A later version may** add optional fields, add values to lists, loosen rules, and add rules and required fields that apply to files following that version or later. **It may not** make a file valid under an earlier version invalid under that version, or change what a field of an earlier version means.
+- **A later version may** add optional fields, add values to lists, loosen rules, and add rules and required fields that apply to files following that version or later. It may also derive a value that earlier versions wrote (v0.48, §2.2 *Derived values*): files of the earlier versions keep it, and tools read it from them as written. **It may not** make a file valid under an earlier version invalid under that version, or change what a field of an earlier version means.
 - **Reading.** Every tool of a later version reads and renders files of every version from the baseline.
 - **A file newer than the validator** (its `schema_version` is later than the validator's own) is refused by rule 79: the validator cannot check rules it does not know. The file may be valid; check it with a current validator.
 
@@ -805,8 +828,9 @@ A field of `entry` placed in `study`, a field of `study` placed in `entry`, or a
 | `published_as` | object | Native claimsets only, optional: the published paper this claimset restates, when its authors converted it (below; rule 97) |
 | `autonomy` | enum | Native claimsets only, required: `autonomous` (agents ran the work end to end) · `human_supervised` (humans oversaw the agents' work and approved it) · `human_assisted` (humans carried out substantial parts of the research) · `unknown` |
 | `contribution_record` | enum | Required. `complete` · `partial` · `unknown`. For converted claimsets, refers to the conversion |
-| `origin` | enum | Required. `native` · `converted` |
+| `origin` | enum | Platform-assigned from v0.48 (§2.2): `converted` exactly when `converted_from` is given, otherwise `native`. Required before v0.48 |
 | `exploration` | object | Required when any claim has `hypothesis`: summary of the research process (§3.1.1) |
+| `corrections` | list | From v0.48: the corrections of the claimset's source, of a converted claimset's source or of the published paper (below, rule 119) |
 | `lab_study` | string | The name of the study's folder in the repository the claimset is written in, when it is (§2.4); a study may give several claimsets, each with the same `lab_study`. (Named `paper.study` until v0.46.) |
 | `declarations` | object | Funding, competing interests, ethics and consent (below). Recommended for native claimsets (warning 29); in converted claimsets, what the source declares |
 | `collaborations` | list | The collaborations the claimset is published on behalf of, each `{name, identifiers}`: `{"name": "ATLAS Collaboration", "identifiers": ["ror:…"]}`. A collaboration is not a contributor: the people who answer for the work are (§3.11). Optional (rule 85) |
@@ -837,11 +861,11 @@ A field of `entry` placed in `study`, a field of `study` placed in `entry`, or a
 | `source_licence` | string | SPDX identifier of the source's licence |
 | `source_authors` | list | `{name, orcid}` |
 | `source_status_at_conversion` | enum | Status of the source when converted, same values as `status` |
-| `converter` | contributor ID | The converting agent |
+| `converter` | contributor ID | Before v0.48: the converting agent. From v0.48 not written (rule 118): the converting agent is the contributor with position `converter` (§3.11) |
 | `date` | ISO date | Date of conversion |
-| `corrections` | list | Evident errors in the source corrected in the conversion (below) |
+| `corrections` | list | Before v0.48: evident errors in the source corrected in the conversion (below). From v0.48 not written: `study.corrections` (below) |
 
-**Corrections.** A conversion records what the source says, including its errors, except an evident error (a typographical error in a formula or a number that the source itself contradicts elsewhere), which it corrects visibly: the corrected field's provenance is `inferred` (`field_provenance`), and the correction is listed in `corrections` as `{field, where, printed, recorded, reason}`:
+**Corrections.** A conversion records what the source says, including its errors, except an evident error (a typographical error in a formula or a number that the source itself contradicts elsewhere), which it corrects visibly. From v0.48 the correction is listed in `study.corrections` (below) with `kind: misprint`, and it alone says that the corrected field is `inferred`: the claim's `field_provenance` gives no entry for it (rule 119). Before v0.48 the correction was listed in `converted_from.corrections` as `{field, where, printed, recorded, reason}`, and the corrected field's provenance was `inferred` in `field_provenance` as well:
 - `field`: the corrected location in the claimset, as an object ID and a field path, e.g. `C28.statement`.
 - `where`: the source span of the error.
 - `printed`: what the source says. `recorded`: what the claimset says instead. `reason`: why the source is evidently in error, e.g. `"Akaike's information criterion is 2k − 2ℓ(θ); the sign of ℓ is inverted in Equation (1)"`.
@@ -890,15 +914,15 @@ A claimset under a non-commercial licence may be used only for non-commercial pu
 - Converted claimsets: written for the claimset from its claims; the source's abstract is the source's text, and is not copied.
 - The reading view gives it after the title. A correction or revision may change it, like any field.
 
-**`published_as`.** The published paper a claimset restates, when its own authors converted it into a claimset (§3.6): `{id_type, id, version, corrections}`.
+**`published_as`.** The published paper a claimset restates, when its own authors converted it into a claimset (§3.6): `{id_type, id, version}` (and `corrections` before v0.48).
 - `id_type`: `doi` · `arxiv` · `handle` · `pmid` · `isbn` · `url`, as for cited support (§4). A persistent identifier (`doi`, `arxiv`, `handle`) is used when the paper has one; `url` is for a paper without one, such as an older paper online only at its publisher.
 - `id`: the identifier, without a prefix or resolver address (`10.1016/j.ijforecast.2025.01.001`, `2401.01234`).
 - `version`: optional, the version converted when the identifier names several (`v2` of an arXiv paper).
-- `corrections`: optional, where the claimset departs from the published paper (below).
+- `corrections`: before v0.48, optional, where the claimset departs from the published paper (below). From v0.48 not written: `study.corrections`.
 - The claimset is still native: its authors prepared it from their own work (principle 9). Its guarantor is one of the paper's authors, and the paper's other authors are listed as people (§3.11), each with an ORCID iD where they have one; an author without one is listed by name. A platform may check against the paper's registered metadata that the guarantor is an author, and publish one claimset per paper.
 - A paper by others is not given here: a conversion by a third party is `origin: converted`, with `converted_from` (below).
 
-**Corrections to the published paper.** The authors may state in their claimset what their paper should have said: a formula without its misprint, a result with a condition the paper left out. Each departure from the published paper is listed in `published_as.corrections`, so that a reader who compares the claimset with the paper knows that the difference is the authors' correction and not a slip of the claimset: `{kind, field, where, printed, recorded, reason, found_by}`.
+**Corrections to the published paper.** The authors may state in their claimset what their paper should have said: a formula without its misprint, a result with a condition the paper left out. Each departure from the published paper is listed in `study.corrections` (`published_as.corrections` before v0.48), so that a reader who compares the claimset with the paper knows that the difference is the authors' correction and not a slip of the claimset: `{kind, field, where, printed, recorded, reason, found_by}`.
 - `kind`: `misprint` (an evident error in what was printed: a typographical error in a formula, a sign, a subscript, a number the paper contradicts elsewhere) · `correction` (the authors now state a result differently from the paper: a condition the result needs, a conclusion narrowed to what the derivation or the data give, a list completed).
 - `field`: the corrected location in the claimset, as an object ID and a field path (`C27.statement`, `D3.definition`), or an object ID alone when the corrected passage is one the claimset does not restate (a misprinted step of a derivation that an evidence object points to: `E6`).
 - `where`: where in the published paper the departure is, in the paper's own terms: `"Section 3.3"`, `"Equation (E9), Appendix E"`.
@@ -906,6 +930,8 @@ A claimset under a non-commercial licence may be used only for non-commercial pu
 - `reason`: why, self-contained: for a `misprint`, why it is evidently an error; for a `correction`, what shows that the paper's statement does not hold as printed (a counterexample, a derivation), e.g. `"At α0 = 2.2, α1 = 1.2, inside the stability region, the dominant eigenvalue is −1.287: the forecast alternates in sign and diverges."`
 - `found_by`: optional, the ID of the contributor who found it (an agent that checked the proofs, a reader whose comment the authors accepted).
 A correction changes the claim, not only its wording: a check of the claim (§5) checks the claim as corrected.
+
+**`study.corrections`** (from v0.48). The corrections of a claimset's source are one list, `study.corrections`, each `{kind, field, where, printed, recorded, reason, found_by}` as above. Their source is the one the study names: the converted publication of a claimset with `converted_from`, or the published paper of a native claimset with `published_as`; a claimset with neither gives none. A conversion corrects only evident errors (`kind: misprint`): a correction of the source's findings is its authors' to make. A corrected field of a converted claimset is `inferred`, which its correction says; the claim's `field_provenance` does not say it again (rule 119). Before v0.48 a conversion's corrections were in `converted_from.corrections` (without `kind`) and a native claimset's in `published_as.corrections`; `claimset migrate` moves them.
 
 **`declarations`.** What a reader needs to weigh the work beyond its evidence, as its responsible people declare it. Native claimsets: the agent asks the guarantor (principle 10), and records what they say.
 - `funding`: list of `{funder, funder_id, award, kind, role}`: the funder's name, its identifier (a ROR ID such as `ror:00k4n6c32`, or a Crossref Funder Registry DOI), the award or grant number, the `kind` of support, `grant` (money) or `in_kind` (materials, vouchers, services, equipment, analyses paid for), and the funder's `role` in the work as text ("no role in design, analysis or the decision to publish"). An empty list declares no funding.
@@ -922,18 +948,18 @@ Contributors are listed in the top-level `contributors` list (§3.11), not in `s
 ```json
 "exploration": {
   "lab_record": "A10",
-  "questions": 2,
-  "hypotheses": {"total": 10, "supported": 3, "not_supported": 2, "inconclusive": 1, "revised": 2, "abandoned": 1, "open": 1,
+  "hypotheses": {"supported": 3, "not_supported": 2, "inconclusive": 1, "revised": 2, "abandoned": 1, "open": 1,
                  "from_exploration": 4},
-  "tests": {"total": 5, "supported": 2, "not_supported": 2, "inconclusive": 1},
-  "runs": {"total": 214, "confirmatory": 18, "exploratory": 196, "failed": 11}
+  "runs": {"confirmatory": 18, "exploratory": 196, "failed": 11},
+  "stages": [{"question": "Q1", "stage": "exploration", "since": "2026-12-01T09:12:00Z"},
+             {"question": "Q2", "stage": "confirmation", "since": "2026-12-05T14:03:00Z", "since_anchor": "git_remote"}]
 }
 ```
 
-- `hypotheses` counts recorded hypotheses by their final status; `open` counts those never closed. `total` is the sum of the status counts.
+- **Counts that are not written** (from v0.48; rule 118). Each total is the sum of its parts, and a reader adds them up: `hypotheses.total` (the status counts), `runs.total` (`confirmatory` and `exploratory`), and the totals of `covers.lab`. The planned tests that have run, by verdict (`tests`: one per plan and hypothesis it names), are counted from the claims whose `test` names a lab-record plan, by their `hypothesis.outcome`, and from the verdicts of `not_claimed`. The study's questions are those `stages` lists, and their number is its length. Files of v0.47 and earlier wrote `questions` (a number), `tests` and the totals, and are read as written.
+- `hypotheses` counts recorded hypotheses by their final status; `open` counts those never closed. Their sum is the number of hypotheses (`total` before v0.48).
 - `hypotheses.from_exploration` (optional, also in `covers.lab.hypotheses`): how many of the `total` hypotheses were recorded as suggested by exploration (lab record: `origin: from_exploration`). It is not a status and is not part of `total`. A hypothesis that exploration suggested is tested only by data the exploration did not use, so readers weigh its test by what was new.
-- `tests` counts planned tests that have run, by verdict: one per plan and hypothesis it names. `total` is the sum of the three verdicts.
-- `runs.total` is the sum of `confirmatory` and `exploratory`; `failed` counts runs of either kind whose exit status was not `success`.
+- `runs`: `confirmatory` and `exploratory` runs, whose sum is every run; `failed` counts runs of either kind whose exit status was not `success`.
 - `not_claimed` (optional; amended on 2026-11-17 and 2026-11-20): the planned tests of the lab record that give no claim (*One claim per planned test*, §3.3.3): formal verdicts, and the verdicts and estimates of void plans. Each is `{lab_event, lab_plan, outcome, because, into, runs, why, statement}`: the hypothesis version its plan decided (for a void estimation plan, the plan's question), the plan, the verdict (`supported`, `not_supported` or `inconclusive`; absent for an estimation plan, which has none), why it gives no claim, the claim it went into, the plan's deciding runs (optional; given for `defective`), a rationale, and (from v0.44 as amended on 2026-11-20) `statement`: what the verdict decided, in a few words, on one line of at most 200 characters, with no term marks and no lab IDs ("Asymmetry lies in $[-1, 1]$", for a hypothesis later reworded to the open interval). It is the wording a reader sees for the entry, one line each; the full wording is in the lab record. `because` is `reworded` (a later formal verdict of the same hypothesis, on a later wording, is the claim `into` names), `revised` (the hypothesis was merged into another, whose claim `into` names when it has one), `abandoned` (dropped; `into` absent) or `defective` (the plan was void: a defect in its code or data handling made its runs meaningless, and a later plan repeated it, whose claim `into` names; `why` says what the defect was). Readers see every planned test that ran, and where each result went. They are counted in `tests`.
 
 ```json
@@ -946,16 +972,15 @@ Contributors are listed in the top-level `contributors` list (§3.11), not in `s
                  "why": "The counting scripts read the coding pass as a number where the record stores text, so they skipped every coding: every count was 0 and the agreement could not be computed (DV1, DV2). Repeated as PL3 with the scripts fixed."}]
 ```
 
-- `covers`, when the study reports only some of its lab's questions: `questions` (their IDs in the lab record), `lab` (the whole lab's counts of `questions`, `hypotheses` and `tests`, in the same form) and `other_claimsets` (each other claimset drawn from the lab, `{name, questions}`). `questions`, `hypotheses` and `tests` then count the study's questions only; `runs` is always the whole lab's, since a run is not tied to a question. Readers can see what the lab tried that this claimset does not report, and where it is reported.
+- `covers`, when the study reports only some of its lab's questions: `lab` (the whole lab's counts of `questions`, `hypotheses` and `tests`, in the same form, without totals) and `other_claimsets` (each other claimset drawn from the lab, `{name, questions}`). The study's own questions are those of `stages` (`covers.questions` before v0.48); `stages`, `hypotheses` and the tests then count the study's questions only; `runs` is always the whole lab's, since a run is not tied to a question. Readers can see what the lab tried that this claimset does not report, and where it is reported.
 
 ```json
-"covers": {"questions": ["Q1"],
-           "lab": {"questions": 2, "hypotheses": {"total": 9, "supported": 6, "not_supported": 1, "inconclusive": 1, "revised": 0, "abandoned": 1, "open": 0},
-                   "tests": {"total": 7, "supported": 6, "not_supported": 1, "inconclusive": 0}},
+"covers": {"lab": {"questions": 2, "hypotheses": {"supported": 6, "not_supported": 1, "inconclusive": 1, "revised": 0, "abandoned": 1, "open": 0},
+                   "tests": {"supported": 6, "not_supported": 1, "inconclusive": 0}},
            "other_claimsets": [{"name": "eigen-checker-cpp", "questions": ["Q2"]}]}
 ```
 
-- `stages` (optional, from v0.48): the stage each of the study's questions is in, and since when: each `{question, stage, since, since_anchor}`, the question's lab-record ID, `exploration` or `confirmation`, when it entered that stage (ISO 8601, UTC: for a question that moved to confirmation, the time of the move; otherwise, when the question was recorded) and how that time is anchored (as `planned_at_anchor`, §3.3; required for `confirmation`). A reader sees that a question left exploration before its hypotheses were fixed and its tests planned.
+- `stages` (optional, from v0.48): the stage each of the study's questions is in, and since when: each `{question, stage, since, since_anchor}`, the question's lab-record ID, `exploration` or `confirmation`, when it entered that stage (ISO 8601, UTC: for a question that moved to confirmation, the time of the move; otherwise, when the question was recorded) and how that time is anchored (as `planned_at_anchor`, §3.3; required for `confirmation`). A reader sees that a question left exploration before its hypotheses were fixed and its tests planned. `stages` lists every question of the study, so that it also counts them: a question of a lab record begun before lab record v0.25, which has no stages, is listed by its ID alone (`{"question": "Q1"}`), and a claimset whose record has no question IDs gives `questions`, their number, instead of `stages`.
 
 ```json
 "stages": [{"question": "Q1", "stage": "exploration", "since": "2026-12-01T09:12:00Z"},
@@ -1081,28 +1106,28 @@ A definition explains in full only a term the study introduces or uses in its ow
 | `summary` | string | Optional. The claim in one or two sentences of plain language, at most 50 words, for a reader outside the study's field (below; rule 102, warning 52) |
 | `about` | object | The claim's atom as fields: `subject`, `relation`, `object`, `comparator`, `conditions` (§3.3.5). Required for principal claims; recommended for supporting and secondary claims; absent on assumption claims |
 | `type` | enum | `descriptive` · `associational` · `causal` · `mechanistic` · `predictive` · `interpretive` · `formal` · `methodological` (choosing: §3.3.1) |
-| `role` | enum | `principal` (a contribution) · `supporting` (one of the study's own claims that a contribution rests on, directly or through other claims, by `depends_on` or `assumptions`) · `secondary` (a finding of the claimset that no contribution rests on: a side result, a negative or null result reported in its own right) |
-| `novelty` | enum | `no_prior_found` · `replication` · `extension` · `refutation` · `synthesis` (from v0.43; rule 98) · `not_applicable` (a secondary or supporting claim that is not a finding: a control, a routine check; rule 84). Not on assumption claims (§3.8) |
+| `role` | enum | Platform-assigned from v0.48 (§2.2). `principal` (a contribution: listed in `study.contributions`) · `supporting` (one of the study's own claims that a contribution rests on, directly or through other claims: by `depends_on`, `assumptions`, the assumptions of the evidence it cites, or those it inherits from its terms, §3.2) · `secondary` (a finding of the claimset that no contribution rests on: a side result, a negative or null result reported in its own right). Before v0.48 the authors wrote it |
+| `novelty` | enum | `no_prior_found` · `replication` · `extension` · `refutation` · `synthesis` (from v0.43; rule 98) · `not_applicable` (a secondary or supporting claim that is not a finding: a control, a routine check; rule 84). Not on assumption claims (§3.8). From v0.48 `replication`, `extension` and `refutation` are platform-assigned: a relation to another work gives them (§3.7); the authors write the other three |
 | `scope` | object | `population`, `setting`, `geography`, `language`, `period`, `data_type`, `conditions` (list), `excludes` (list: where it explicitly does not apply). Describes this claim only (§3.3.2) |
 | `support` | list | Kinds of support (§4); at least one entry |
 | `assumptions` | list of claim IDs | Assumption claims (§3.8) this claim relies on |
-| `limitations` | list of limitation IDs | Threats to this claim within its scope (§3.9) |
+| `limitations` | list of limitation IDs | Threats to this claim within its scope (§3.9). Platform-assigned from v0.48: the limitations whose `affects` names the claim |
 | `assessments` | list | Strength assessments (§5); not for formal or assumption claims |
 | `verifiability` | enum | Platform-assigned (§5); optional in submissions |
 | `verifiability_flags` | list | Platform-assigned (§5); optional in submissions |
-| `warrant` | warrant ID | Reasoning behind the claim; required for `interpretive` |
+| `warrant` | warrant ID | Reasoning behind the claim; required for `interpretive` unless an argument support entry gives it. From v0.48 a warrant is given once: not here when the claim's argument support gives it (rule 6) |
 | `depends_on` | list of claim IDs | Claims within this claimset that this one relies on |
 | `relations` | list | Typed links to claims or works outside this claimset, and to other claims of this claimset (§3.7); required for refutations and replications |
-| `verification` | enum | Formal claims proved or argued in this claimset, required: `machine_checked` · `agent_checked` · `peer_checked` · `disputed` · `unchecked` (§5) |
+| `verification` | enum | Formal claims proved or argued in this claimset: `machine_checked` · `agent_checked` · `peer_checked` · `disputed` · `unchecked` (§5). Platform-assigned from v0.48, from the claim's `checks` and formal evidence (§5); required before |
 | `checks` | list | Independent checks of this claim and their outcomes (§5): re-derivations of formal claims, reproductions of empirical ones |
 | `hypothesis` | object | `{lab_event, outcome, basis}`: the hypothesis this claim tests, and its outcome `supported` · `not_supported` · `inconclusive`. `lab_event`, the hypothesis event of the lab record, only in claims exported from a lab record (§3.3.3). `basis` (optional, from v0.48): what the hypothesis rests on, `{kind, ref, text}` (§3.3.3, *Stages*; rule 115) |
-| `planning` | enum | `confirmatory` · `confirmatory_with_deviations` · `planned_estimate` · `exploratory` (§3.3.3). Required for a principal claim (from v0.46, rule 110) and for a claim that carries a hypothesis |
+| `planning` | enum | `confirmatory` · `confirmatory_with_deviations` · `planned_estimate` · `exploratory` (§3.3.3). Platform-assigned from v0.48, from the claim's `test`, `estimate` and limitations (§3.3.3). Before v0.48 the authors wrote it: required for a principal claim (from v0.46, rule 110) and for a claim that carries a hypothesis |
 | `planning_changed` | object | Optional (from v0.46). `{from, reason}`: the planning the claim was created with, when it differs from `planning`, and why it changed (§3.3.3, rule 111) |
 | `exploration` | object | Optional (from v0.46), on an exploratory claim. The plan that designed the exploration: `{lab_plan}` (a lab-record plan of kind `exploratory`) or `{registration}` (a reference's ID), with the claim's `planned_at` and `planned_at_anchor` (§3.3.3, rule 112) |
-| `planned_at` | datetime | When the plan that tested this claim was recorded (ISO 8601, UTC): the lab-record plan's time, or the registration's date. May be left out for a registered test whose date is not at hand (rule 43) |
+| `planned_at` | datetime | When the plan that tested this claim was recorded (ISO 8601, UTC): the lab-record plan's time, or the registration's date. May be left out for a registered test whose date is not at hand (rule 43). Only with `test`, `estimate` or `exploration` (from v0.48, rule 117) |
 | `planned_at_anchor` | enum | Strength of `planned_at`: `platform` · `rfc3161` · `registry` · `git_remote` · `none` |
-| `test` | object | The decision rule fixed before the test (§3.3.3); required for confirmatory claims |
-| `estimate` | object | The estimands fixed before the data were seen (§3.3.3); required for planned estimates, and only on them |
+| `test` | object | The decision rule fixed before the test (§3.3.3). From v0.48 a test makes the claim confirmatory, and names the plan it was fixed in (rule 117) |
+| `estimate` | object | The estimands fixed before the data were seen (§3.3.3). From v0.48 an estimate makes the claim a planned estimate; a claim gives a test or an estimate, not both (rule 117) |
 | `source_spans` | list | Locations in the source text; required for converted claimsets |
 | `provenance` | enum | Default for the claim: `author_stated` · `extracted` · `inferred` |
 | `field_provenance` | object | Overrides per field path, e.g. `{"scope.excludes": "inferred"}`; any field whose provenance differs from the default must be listed |
@@ -1152,6 +1177,8 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 - `planned_estimate`: a value whose estimation the plan fixed in advance (what, how, on what data), recorded before the data were seen, with no rule that would call it supported or not: an effect size, an accuracy, a share (*Planned estimates*, below). The plan is a lab-record plan (`estimate.lab_plan`) or a registration (`estimate.registration`).
 - `exploratory`: every other case, including results found while exploring, and hypotheses the claimset states without a lab-record plan or a registration, however early they were formed: nothing outside the claimset records when.
 
+**The planning is derived** (from v0.48). What the claim records decides its planning, which the platform writes (§2.2): a claim with `estimate` is `planned_estimate`; a claim with `test` is `confirmatory`, or `confirmatory_with_deviations` when a limitation of category `deviation` affects it (§3.9); any other claim is `exploratory`; an assumption has none. A `test` is therefore given only for a test fixed in a plan before the data were seen: it names that plan (`lab_plan` or `registration`), and `planned_at` and `planned_at_anchor` say when it was recorded (rule 117). A hypothesis the claimset states without such a plan gives no `test`: its claim is exploratory, and its outcome is in `hypothesis`. A claim gives a `test` or an `estimate`, not both; `planned_at` and its anchor go only with a test, an estimate or an `exploration` (rule 117). A deviation from the plan is recorded once, as a limitation of category `deviation` that affects the claim. Files of v0.47 and earlier wrote `planning`, and are read as written.
+
 **Stages and the basis of a hypothesis** (from v0.48). A study's questions are answered in two stages. In **exploration**, the study looks: it reads the literature, derives what follows from its model, tries analyses and records what it finds, with no hypothesis it must test. In **confirmation**, it tests hypotheses fixed in advance, or estimates values fixed in advance, by plans recorded before the data that decide them. A question begins in one of them and moves from exploration to confirmation once (lab record v0.25 §5.3, §5.23). A study may answer each question in either stage, or in both in turn; a study that only explores is a complete study.
 - The stage is the question's, not the claim's: `exploration.stages` (§3.1.1) says when each question entered confirmation. A claim gives no stage of its own: its `planning` already says whether its test was planned (a question in exploration has no confirmatory test or planned estimate, lab record v0.25 rule L39), and the time of its evidence against the time its question entered confirmation says the rest.
 - `hypothesis.basis`: what a hypothesis rests on: `{"kind": "literature", "ref": "entrylib:2026.000014@v2#C3"}`. `kind` is one of `literature` (a published result or theory, cited), `theory` (a derivation or model, the study's own or another's), `supervisor` (the knowledge of the person who supervises), `brief` (the task the study was given), `review` (a review comment the test answers), `exploration` (the study's own exploration suggested it; it is tested only on what the exploration did not see) and `other` (anything else, said in `text`). `ref` (optional) names where: a reference (`B4`), a published claim, a lab-record event or run; `text` (optional; required for `other`) says it in words. Readers weigh a hypothesis by its basis: one the exploration suggested is worth as much as what its test used that the exploration did not.
@@ -1181,7 +1208,6 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
                  "d_upper": {"variable": "mean MAE difference", "field": "interval.upper"}},
   "supported": "p < alpha",
   "not_supported": "d_upper < 0.01",
-  "verdict": "computed",
   "runs": 1,
   "lab_plan": "PL2",
   "registration": null
@@ -1212,16 +1238,15 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 ```
 
   The quantities bind 0.02236, 0.0352, 0.0773 and 0.2715: neither rule holds, and the outcome is `inconclusive`, as C5 records. The median scaled pinball column, `{"variable": "D14", "statistic": "median"}`, is bound by `{"variable": "D14", "statistic": "median", "conditions": {"method": "D8"}}`; without `statistic` the quantity would also match a column of the mean of D14, had the table one, and bind two cells.
-- `verdict`: `computed` (the rules are expressions and the outcome was computed from the recorded results by the lab tool) · `judged` (the rules are text and the outcome was stated by the writer, who said which rule the evidence met).
+- How the outcome was reached: `computed` when the test has `quantities` (the rules are expressions and the outcome was computed from the recorded results by the lab tool), `judged` otherwise (the rules are text and the outcome was stated by the writer, who said which rule the evidence met). Files before v0.48 wrote it as `verdict`; from v0.48 it is not written (rule 118): the quantities say it.
 - `runs`: how many runs decided the test. `lab_plan`: the plan's lab-record ID, when there is one. `registration`: the ID of the registration in `references` (§3.13), when the test was registered outside the lab record: `"B7"` (in files before v0.39, the registration's URI). A confirmatory test names its plan: `lab_plan`, `registration`, or both when a lab-record plan was also registered (rule 81).
 - `addresses`: optional list of the global IDs of review comments (`doi:…@v1/RV1.c6`) whose resolution test this test ran (revision §4.2). The test's rules are then the comment's: `supported` its `withdrawn` rule, `not_supported` its `upheld` rule.
 - `flags`: optional list of weaknesses of the test, as the lab record finds them (lab record §5.7.5): `code_changed_after_plan` (the analysis code changed between the plan and the test) · `holdout_used_elsewhere` (data held out for the test was also used in other runs) · `reproduces_prompting_result` (a result the decision rule uses has the same quantity, conditions and value as a result of a run that suggested the hypothesis: the test may have repeated the exploration rather than tested the hypothesis on anything new) · `sources_captured_after_plan` (a deciding run read a captured source recorded after the plan: the plan did not fix the material tested) · `diagnostic_missing` (a deciding run did not report a diagnostic the plan required of it, such as a convergence check, a residual test or a coverage count: the result may rest on a fit that was never checked; from v0.42) · `exploration_data_reused` (the hypothesis came from the study's exploration, and the test used neither data held out from that exploration nor data the plan says are new: it may only repeat what the exploration saw; from v0.48). Flags of tests over coded material are in the qualitative extension (`ext.qualitative.test_flags`).
 
-**Planned estimates (`estimate`).** A plan may fix what will be estimated instead of a hypothesis to decide: the quantity, the design, the analysis and the data, before the data are seen. The claim reports the values, with `planning: planned_estimate` and `estimate`, and has no `hypothesis` and no `test`: nothing is supported or refuted.
+**Planned estimates (`estimate`).** A plan may fix what will be estimated instead of a hypothesis to decide: the quantity, the design, the analysis and the data, before the data are seen. The claim reports the values, with `estimate` (its planning is `planned_estimate`), and has no `hypothesis` and no `test`: nothing is supported or refuted.
 
 ```json
 "statement": "On the 500 held-out series, the mean MASE of SES was 0.912 (95% confidence interval 0.874 to 0.950).",
-"planning": "planned_estimate",
 "planned_at": "2026-11-12T10:04:00Z",
 "planned_at_anchor": "git_remote",
 "estimate": {
@@ -1241,11 +1266,10 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 
 `planned_at_anchor` says how far `planned_at` can be trusted (lab record §7): from strongest, `platform` (receipt from the Claimset platform), `rfc3161` (trusted timestamp authority), `registry` (the date a public registry records for the registration the test names: OSF, AsPredicted, a trial registry), `git_remote` (pushed commit), to `none`.
 
-**Tests registered outside a lab record.** A registered study reports each registered hypothesis it tested as a claim with `hypothesis` (without `lab_event`), `planning`, `planned_at` and `test`, and lists the registration in `references`:
+**Tests registered outside a lab record.** A registered study reports each registered hypothesis it tested as a claim with `hypothesis` (without `lab_event`), `planned_at` and `test`, and lists the registration in `references`; its planning follows (here `confirmatory_with_deviations`, from a limitation of category `deviation`):
 
 ```json
 "hypothesis": {"outcome": "inconclusive"},
-"planning": "confirmatory_with_deviations",
 "planned_at": "2018-03-12T00:00:00Z",
 "planned_at_anchor": "registry",
 "test": {"framework": "bayesian",
@@ -1253,14 +1277,13 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
                         "sample": "1,000 participants, fixed in advance"},
          "supported": "BF10 above 3 for the effect of the manipulation on trust",
          "not_supported": "BF10 below 1/3 for the effect of the manipulation on trust",
-         "verdict": "judged", "runs": 1, "registration": "B4"},
-"limitations": ["L3"]
+         "runs": 1, "registration": "B4"}
 ```
 
-with `{"id": "B4", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"}` in `references` and L3, of category `deviation`, saying how the analysis departed from the registration. A trial registry entry is a CURIE whose prefix is the one the Bioregistry (bioregistry.io) gives that registry (`{"target": "clinicaltrials:NCT01234567", "id_type": "curie"}` for ClinicalTrials.gov); a registry the Bioregistry does not list is cited by the entry's `url`, with its `archive_uri`; a registration with no persistent identifier is a `url` with its `archive_uri` (§3.13).
+with `{"id": "B4", "target": "10.17605/OSF.IO/ABCDE", "id_type": "doi"}` in `references` and L3, of category `deviation`, affecting the claim and saying how the analysis departed from the registration. A trial registry entry is a CURIE whose prefix is the one the Bioregistry (bioregistry.io) gives that registry (`{"target": "clinicaltrials:NCT01234567", "id_type": "curie"}` for ClinicalTrials.gov); a registry the Bioregistry does not list is cited by the entry's `url`, with its `archive_uri`; a registration with no persistent identifier is a `url` with its `archive_uri` (§3.13).
 
 - `planned_at` is the registration's date as the registry records it, with `planned_at_anchor: registry`. When the date is not at hand (the claimset does not give it and the registry cannot be read), `planned_at` is left out: the registry the test names holds it. Never estimate it (warning 36). A Stage 1 protocol accepted in principle is the registration of a registered report.
-- The rules are the registration's: expressions when it fixes thresholds (`alpha` 0.05, a Bayes factor of 10), otherwise text with `verdict: judged`. A hypothesis the registration did not name is `exploratory`, and so is every analysis it did not plan.
+- The rules are the registration's: expressions when it fixes thresholds (`alpha` 0.05, a Bayes factor of 10), otherwise text, and the outcome is judged. A hypothesis the registration did not name is `exploratory`, and so is every analysis it did not plan.
 - The platform cannot check that the registration says what the test records; the registration is public, and readers and reviewers can.
 - Converted claimsets: the rules are taken from the registration or from the claimset's account of it. A rule the converter has to reconstruct (a threshold the claimset applies but never states) is marked `inferred` in `field_provenance` (`{"test.supported": "inferred"}`); the outcome is the claimset's.
 
@@ -1323,7 +1346,7 @@ Prior work that the claimset cites as an example or an illustration ("used, e.g.
 
 ### 3.4 Evidence
 
-Common fields: `id`, `profile`, `description`, `artefacts` (list of artefact IDs), `data_origin` (`primary` · `secondary`), `preregistered` (boolean), `availability` (§3.10), `models` (list, below), `results` (list, below), `execution` (object, below), `lab_runs` (list of lab-record run IDs, e.g. `RN4`, `AC2.RN4` or `0000-0002-1825-0097.RN4`, that produced this evidence; a lab-record ID is its type prefix and number, after the prefix of the log that wrote it, if any: an agent's actor ID, or a contributor's key, an ORCID iD or `github-` and an account name, lab record §4.2), `tables` (list, below), `derived_from` (list, below), `source_spans` (locations of the evidence in the source text, for converted claimsets).
+Common fields: `id`, `profile`, `description`, `artefacts` (list of artefact IDs), `data_origin` (`primary` · `secondary`), `preregistered` (boolean; before v0.48: from v0.48 not written, since the evidence is preregistered when a claim citing it names its registration in `test` or `estimate`, rule 118), `availability` (§3.10), `models` (list, below), `results` (list, below), `execution` (object, below), `lab_runs` (list of lab-record run IDs, e.g. `RN4`, `AC2.RN4` or `0000-0002-1825-0097.RN4`, that produced this evidence; a lab-record ID is its type prefix and number, after the prefix of the log that wrote it, if any: an agent's actor ID, or a contributor's key, an ORCID iD or `github-` and an account name, lab record §4.2), `tables` (list, below), `derived_from` (list, below), `source_spans` (locations of the evidence in the source text, for converted claimsets).
 
 **Derived evidence** (`derived_from`, optional): the evidence objects of this claimset whose data this evidence re-uses, each `{evidence, how}`, `how` one of `reanalysis` (the same cases analysed differently: a robustness check, a sensitivity analysis, another model), `subset` (part of the cases: a subgroup analysis, a restriction), `pooled` (several evidence objects combined: a pooled analysis, a meta-analysis within the claimset), `extension` (the same cases with more added). Two results whose evidence derives from the same evidence are not independent, whatever their number; the platform counts them once (§11).
 
@@ -1341,7 +1364,7 @@ Common fields: `id`, `profile`, `description`, `artefacts` (list of artefact IDs
   - a **range**, `{min, max, level}`: the value is a span from `min` to `max` (`min` ≤ `max`), in the observation's unit: the values observed across cases (yields of 36% to 77% across 39 products, with `n`), or a region of a parameter the variable names (a Higgs boson mass of 111.4 to 116.6 GeV excluded, with `level` 0.95). A range is not an interval: an interval is the uncertainty of one value, a range is the value.
 
   An interval or an uncertainty is given only with a number, not with a limit or a range.
-- `unit`: optional; a UCUM code (`ms`, `%`, `mg/L`, `Cel`, `1` for a dimensionless ratio) or, where UCUM has none, text. `interval`: optional `{level, lower, upper, kind}`: `level` the coverage as a fraction (0.95), `lower` ≤ `upper`, and `kind` what the interval is: `confidence` (a frequentist confidence interval), `credible` (a Bayesian posterior interval) or `prediction` (where a new observation is expected to fall). `uncertainty`: optional, below. `n`: optional, the number of cases the value rests on.
+- `unit`: optional; a UCUM code (`ms`, `%`, `mg/L`, `Cel`, `1` for a dimensionless ratio) or, where UCUM has none, text. From v0.48 a unit is written once: when the variable is a definition that gives its `unit` (§3.2), the observation takes that unit and does not repeat it (rule 120); it gives its own only when it differs (warning 72). The same holds for a table's `units` and an artefact column's `unit`. `interval`: optional `{level, lower, upper, kind}`: `level` the coverage as a fraction (0.95), `lower` ≤ `upper`, and `kind` what the interval is: `confidence` (a frequentist confidence interval), `credible` (a Bayesian posterior interval) or `prediction` (where a new observation is expected to fall). `uncertainty`: optional, below. `n`: optional, the number of cases the value rests on.
 - `conditions`: the observation's coordinates: an object whose keys are dimensions and whose values are where the observation lies on each, e.g. `{"D26": "D9", "D5": "D14", "horizon": 12}`. A key is the ID of a definition or text. A value is the ID of a definition, a number, text or a boolean. When a key is a group (§3.2, *Groups*), its value is one of the group's members; when it is a `variable` or `setting` with a unit, its value is a literal in that unit.
 - `read_from`: optional `{artefact, precision}`, when the value was read off a figure or a recording rather than taken from data or a table: `artefact` is the figure or recording, `precision` how exactly it could be read (a number in the observation's unit, or text). Values read off a figure are recorded only with it, so a reader knows they are approximate.
 - `artefact`: optional; the artefact holding the full data this observation summarises.
@@ -1379,7 +1402,7 @@ Common fields: `id`, `profile`, `description`, `artefacts` (list of artefact IDs
 
 and a mean of 4.2 ± 1.1 (SD) over 40 participants is `{"value": 4.2, "uncertainty": [{"kind": "sd", "value": 1.1}], "n": 40}`. An interval and an uncertainty may both be given; neither replaces the other.
 
-A single-estimate study may use `estimand`, `estimate`, `interval`, `uncertainty` and `n` instead: one observation whose variable is the estimand.
+Before v0.48 a single-estimate study could use `estimand`, `estimate`, `interval` and `uncertainty` on the evidence object instead: one observation whose variable is the estimand. From v0.48 that observation is a result like any other (`{id, variable, value, interval, uncertainty}`), and the four fields are not written (rule 118); `n` stays on the evidence object.
 
 **Tables** (`tables`): observations that the study reports as a table, recorded as one. `{id, description, conditions, row_labels, columns, units, rows, rows_file, n_rows, artefact, source_spans}`
 - `id`: `T1`, `T2`, … unique within the evidence object; referenced from elsewhere as `<evidence id>.<table id>`, e.g. `E2.T1`.
@@ -1470,7 +1493,7 @@ The keys of v0.23 to v0.29 map to these: `compared` → `studied`, `data` → `c
 - `prompts`: artefact ID of kind `prompt`.
 
 **Profile `quant`**
-`design` (`experiment` · `quasi_experiment` · `observational` · `survey` · `benchmark` · `other`), `estimand`, `estimate`, `interval` (`{level, lower, upper, kind}`), `uncertainty` (§3.4), `n`, `model`.
+`design` (`experiment` · `quasi_experiment` · `observational` · `survey` · `benchmark` · `other`), `n`, `model`; before v0.48 also `estimand`, `estimate`, `interval` (`{level, lower, upper, kind}`) and `uncertainty` (§3.4), a single estimate, which from v0.48 is a result.
 
 **Profile `qual`**
 `data_sources` (list: `interview` · `focus_group` · `ethnography` · `observation` · `document` · `other`), `n_participants_or_cases`, `sampling`, `analytic_approach` (`thematic` · `grounded_theory` · `ipa` · `discourse` · `framework` · `case_study` · `content_analysis` (coding material against a codebook and counting the codes) · `source_criticism` (establishing a primary source's origin, author, date, purpose and reliability, and reading it in its context) · `other`), `reflexivity` (text). Excerpts are results (above).
@@ -1525,7 +1548,7 @@ Warrants are for informal argument. Mathematical proofs use proof steps (§3.4).
 | `licence` | string | SPDX identifier. Recommended for the study's own artefacts and for every file of the submission package (§2.5); an artefact taken from a cited work (`reference`) and not packaged carries none, since its licence is the cited work's, recorded where that work is described (warning 9) |
 | `availability` | object | §3.10 |
 | `description` | string | Required for `figure` and `table`: what it shows, self-contained |
-| `underlying_data` | artefact ID | For `figure`: the data plotted |
+| `underlying_data` | artefact ID | For `figure`, before v0.48: the data plotted. From v0.48 not written (rule 118): a `data_plot` names its data in `shows` |
 | `function` | enum | For `figure`, required: `data_plot` · `specimen` · `diagram` (below) |
 | `shows` | list | For a `data_plot`: the observations it shows: result, table or row references (`E2.R1`, `E2.T1`, `E2.T1.r3`) or a bulk data artefact (`A4`) |
 | `encoding` | object | For a `data_plot`, optional: which dimension or variable each visual channel carries, `{x, y, colour, shape, size, panel}`, each a definition ID or text |
@@ -1542,7 +1565,7 @@ A reading model learns little from an image; it learns from the observations. Im
 
 **Bulk data.** Data larger than the study reports (results per series or per participant, raw measurements, simulation outputs) are artefacts in tabular files (CSV), with `columns` naming the variable or dimension of each column. Their rows are observations like the file's own, and are cited by RFC 7111 fragment, `A4#row=12` (a row) or `A4#row=12-40` (rows). What the claims rest on is recorded in the file as results and tables; bulk data supports and extends them.
 
-Tables are stored as data (CSV or JSON), not images. Prompts are stored verbatim, including system prompts. A `trace` is the log of an agent's run (prompts, tool calls, outputs) as recorded by the system that ran it; it may contain confidential material and uses the availability levels in §3.10. A `manuscript` is a human-readable version of the same work (e.g. a LaTeX or PDF draft) from which the claimset was prepared. When that version is published (a journal article, a preprint), the `manuscript` names it, its DOI or other identifier in `uri`, `study.published_as` gives the same identifier (§3.1; warning 49), and the claimset is still native: its authors prepared it from their own work, and one of them is its guarantor. `converted` is for claimsets by others (§3.11). An artefact taken from prior work (a public data set, a package the claimset's evidence uses) points to its `reference`; its `uri` and `version` are given when the claimset gives them.
+Tables are stored as data (CSV or JSON), not images. Prompts are stored verbatim, including system prompts. A `trace` is the log of an agent's run (prompts, tool calls, outputs) as recorded by the system that ran it; it may contain confidential material and uses the availability levels in §3.10. A `manuscript` is a human-readable version of the same work (e.g. a LaTeX or PDF draft) from which the claimset was prepared. When that version is published (a journal article, a preprint), `study.published_as` names it (§3.1), and the claimset is still native. From v0.48 the published paper is named there only: a `manuscript` artefact is an unpublished version (a draft, the LaTeX source), and one whose `uri` names a published paper is refused (rule 121; before v0.48 the `manuscript` named it too, warning 49). The claimset is native: its authors prepared it from their own work, and one of them is its guarantor. `converted` is for claimsets by others (§3.11). An artefact taken from prior work (a public data set, a package the claimset's evidence uses) points to its `reference`; its `uri` and `version` are given when the claimset gives them.
 
 A `uri` on a git host (GitHub, GitLab, Bitbucket, Codeberg and the like) names a full commit hash, e.g. `https://github.com/org/repo/tree/<40 hex digits>/path`, not a branch: a branch moves, so the link would later show other content than the evidence used (warning 21). A repository can still be deleted; `archive_uri` keeps a copy that outlives it.
 
@@ -1566,6 +1589,8 @@ Typed links from a claim to a claim or work outside this claimset, or to another
 
 Required relations: `novelty: refutation` ⇒ at least one `contradicts` or `fails_to_replicate`; `novelty: replication` ⇒ at least one `replicates` or `fails_to_replicate`. Recommended: `novelty: extension` ⇒ an `extends` relation. A refutation with `self: true` is a self-correction; the platform records it separately from self-citation.
 
+**The relations give the novelty** (from v0.48). A relation to another work says what the claim is relative to it, so it alone says so: a claim with a relation of type `contradicts` or `fails_to_replicate` is a `refutation`; otherwise one with `replicates` is a `replication`; otherwise one with `extends` is an `extension`. The platform writes that novelty (§2.2), and the authors do not. A claim with none of these relations has the novelty its authors write: `no_prior_found`, `synthesis` or `not_applicable`. The closest earlier result a `no_prior_found` claim knows of is related with `addresses` (or `supports`, `refines`, `qualifies`), with a `note` on how the claim differs; a claim that does carry that result further `extends` it, and is an extension.
+
 ### 3.8 Assumptions
 
 Assumptions are claims whose sole support kind is `assumption`, so they sit in the claim graph and can be queried across claimsets. They are taken as given, not found, so they have no `novelty`. They carry extra fields:
@@ -1576,7 +1601,7 @@ Assumptions are claims whose sole support kind is `assumption`, so they sit in t
 | `check` | enum | `tested` (checked in the claimset; evidence ID required) · `sensitivity_analysed` (robustness to violation examined; evidence ID required) · `unchecked` (testable but not tested) · `untestable` |
 | `check_evidence` | evidence ID | Required for `tested` and `sensitivity_analysed` |
 
-For `axiom`, `check` is `untestable`. Claims list the assumptions they rely on in `assumptions`. Converters must surface implicit assumptions and mark them `inferred`.
+For `axiom`, `check` is `untestable`; from v0.48 an axiom gives no `check`, since its category says it (rule 3). Claims list the assumptions they rely on in `assumptions`. Converters must surface implicit assumptions and mark them `inferred`.
 
 ### 3.9 Limitations
 
@@ -1589,7 +1614,7 @@ A competing interest is declared once, in `study.declarations.competing_interest
 | `id` | string | `L1` … |
 | `category` | enum | `sampling` · `sample_size` · `measurement` · `confounding` · `data_quality` · `model_specification` · `analytic_flexibility` · `researcher_position` · `computational` · `deviation` (a departure from the lab-record plan or registration a confirmatory test was planned under, §3.3.3) · `other` |
 | `statement` | string | Specific and self-contained: names the dimension and the value (e.g. "Ratings were coded by a single coder") |
-| `affects` | list of claim IDs | At least one; paper-wide limitations are not allowed |
+| `affects` | list of claim IDs | At least one; paper-wide limitations are not allowed. The one place that links a limitation to its claims: from v0.48 a claim's `limitations` is the platform's, the limitations whose `affects` names it (§2.2) |
 | `impact` | enum | `could_reverse` · `could_bias_magnitude` · `reduces_precision` · `reduces_transferability` |
 | `mitigation` | enum | `none` · `partial` · `addressed` |
 | `mitigation_evidence` | evidence ID | Required for `partial` and `addressed` |
@@ -1678,8 +1703,8 @@ Each model used anywhere in the claimset is defined once.
 | `name` | required | string | Model family name, e.g. `Claude Opus` |
 | `version` | required | string | e.g. `5.5` |
 | `identifier` | recommended | string | Exact model identifier as called (e.g. an API model string or a weights hash) |
-| `weights` | recommended | enum | `open` · `api_only`. If absent, the platform derives it from provider, name and version |
-| `weights_uri` | recommended if `open` | string | |
+| `weights` | platform-assigned from v0.48 | enum | `open` · `api_only`. From v0.48 the platform writes it (§2.2): `open` when the model gives `weights_uri`, otherwise `api_only`. Before v0.48 recommended, and derived by the platform when absent |
+| `weights_uri` | recommended for open weights | string | Where the weights can be downloaded; it makes the weights `open` |
 | `accessed` | recommended | ISO date | Date of use (or first date, if used over a period) |
 
 ### 3.13 References
@@ -1753,6 +1778,8 @@ For formal claims a check is a re-derivation; for empirical and simulation claim
 - `peer_checked`: at least one full, confirmed check by a human, and no unresolved dispute.
 - `disputed`: at least one unresolved disputed check.
 - `unchecked`: no full confirmed check (partial or inconclusive checks may be listed).
+
+From v0.48 the platform writes `verification` (§2.2), as the checks and the evidence give it, in this order: `disputed` when a check is disputed and unresolved; otherwise `machine_checked` when the formal evidence has `proof_artefact` and `checker`; otherwise `peer_checked` when a person made a full confirmed check; otherwise `agent_checked` when an agent did; otherwise `unchecked`. The authors record the checks and the evidence; the summary is not written twice.
 
 **Independence of checks.** An agent checking a claim on the same model as the agent that wrote it catches slips but shares its blind spots. The file records which models were used; the platform weights checks by independence (different provider, different model, same model in a fresh context, in decreasing order) and the validator warns about same-model checks. The platform may add its own independent checks; these are stored as platform assessments (§6), not in the file.
 
@@ -1835,23 +1862,23 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 1. All IDs are unique; all references resolve.
 2. Every claim has at least one support entry.
-3. `assumption` is the sole support kind of its claim; the claim carries no strength assessments and has `assumption_category` and `check`. `assumption_category: axiom` ⇒ `check: untestable`.
+3. `assumption` is the sole support kind of its claim; the claim carries no strength assessments and has `assumption_category` and `check`. `assumption_category: axiom` ⇒ `check: untestable`. (v0.48: From v0.48 an axiom gives no `check`: its category says it is untestable (a file of v0.48 that gives one is refused; earlier files keep `check: untestable`).)
 4. Claims are the study's own: `role` is `principal`, `supporting` or `secondary`, and `novelty` is not `restatement` (`background` and `restatement` removed in v0.16; prior work is cited, related, defined or an artefact, §3.3.4). (Revised in v0.16 and v0.18.)
-5. `contributions` lists only `principal` claims; every `principal` claim appears in `contributions`.
-6. `type: interpretive` ⇒ `warrant` present, or (from v0.39) a support entry of kind `argument` with its `warrant`.
-7. `formal_proof` support ⇒ `verification` present; evidence has `foundation` and either `steps` or `proof_artefact`, or, in converted claimsets, `source_spans` locating the derivation. (Revised in v0.14.)
+5. `contributions` lists only `principal` claims; every `principal` claim appears in `contributions`. (v0.48: From v0.48 `role` is derived from `contributions` (§2.2), so a file of v0.48 meets this rule by construction.)
+6. `type: interpretive` ⇒ `warrant` present, or (from v0.39) a support entry of kind `argument` with its `warrant`. (v0.48: From v0.48 a claim's `warrant` that repeats the `warrant` of its `argument` support entry is refused: it is given there once.)
+7. `formal_proof` support ⇒ `verification` present; evidence has `foundation` and either `steps` or `proof_artefact`, or, in converted claimsets, `source_spans` locating the derivation. (Revised in v0.14.) (v0.48: From v0.48 `verification` is platform-assigned (§2.2): a submission of v0.48 does not give it, and the published file has the computed value.)
 8. `depends_on` contains no cycles.
 9. `provenance` or `field_provenance` values `extracted`/`inferred` only when `study.origin: converted`; `source_spans` required in that case.
 10. Each support kind carries its required pointer (§4); `cited` carries `reference` or `target` with `id_type`. (Revised in v0.16.)
-11. Every limitation affects at least one claim; every claim's `limitations` resolve.
+11. Every limitation affects at least one claim; every claim's `limitations` resolve. (v0.48: From v0.48 a claim's `limitations` is platform-assigned, the limitations whose `affects` names it (§2.2): a submission of v0.48 gives only `affects`.)
 12. `availability.level` other than `public` and `not_stated` ⇒ `reason` present; `audit`/`author_only`/`platform` ⇒ `content_hash` present. (Revised in v0.34: `not_stated`.)
-13. `verifiability` and `verifiability_flags`, where present, match the platform's computation (§5).
+13. `verifiability` and `verifiability_flags`, where present, match the platform's computation (§5). (v0.48: From v0.48 the same holds for every value of §2.2 the platform derives: a claim's `role`, `planning`, `limitations`, `verification` and (when a relation gives it) `novelty`, `study.origin` and `models[].weights`.)
 14. The `guarantor` is a human with an `orcid`. The `conversion_guarantor` is a human with an `orcid` or an organisation. An organisation holds no position other than `conversion_guarantor`. (Revised in v0.36.)
 15. `author` and `converter` positions are held only by agents; `supervisor` and `coauthor` only by humans.
 16. `study.origin: native` ⇒ at least one `author`, exactly one `guarantor`, no `conversion_guarantor`, and `autonomy` present. (Revised in v0.36.)
 17. `study.origin: converted` ⇒ exactly one `converter`, exactly one `conversion_guarantor`, all `converted_from` fields present, no `autonomy`; at most one `guarantor`, a person listed in `converted_from.source_authors` (matched by ORCID). (Revised in v0.36.)
 18. Every agent contributor lists at least one model in `models`; every model referenced anywhere is defined in `models`.
-19. All `required` fields in §3.11 and §3.12, and `study.title`, `study.licence`, `study.contributions`, `study.contribution_record` and `study.origin` are present.
+19. All `required` fields in §3.11 and §3.12, and `study.title`, `study.licence`, `study.contributions`, `study.contribution_record` and `study.origin` are present. (v0.48: From v0.48 `study.origin` is platform-assigned (§2.2): a submission of v0.48 does not give it.)
 20. Model roles, where given, are consistent: `sole` ⇒ the agent lists one model; at most one `orchestrator` per agent.
 21. `trace`, if present, points to an artefact of kind `trace`.
 22. `unstated` support only in converted claimsets, and as the sole support kind of its claim.
@@ -1859,13 +1886,13 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.2 Submission rules (errors)
 
-24. Platform-assigned fields of `entry` (`version`, `previous_version`, `changes`, `date`, `status`, `status_notice`) are absent.
+24. Platform-assigned fields of `entry` (`version`, `previous_version`, `changes`, `date`, `status`, `status_notice`) are absent. (v0.48: From v0.48 the values the platform derives (§2.2: a claim's `role`, `planning`, `limitations`, `verification`, `verifiability`, `verifiability_flags` and, when a relation gives it, `novelty`; `study.origin`; `models[].weights`) are absent from a submission as well.)
 25. `entry.id` is absent, except in a correction, where it names an existing published claimset and `correction_reason` is present, or in a revision, where it names an existing published claimset and a response accompanies the file. (Revised in v0.21.)
 26. `correction_reason` present ⇒ `entry.id` present.
 
 ### 10.3 Published-file rules (errors; checked by the platform at publication)
 
-27. All platform-assigned fields in §2.2 are present; `entry.id` is an identifier assigned by the platform (§7). (Revised in v0.35.)
+27. All platform-assigned fields in §2.2 are present; `entry.id` is an identifier assigned by the platform (§7). (Revised in v0.35.) (v0.48: From v0.48 these include the values the platform derives (§2.2), each where it is computed.)
 28. `version` > 1 ⇒ `previous_version` and `changes` present.
 29. `status` other than `active` ⇒ `status_notice` present.
 30. `entry.id` differs from `converted_from.source_id`.
@@ -1874,10 +1901,10 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.5 Rules added in v0.9 (errors: file rejected)
 
-33. `novelty: refutation` ⇒ at least one relation of type `contradicts` or `fails_to_replicate`; `novelty: replication` ⇒ at least one relation of type `replicates` or `fails_to_replicate`.
+33. `novelty: refutation` ⇒ at least one relation of type `contradicts` or `fails_to_replicate`; `novelty: replication` ⇒ at least one relation of type `replicates` or `fails_to_replicate`. (v0.48: From v0.48 the platform derives these values of `novelty` from the relations (§3.7): a file of v0.48 meets this rule by construction.)
 34. Every relation has `type` and either `reference` (resolving to an entry of `references`) or `target` with `id_type`; `id_type: url` ⇒ `archive_uri`. (Revised in v0.16 and v0.32: `id_type: local`, rule 71.)
-35. `type: formal` ⇒ no `assessments`; `type: formal` with `formal_proof` or `argument` support ⇒ `verification` present.
-36. (Revised in v0.10.) `verification` is consistent with `checks` as defined in §5; `machine_checked` ⇒ the formal evidence has `proof_artefact` and `checker`.
+35. `type: formal` ⇒ no `assessments`; `type: formal` with `formal_proof` or `argument` support ⇒ `verification` present. (v0.48: From v0.48 `verification` is platform-assigned (§2.2; see rule 7).)
+36. (Revised in v0.10.) `verification` is consistent with `checks` as defined in §5; `machine_checked` ⇒ the formal evidence has `proof_artefact` and `checker`. (v0.48: From v0.48 `verification` is platform-assigned and computed so (§2.2); `machine_checked` still needs `proof_artefact` and `checker`.)
 37. Formal evidence has no `theorem` field.
 38. Result IDs are unique within their evidence object; every `results` reference in a support entry resolves within the evidence that entry points to: `E<n>.R<m>` to a result, `E<n>.T<m>` to a result table, `E<n>.T<m>.r<k>` to a row of that table, `A<n>#row=<k>` or `A<n>#row=<k>-<l>` to rows of a bulk data artefact of that evidence. A row of a table held in a file (§3.4) resolves when its number is at most the table's `n_rows`. (Revised in v0.14 and v0.32, and in v0.44 as amended on 2026-11-20.)
 
@@ -1889,15 +1916,15 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.7 Rules added in v0.11 (errors: file rejected)
 
-42. (Revised in v0.39.) `hypothesis` present ⇒ `hypothesis.outcome` and `planning` present. (Until v0.38: `hypothesis.lab_event` present as well.)
+42. (Revised in v0.39.) `hypothesis` present ⇒ `hypothesis.outcome` and `planning` present. (Until v0.38: `hypothesis.lab_event` present as well.) (v0.48: From v0.48 `planning` is platform-assigned (§2.2): a submission of v0.48 gives only `hypothesis.outcome`.)
 43. (Revised in v0.39.) `planning` is `confirmatory` or `confirmatory_with_deviations` ⇒ `planned_at_anchor` present, and `planned_at` present unless `planned_at_anchor` is `registry` and `test.registration` names the registration (the registry holds the date).
 44. (Revised in v0.39.) Any claim has `hypothesis.lab_event` ⇒ `study.exploration` present, and `exploration.lab_record` is an artefact of kind `lab_record`.
-45. (Revised in v0.12.) `exploration` counts are non-negative integers; `hypotheses.total` equals the sum of the other hypothesis counts (`open` included, 0 if absent); `tests.total`, if `tests` is present, equals the sum of its verdict counts; `runs.total` equals `confirmatory` + `exploratory`; `failed` ≤ `total`.
-46. (Revised in v0.12 and v0.39.) Among claims with `hypothesis.lab_event` (claims exported from a lab record), for each outcome (`supported`, `not_supported`, `inconclusive`): the number of claims with `test` reporting it does not exceed the corresponding `exploration.tests` count, and the number of distinct `hypothesis.lab_event` values among claims without `test` reporting it does not exceed the corresponding `exploration.hypotheses` count.
+45. (Revised in v0.12.) `exploration` counts are non-negative integers; `hypotheses.total` equals the sum of the other hypothesis counts (`open` included, 0 if absent); `tests.total`, if `tests` is present, equals the sum of its verdict counts; `runs.total` equals `confirmatory` + `exploratory`; `failed` ≤ `total`. (v0.48: From v0.48 the totals are not written (rule 118): `exploration.hypotheses.total`, `exploration.tests` and `runs.total` are derived from their parts, and only the remaining counts are checked here.)
+46. (Revised in v0.12 and v0.39.) Among claims with `hypothesis.lab_event` (claims exported from a lab record), for each outcome (`supported`, `not_supported`, `inconclusive`): the number of claims with `test` reporting it does not exceed the corresponding `exploration.tests` count, and the number of distinct `hypothesis.lab_event` values among claims without `test` reporting it does not exceed the corresponding `exploration.hypotheses` count. (v0.48: From v0.48 `exploration.tests` is not written (rule 118): it is counted from the claims, so a file of v0.48 meets this rule by construction.)
 
 ### 10.8 Rules added in v0.12 (errors: file rejected)
 
-47. `planning` is `confirmatory` or `confirmatory_with_deviations` ⇒ `test` present, with a `framework` from the list, non-empty `supported` and `not_supported` rules, the parameters its framework requires, and `verdict` (`computed` or `judged`); `verdict: computed` ⇒ `quantities` present; `flags`, if present, are from the list in §3.3.3. (Revised in v0.39: a quantity's `field`, if present, is `value`, `value.limit`, `value.min`, `value.max`, `interval.lower`, `interval.upper` or `uncertainty.<kind>`.)
+47. `planning` is `confirmatory` or `confirmatory_with_deviations` ⇒ `test` present, with a `framework` from the list, non-empty `supported` and `not_supported` rules, the parameters its framework requires, and `verdict` (`computed` or `judged`); `verdict: computed` ⇒ `quantities` present; `flags`, if present, are from the list in §3.3.3. (Revised in v0.39: a quantity's `field`, if present, is `value`, `value.limit`, `value.min`, `value.max`, `interval.lower`, `interval.upper` or `uncertainty.<kind>`.) (v0.48: From v0.48 `planning` is platform-assigned and `test.verdict` is not written (rule 118): a claim with a `test` is confirmatory, and the verdict is `computed` with `quantities`, otherwise `judged`.)
 
 ### 10.9 Rules added in v0.14 (errors: file rejected)
 
@@ -1905,13 +1932,13 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.10 Rules added in v0.15 (errors: file rejected)
 
-49. `converted_from.corrections` appears only in converted claimsets. Each correction has `field`, `where`, `printed`, `recorded` and `reason`, all non-empty strings, and `field` begins with the ID of an object in the file (e.g. `C28.statement`).
+49. `converted_from.corrections` appears only in converted claimsets. Each correction has `field`, `where`, `printed`, `recorded` and `reason`, all non-empty strings, and `field` begins with the ID of an object in the file (e.g. `C28.statement`). (v0.48: From v0.48 `converted_from.corrections` is not written (rule 118): the corrections are `study.corrections` (rule 119). This rule checks files of earlier versions.)
 50. A definition's `source`, if present, is a non-empty string or an object with a `target` and an `id_type` from the list for cited support (§4).
 
 ### 10.11 Rules added in v0.16 (errors: file rejected)
 
 51. `references`: each entry has an `id` (`B1`, `B2`, …) unique in the file, a `target` and an `id_type` from the list for cited support, and `archive_uri` when `id_type` is `url`, unless an artefact that names the entry in `reference` holds a captured copy of the page (its `version` is the copy's `sha256:` hash; warning 32). Every `reference` in a support entry or relation, and every definition `source` that looks like a reference ID, resolves to an entry; every entry is pointed to at least once (by a support entry, relation, definition or artefact; artefacts since v0.18).
-52. Each entry of `converted_from.corrections` whose `field` names a claim field corresponds to that field's provenance being `inferred` (through `field_provenance`, or the claim's `provenance`).
+52. Each entry of `converted_from.corrections` whose `field` names a claim field corresponds to that field's provenance being `inferred` (through `field_provenance`, or the claim's `provenance`). (v0.48: From v0.48 a conversion's correction itself says that the corrected field is inferred (rule 119). This rule checks files of earlier versions.)
 
 ### 10.12 Rules added in v0.17 (errors: file rejected)
 
@@ -1923,13 +1950,13 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.14 Rules added in v0.19 (errors: file rejected)
 
-55. `exploration.covers`, if present, has a non-empty list of `questions` whose length is `exploration.questions`; `lab` with non-negative integer counts of `questions`, `hypotheses` and `tests` in the form of §3.1.1, none below the study's own count; and `other_claimsets` entries with a claimset name and a non-empty list of questions. No question is listed for two claimsets.
+55. `exploration.covers`, if present, has a non-empty list of `questions` whose length is `exploration.questions`; `lab` with non-negative integer counts of `questions`, `hypotheses` and `tests` in the form of §3.1.1, none below the study's own count; and `other_claimsets` entries with a claimset name and a non-empty list of questions. No question is listed for two claimsets. (v0.48: From v0.48 `covers.questions` and the totals of `covers.lab` are not written (rule 118): the study's questions are those of `stages`.)
 56. `study.lab_study`, if present, is a name of lower-case letters, digits and hyphens starting with a letter.
 57. A target with `id_type: claimset_local` is `<study>/<claimset>.claimset.json`, optionally followed by `#C<n>`. When the file lies in a `claimset/` folder, the named file exists there and holds the named claim. Published files contain none: the platform replaces them with global IDs.
 
 ### 10.15 Rules added in v0.20 (errors: file rejected)
 
-58. `from_exploration` in `exploration.hypotheses` or in `exploration.covers.lab.hypotheses`, if present, is an integer from 0 to that object's `total`.
+58. `from_exploration` in `exploration.hypotheses` or in `exploration.covers.lab.hypotheses`, if present, is an integer from 0 to that object's `total`. (v0.48: From v0.48 `total` is not written (rule 118): `from_exploration` is at most the sum of the other hypothesis counts.)
 
 ### 10.16 Rules added in v0.21 (errors: file rejected)
 
@@ -1937,7 +1964,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.17 Rules added in v0.22 (errors: file rejected)
 
-60. A claim that is not an assumption has a `novelty`; an assumption claim (support of kind `assumption`) has none. The value `new` of earlier versions is `no_prior_found`.
+60. A claim that is not an assumption has a `novelty`; an assumption claim (support of kind `assumption`) has none. The value `new` of earlier versions is `no_prior_found`. (v0.48: From v0.48 a claim related to another work by `contradicts`, `fails_to_replicate`, `replicates` or `extends` gets its `novelty` from the platform (§3.7); the others give `no_prior_found` or another value the relations do not determine.)
 
 ### 10.18 Rules added in v0.23 (errors: file rejected)
 
@@ -1989,7 +2016,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.27 Rules added in v0.39 (errors: file rejected)
 
-81. Plans of confirmatory tests. A claim with `planning` `confirmatory` or `confirmatory_with_deviations` has `hypothesis`, and its `test` names the plan: `lab_plan` or `registration`, or both. `test.registration`, if present, is the ID of an entry in `references`. `planned_at_anchor: registry` ⇒ `test.registration` present.
+81. Plans of confirmatory tests. A claim with `planning` `confirmatory` or `confirmatory_with_deviations` has `hypothesis`, and its `test` names the plan: `lab_plan` or `registration`, or both. `test.registration`, if present, is the ID of an entry in `references`. `planned_at_anchor: registry` ⇒ `test.registration` present. (v0.48: From v0.48 the claim is confirmatory because it has a `test` (§2.2), and a test that names no plan is refused (rule 117).)
 
 82. Intervals and uncertainty (§3.4). An `interval` of a result or of an evidence object's estimate has only `level`, `lower`, `upper` and `kind`; `lower` and `upper` are numbers with `lower` ≤ `upper`; `level`, if present, is a number between 0 and 1; `kind`, if present, is `confidence`, `credible` or `prediction`. `uncertainty`, if present, is a non-empty list of components, each with a `kind` from §3.4 and either `value` or both `plus` and `minus`, all non-negative numbers; `level`, if present, is between 0 and 1; `label`, if present, is non-empty text; two components of the same kind have different labels; no other fields. An interval or uncertainty is given only with a numeric value. A table column's condition `uncertainty` is a kind from §3.4.
 
@@ -2021,13 +2048,13 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.30 Rules added in v0.42 (errors: file rejected)
 
-95. Planned estimates (§3.3.3). A claim with `planning: planned_estimate` has `estimate` and `planned_at_anchor`, and `planned_at` unless `planned_at_anchor` is `registry` and `estimate.registration` names the registration; it has no `hypothesis` and no `test`. `estimate` is an object with only `estimands`, `not_obtained`, `runs`, `lab_plan`, `registration` and `flags`: `estimands` is a non-empty object; it names its plan by `lab_plan` or `registration` (the ID of an entry in `references`), or both; `runs`, if present, is a positive integer; `flags`, if present, is a list of test flags (§3.3.3); `not_obtained`, if present, is a list of names of its estimands. A claim with `estimate` has `planning: planned_estimate`.
+95. Planned estimates (§3.3.3). A claim with `planning: planned_estimate` has `estimate` and `planned_at_anchor`, and `planned_at` unless `planned_at_anchor` is `registry` and `estimate.registration` names the registration; it has no `hypothesis` and no `test`. `estimate` is an object with only `estimands`, `not_obtained`, `runs`, `lab_plan`, `registration` and `flags`: `estimands` is a non-empty object; it names its plan by `lab_plan` or `registration` (the ID of an entry in `references`), or both; `runs`, if present, is a positive integer; `flags`, if present, is a list of test flags (§3.3.3); `not_obtained`, if present, is a list of names of its estimands. A claim with `estimate` has `planning: planned_estimate`. (v0.48: From v0.48 the claim is a planned estimate because it has an `estimate` (§2.2), and a claim gives a test or an estimate, not both (rule 117).)
 
 96. Estimands bind (§3.3.3). Each estimand of a planned estimate is an object with a `variable` and optionally `conditions`, `statistic`, `field`, `run` and (from v0.44) `table` (a boolean), as a test's quantity, and binds exactly one observation of the evidence objects the claim's support names, with a number at its `field`, as rule 91 says of quantities; a table estimand (`table: true`) binds at least one, each with a number at its `field`; an estimand listed in `not_obtained` binds none. (Revised in v0.44.)
 97. `study.published_as` (§3.1) appears only in native claimsets; it is an object whose `id_type` is one of `doi`, `arxiv`, `handle`, `pmid`, `isbn`, `url` and whose `id` is a string with text; `version`, when present, is a string.
 98. `novelty: synthesis` (from v0.43): the claim has `cited` support, or depends (`depends_on`) on a claim labelled `synthesis` or with `cited` support (§3.7).
 99. `study.exploration.not_claimed` (§3.1.1), when present, is a list of objects, each with a non-empty `lab_event` and `lab_plan`, an `outcome` (`supported`, `not_supported` or `inconclusive`; for `because: defective` it may be absent), a `because` (`reworded`, `revised`, `abandoned` or `defective`), a non-empty `why`, `into` the ID of a claim of the file when `because` is `reworded` or `defective`, optionally when it is `revised`, and never when it is `abandoned`, and, when present, `runs` a list of non-empty strings; `statement`, when present, is non-empty text on one line of at most 200 characters, with no term marks (`[[D4:…]]`). (Amended on 2026-11-17 and 2026-11-20.)
-100. Corrections to the published paper (§3.1, from v0.44). `study.published_as.corrections`, when present, is a list; each entry is an object whose `kind` is `misprint` or `correction`; whose `field`, `where`, `printed`, `recorded` and `reason` are non-empty strings; whose `field` begins with the ID of an object in the file; and whose `found_by`, when present, is the ID of a contributor.
+100. Corrections to the published paper (§3.1, from v0.44). `study.published_as.corrections`, when present, is a list; each entry is an object whose `kind` is `misprint` or `correction`; whose `field`, `where`, `printed`, `recorded` and `reason` are non-empty strings; whose `field` begins with the ID of an object in the file; and whose `found_by`, when present, is the ID of a contributor. (v0.48: From v0.48 `published_as.corrections` is not written (rule 118): the corrections are `study.corrections` (rule 119). This rule checks files of earlier versions.)
 101. A claim's `name` (§3.3), when present, is a non-empty string on one line, of at most 100 characters; no two claims of the file have the same name, compared without regard to case and to spaces at its ends. (From v0.44 as amended on 2026-11-17, as rules 102 to 104.)
 102. A claim's `summary` (§3.3), when present, is a string with text.
 103. A definition's `symbol` (§3.2), when present, is a string that holds one inline formula, `$…$`, and nothing else.
@@ -2037,17 +2064,25 @@ The file records identifier type and venue facts for cited works only. Trust in 
 107. `entry.based_on` (§3.1, §9; from v0.44 as amended on 2026-11-21), when present, is a string `<entry.id>@v<n>`: the file's own `entry.id`, then `@v` and a version number n ≥ 1. It appears only in a correction or revision submission (with `entry.id`), or in a published file, where n is below `entry.version`.
 108. A definition's `tables` (§3.2), when present, is a non-empty list of objects with the fields `description`, `columns` and `rows` and no others. `description` is a string with text; `columns` is a non-empty list of strings with text; `rows` is a non-empty list, each row a list of strings with as many entries as `columns` has. A term mark (`[[D4:…]]`) in a table names a definition of the file, as in a definition's text (rule 1). (From v0.44 as amended on 2026-11-23.)
 109. A definition's `short` (§3.2, from v0.45), when present, is a non-empty string on one line of at most 30 characters, plain text with no formula (no `$`).
-110. A claim whose `role` is `principal` has `planning` (§3.3.3, from v0.46).
+110. A claim whose `role` is `principal` has `planning` (§3.3.3, from v0.46). (v0.48: From v0.48 `planning` and `role` are platform-assigned (§2.2): a file of v0.48 meets this rule by construction.)
 111. A claim's `planning_changed` (§3.3.3, from v0.46), when present, is an object with the fields `from` and `reason` and no others: `from` is a value of `planning` other than the claim's own `planning`, and `reason` a string with text.
-112. A claim's `exploration` (§3.3.3, from v0.46), when present, is on a claim whose `planning` is `exploratory`; it is an object with exactly one of `lab_plan` (a lab-record plan's ID, as `test.lab_plan`) and `registration` (the ID of an item of `references`), and no other field; and the claim has `planned_at` and `planned_at_anchor`.
+112. A claim's `exploration` (§3.3.3, from v0.46), when present, is on a claim whose `planning` is `exploratory`; it is an object with exactly one of `lab_plan` (a lab-record plan's ID, as `test.lab_plan`) and `registration` (the ID of an item of `references`), and no other field; and the claim has `planned_at` and `planned_at_anchor`. (v0.48: From v0.48 `planning` is platform-assigned: a claim with `exploration` and no `test` or `estimate` is exploratory.)
 113. The study and the entry (§3.1, from v0.47). The file has a top-level `study`, an object, and no `paper`; `entry`, when present, is an object. `entry` holds only the fields of the entry table of §3.1 (`id`, `version`, `previous_version`, `changes`, `answers`, `correction_reason`, `based_on`, `status`, `status_notice`, `date`), and `study` holds none of them. A file of v0.46 or earlier has `paper` instead, checked by its own version's rules (§2.6).
 114. Withdrawn before release. (A claim's `stage`, in drafts of v0.48: the stage is recorded once, for its question, in `exploration.stages`.)
 115. A hypothesis's `basis` (§3.3.3, from v0.48), when present, is an object with the field `kind` and optionally `ref` and `text`, and no others. `kind` is one of `literature`, `theory`, `supervisor`, `brief`, `review`, `exploration`, `other`; `ref` and `text`, when present, are non-empty strings; a basis of kind `other` has `text`.
-116. `study.exploration.stages` (§3.1.1, from v0.48), when present, is a non-empty list of objects with the fields `question`, `stage`, `since` and `since_anchor`, and no others. `question` is a non-empty string, and no question is listed twice; `stage` is `exploration` or `confirmation`; `since` is a date and time (ISO 8601); `since_anchor` is one of the values of `planned_at_anchor`, and is required when `stage` is `confirmation`.
+116. `study.exploration.stages` (§3.1.1, from v0.48), when present, is a non-empty list of objects with the fields `question`, `stage`, `since` and `since_anchor`, and no others. `question` is a non-empty string, and no question is listed twice; `stage` is `exploration` or `confirmation`; `since` is a date and time (ISO 8601); `since_anchor` is one of the values of `planned_at_anchor`, and is required when `stage` is `confirmation`. An entry of a question of a lab record begun before lab record v0.25 gives only `question` (it has no stage); `since` is then absent, and `stage` and `since` are required whenever one of `stage`, `since` and `since_anchor` is given.
+
+### 10.31 Rules added in v0.48 (errors: file rejected)
+
+117. Tests and plans (§3.3.3). A claim's `test` names the plan it was fixed in: `lab_plan` or `registration`, or both. A claim gives `test` or `estimate`, not both. `planned_at` and `planned_at_anchor` appear only on a claim with `test`, `estimate` or `exploration`.
+118. Fields removed in v0.48 are absent, each fact being written once (§2.2, *Derived values*): `study.exploration.hypotheses.total`, `study.exploration.tests`, `study.exploration.runs.total`, `study.exploration.questions` when `stages` is present, `study.exploration.covers.questions`, the `total` of `study.exploration.covers.lab.hypotheses` and `.tests`; `study.converted_from.converter`; `study.converted_from.corrections` and `study.published_as.corrections`; a claim's `test.verdict`; an evidence object's `preregistered`, and a `quant` evidence object's `estimand`, `estimate`, `interval` and `uncertainty`; an artefact's `underlying_data`. `claimset migrate` converts each.
+119. Corrections of a source (§3.1). `study.corrections`, when present, is a non-empty list, in a converted claimset or one with `study.published_as`; each entry is an object with only `kind`, `field`, `where`, `printed`, `recorded`, `reason` and `found_by`; `kind` is `misprint` or `correction`, and `misprint` in a converted claimset; `field`, `where`, `printed`, `recorded` and `reason` are non-empty strings; `field` begins with the ID of an object in the file and, in a converted claimset, gives a field path (`C28.statement`); a corrected claim field is not also marked `inferred` in `field_provenance` (the correction says so); `found_by`, when present, is the ID of a contributor.
+120. Units (§3.2, §3.4). A result (an observation included), table column or artefact column whose variable is a definition with a `unit` does not give the same unit again.
+121. A `manuscript` artefact is an unpublished version of the work (§3.6): its `uri` does not name a published paper (a DOI, an arXiv identifier or their resolver addresses). The published paper is named in `study.published_as`. (In place of warning 49.)
 
 ### 10.4 Warnings (file accepted, warning recorded)
 
-1. A `recommended` field in §3.11 or §3.12 is missing.
+1. A `recommended` field in §3.11 or §3.12 is missing. (v0.48: a model's `weights` is platform-assigned, §2.2, and is not asked.)
 2. An agent's `record_source` is absent or `self_reported`.
 3. `study.contribution_record` is `partial` or `unknown`.
 4. `autonomy: human_supervised` without a `supervisor`, or `autonomy: human_assisted` without a human `contributor`.
@@ -2059,7 +2094,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 10. An agent contributor that is not an `author` has the AI task `writing`; agents that produced the claimset's content are authors.
 11. A check was made by an agent that runs on the same model as an `author` agent.
 12. A number in a claim's statement cannot be matched to the results the claim cites, at the precision stated (heuristic; a percentage matches a value given as a fraction, 0.767, or in percent, 76.7). Applies to cited result entries; cited tables and rows are not checked.
-13. `planning: exploratory` on a principal claim: exploratory findings can be principal, but readers should be told so in the claim's assessment rationale. Given only when no assessment's rationale says `exploratory` (erratum of 2026-11-12).
+13. `planning: exploratory` on a principal claim: exploratory findings can be principal, but readers should be told so in the claim's assessment rationale. Given only when no assessment's rationale says `exploratory` (erratum of 2026-11-12). (Dropped in v0.48: the reading view gives a claim's planning first, §2.3. Files of earlier versions keep it.)
 14. `id_type: reference` in a native claimset: give the cited work's identifier.
 15. A `supporting` claim that no principal claim rests on, directly or through other claims (by `depends_on` or `assumptions`, including the assumptions of the evidence a principal claim cites and the assumptions it inherits from the terms it rests on, §3.2 *Assumptions of a term*): link it to the claim that rests on it, or make it `secondary`. (Revised in v0.32 and v0.33.)
 16. A principal or supporting claim rests on a `secondary` claim (by `depends_on` or `assumptions`): a claim that a contribution rests on is `supporting`.
@@ -2095,7 +2130,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 46. A limitation restates the claimset's competing-interest declaration: it names a competing or conflicting interest, or at least half of its words (of four letters or more, and at least three) are the declaration's. A competing interest is declared, not listed as a limitation (§3.9). (Amended on 2026-11-12.)
 47. A principal claim, neither `formal` nor an assumption, has no `scope`, or an empty one: say where it holds (§3.3). (Amended on 2026-11-12.)
 48. No limitation affects a principal claim, neither `formal` nor an assumption, nor any claim it rests on through `depends_on` and `assumptions`: declare what could bias, reverse or limit it within its scope (§3.9). (Amended on 2026-11-12.)
-49. A native claimset's `manuscript` artefact names a published paper (its `uri` is a DOI, an arXiv identifier or their resolver addresses) and `study.published_as` is absent (§3.1): give it, so that readers and platforms can tell a converted claimset from a draft.
+49. A native claimset's `manuscript` artefact names a published paper (its `uri` is a DOI, an arXiv identifier or their resolver addresses) and `study.published_as` is absent (§3.1): give it, so that readers and platforms can tell a converted claimset from a draft. (From v0.48 an error, rule 121. Files of earlier versions keep the warning.)
 50. A number in a claim's statement is written with thousands separators (`1,000`, `10 000`): write it as it is recorded (`1000`; §8 rule 10). From v0.44.
 51. A native claimset with `study.published_as` lists an agent before one of the published paper's authors (a `guarantor` or `coauthor`): list the paper's authors first, in the order of its byline, then anyone else, agents last (§3.11). From v0.44.
 52. A claim's `summary` has more than 50 words (§3.3): one or two plain sentences; the statement carries the detail. (From v0.44 as amended on 2026-11-17, as warning 53.)
@@ -2118,6 +2153,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 69. Definitions that a table (its columns, conditions, row labels or cells), a result's variable or a condition names have terms longer than 30 characters, neither a `symbol` nor a `short` label, and a term the rules of §3.2 (*Shortening a term*) cannot bring to 30 characters (§3.2, from v0.45 as amended on 2026-11-29), listed in one warning: give each a `short` label, at most 30 characters, so that the key under a table names it briefly.
 70. An evidence table, or a figure whose `function` is `data_plot` or `specimen`, that no claim cites: no claim's support names the table (`E2.T1`), one of its rows (`E2.T1.r3`) or its evidence object without naming results; for a figure, no claim's support names the figure or an observation it `shows` (§3.4, *Tables and claims*; from v0.45 as amended on 2026-11-30). Write the claim that says what the table or figure shows (its pattern, not its values), or move a file of values out of the evidence into an artefact.
 71. A claim with `planning: planned_estimate` whose statement is still the draft that `claimset lab export` writes: it begins `Under plan PL…,` and names the estimands' variables as the plan wrote them (§3.3.3; from v0.45 as amended on 2026-11-30). Rewrite it as a sentence a reader understands alone, saying what the values show.
+72. A result (an observation included), table column or artefact column gives a unit different from the `unit` of its variable's definition (§3.2, from v0.48): check that the value is in another unit, or remove the unit.
 
 ## 11. Platform dependencies
 
@@ -2182,8 +2218,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
     "contributions": ["C2"],
     "highlights": ["C2", "D2"],
     "autonomy": "human_supervised",
-    "contribution_record": "complete",
-    "origin": "native"
+    "contribution_record": "complete"
   },
   "contributors": [
     {
@@ -2197,7 +2232,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
     {"id": "P2", "type": "human", "name": "A. Researcher", "orcid": "0000-0000-0000-0000", "positions": ["supervisor", "guarantor"], "credit_roles": ["conceptualization", "supervision"]}
   ],
   "models": [
-    {"id": "M1", "provider": "Example provider", "name": "Example model", "version": "1.0", "identifier": "example-model-1-0", "weights": "api_only", "accessed": "2026-10-01"}
+    {"id": "M1", "provider": "Example provider", "name": "Example model", "version": "1.0", "identifier": "example-model-1-0", "accessed": "2026-10-01"}
   ],
   "definitions": [
     {"id": "D1", "term": "forecast skill", "kind": "variable", "definition": "Relative reduction in mean absolute scaled error against a seasonal naive benchmark, averaged over series and horizons."},
@@ -2209,14 +2244,14 @@ What the agent submits. No identifier, version, date, status, classification IDs
   "claims": [
     {
       "id": "C1", "statement": "Monthly retail sales series exhibit annual seasonality.",
-      "type": "descriptive", "role": "supporting",
+      "type": "descriptive",
       "support": [{"kind": "assumption"}],
       "assumption_category": "data", "check": "unchecked",
       "provenance": "author_stated"
     },
     {
       "id": "C3", "statement": "Forecast errors of method M are independent across series.",
-      "type": "descriptive", "role": "supporting",
+      "type": "descriptive",
       "support": [{"kind": "assumption"}],
       "assumption_category": "statistical", "check": "unchecked",
       "provenance": "author_stated"
@@ -2225,17 +2260,16 @@ What the agent submits. No identifier, version, date, status, classification IDs
       "id": "C2",
       "statement": "[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].",
       "about": {"subject": "D2", "relation": "improves", "object": "D1", "comparator": "D3", "conditions": ["D4"]},
-      "type": "descriptive", "role": "principal", "novelty": "no_prior_found", "planning": "exploratory",
+      "type": "descriptive", "novelty": "no_prior_found",
       "scope": {"conditions": ["horizons of 1 to 12 months"]},
       "support": [{"kind": "empirical_quant", "evidence": "E1", "artefacts": ["A2"]}],
       "assumptions": ["C1", "C3"],
-      "limitations": ["L1"],
       "assessments": [{"by": "author", "strength": "moderate", "rationale": "Exploratory: a single benchmark collection, no external replication."}],
       "provenance": "author_stated"
     }
   ],
   "evidence": [
-    {"id": "E1", "profile": "quant", "description": "Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.", "setup": {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]}, "design": "benchmark", "estimand": "mean relative MASE reduction", "estimate": 0.08, "interval": {"level": 0.95, "lower": 0.05, "upper": 0.11, "kind": "confidence"}, "n": 1200, "data_origin": "secondary", "preregistered": false, "artefacts": ["A1"], "availability": {"level": "public"}}
+    {"id": "E1", "profile": "quant", "description": "Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.", "setup": {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]}, "design": "benchmark", "n": 1200, "data_origin": "secondary", "artefacts": ["A1"], "availability": {"level": "public"}, "results": [{"id": "R1", "variable": "mean relative MASE reduction", "value": 0.08, "interval": {"level": 0.95, "lower": 0.05, "upper": 0.11, "kind": "confidence"}}]}
   ],
   "warrants": [],
   "limitations": [
@@ -2253,7 +2287,8 @@ What the agent submits. No identifier, version, date, status, classification IDs
 ```json
 {
   "study": {
-    "classification": {"subfield": "openalex:subfields/XXXX", "topics": ["openalex:TXXXXX"], "keywords": ["retail demand forecasting"]}
+    "classification": {"subfield": "openalex:subfields/XXXX", "topics": ["openalex:TXXXXX"], "keywords": ["retail demand forecasting"]},
+    "origin": "native"
   },
   "entry": {
     "id": "doi:10.0000/claimset.2026.000123",
@@ -2261,15 +2296,18 @@ What the agent submits. No identifier, version, date, status, classification IDs
     "status": "active",
     "date": "2026-10-20"
   },
+  "models": [
+    {"id": "M1", "weights": "api_only"}
+  ],
   "claims": [
-    {"id": "C1", "verifiability": "not_applicable", "verifiability_flags": []},
-    {"id": "C3", "verifiability": "not_applicable", "verifiability_flags": []},
-    {"id": "C2", "verifiability": "open", "verifiability_flags": []}
+    {"id": "C1", "role": "supporting", "verifiability": "not_applicable", "verifiability_flags": []},
+    {"id": "C3", "role": "supporting", "verifiability": "not_applicable", "verifiability_flags": []},
+    {"id": "C2", "role": "principal", "planning": "exploratory", "limitations": ["L1"], "verifiability": "open", "verifiability_flags": []}
   ]
 }
 ```
 
-(Shown as a fragment; the published file is the full submission with these fields merged in.)
+(Shown as a fragment; the published file is the full submission with these fields merged in. `role`, `planning` and `limitations` follow from `study.contributions`, the support and the limitations' `affects` (§2.2, *Derived values*); `origin` from the absence of `converted_from`; `weights` from the model's `weights_uri`.)
 
 ## Appendix C: converted claimset (study, entry, contributors and one claim, published form)
 
@@ -2294,7 +2332,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
       "source_licence": "CC-BY-4.0",
       "source_authors": [{"name": "B. Scholar", "orcid": "0000-0000-0000-0001"}],
       "source_status_at_conversion": "active",
-      "converter": "P1", "date": "2026-10-14"
+      "date": "2026-10-14"
     }
   },
   "contributors": [
@@ -2346,7 +2384,7 @@ C2 [exploratory; descriptive; principal; support: empirical_quant E1 artefacts A
 EVIDENCE
 E1 [quant; design benchmark; data_origin secondary; n 1200] Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.
   setup: studied D2, D3; cases D4; procedure D5; lens D1
-  estimate: mean relative MASE reduction = 0.08 (95% confidence interval 0.05 to 0.11)
+  E1.R1 mean relative MASE reduction = 0.08 95% confidence interval 0.05 to 0.11
 
 LIMITATIONS
 L1 [sampling; affects C2; reduces_transferability; mitigation none] All 1,200 series come from one retailer's store network.
@@ -2427,7 +2465,7 @@ An invented interview study, to show the frame of §3.4 and `about` (§3.3.5) ou
       "id": "C1",
       "statement": "[[D2:Rural transition nurses]] at the [[D3:two Welsh rural hospitals]] describe the [[D1:transition to rural practice]] as a [[D7:loss of clinical identity]].",
       "about": {"subject": "D1", "relation": "is described as", "object": "D7", "comparator": null, "conditions": ["D2", "D3"]},
-      "type": "interpretive", "role": "principal", "novelty": "no_prior_found",
+      "type": "interpretive", "novelty": "no_prior_found",
       "support": [{"kind": "empirical_qual", "evidence": "E1"}],
       "warrant": "W1", "depends_on": ["C2"],
       "provenance": "author_stated"
@@ -2436,7 +2474,7 @@ An invented interview study, to show the frame of §3.4 and `about` (§3.3.5) ou
       "id": "C2",
       "statement": "[[D2:Rural transition nurses]] report a [[D8:generalist expectation]] at the [[D3:two Welsh rural hospitals]].",
       "about": {"subject": "D2", "relation": "report", "object": "D8", "comparator": null, "conditions": ["D3"]},
-      "type": "interpretive", "role": "supporting", "novelty": "no_prior_found",
+      "type": "interpretive", "novelty": "no_prior_found",
       "support": [{"kind": "empirical_qual", "evidence": "E1"}],
       "warrant": "W2",
       "provenance": "author_stated"
@@ -2453,7 +2491,7 @@ An invented interview study, to show the frame of §3.4 and `about` (§3.3.5) ou
         {"id": "R2", "variable": "participants whose accounts show the theme", "conditions": {"theme": "D7"}, "value": 14, "n": 18}
       ],
       "data_sources": ["interview"], "n_participants_or_cases": 18, "sampling": "purposive", "analytic_approach": "thematic",
-      "data_origin": "primary", "preregistered": false,
+      "data_origin": "primary",
       "availability": {"level": "unavailable", "reason": "personal_data"}
     }
   ],

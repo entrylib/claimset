@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
 from claimset.validate import SCHEMA_VERSION, validate  # noqa: E402
 from shapes import old_shape  # noqa: E402
@@ -26,12 +27,12 @@ def finding(d, cid="C90", **extra):
     """A supporting claim stating what Gneiting (2011) establishes."""
     d.setdefault("references", []).append(REF)
     c = {"id": cid, "statement": "Squared error is a consistent scoring function for the mean.",
-         "type": "methodological", "role": "supporting", "novelty": "synthesis",
+         "type": "methodological", "novelty": "synthesis",
          "support": [{"kind": "cited", "reference": "B90", "locator": "Theorem 3.1"}],
          "scope": {"data_type": "point forecasts"}}
     c.update(extra)
     d["claims"].append(c)
-    principal = next(x for x in d["claims"] if x.get("role") == "principal")
+    principal = next(x for x in d["claims"] if _cv.claim_role(d, x) == "principal")
     principal.setdefault("depends_on", []).append(cid)
     return c
 
@@ -54,11 +55,11 @@ class TestRule98(unittest.TestCase):
                                              "text": "Squared error is consistent for the mean, so it ranks "
                                                      "forecasts of the mean by how close they come to it."})
         rule = {"id": "C91", "statement": "Point forecasts of the mean should be evaluated with squared error.",
-                "type": "methodological", "role": "supporting", "novelty": "synthesis",
+                "type": "methodological", "novelty": "synthesis",
                 "support": [{"kind": "argument", "warrant": "W90"}], "depends_on": ["C90"],
                 "scope": {"data_type": "point forecasts"}}
         d["claims"].append(rule)
-        next(x for x in d["claims"] if x.get("role") == "principal")["depends_on"].append("C91")
+        next(x for x in d["claims"] if _cv.claim_role(d, x) == "principal")["depends_on"].append("C91")
         self.assertNotIn("98", rules(validate(d)))
         rule["depends_on"] = []
         rule["support"] = [{"kind": "argument", "warrant": "W90"}]

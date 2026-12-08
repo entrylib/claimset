@@ -152,8 +152,8 @@ class TestClaimsetRules(unittest.TestCase):
         principal.pop("ext", None)
         principal.update(id="C90", support=[s for s in premise["support"] if s.get("kind") != "cited"],
                          depends_on=[premise["id"]])
-        premise["role"] = "supporting"
-        d["claims"].append(principal)
+        d["claims"].append(principal)       # v0.48: the finding is the contribution, and the premise supports it
+        d["study"]["contributions"] = ["C90" if x == premise["id"] else x for x in d["study"]["contributions"]]
         self.assertNotIn("review.w3", warnings(validate(d)))
 
     def test_warning_4_read_not_said(self):

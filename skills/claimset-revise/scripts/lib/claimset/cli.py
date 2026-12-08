@@ -261,11 +261,11 @@ def _cmd_migrate(args):
 
 
 def start_correction(doc):
-    """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns,
-    the previous correction's reason and the computed verifiability removed, entry.id kept, and entry.based_on set to
-    the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
+    """A published claimset made into the start of a correction or revision (spec §9): the fields the platform assigns
+    (in the entry, and in claims, study and models), and the previous correction's reason removed, entry.id kept, and
+    entry.based_on set to the version it is made from (`paper.id` and `paper.based_on` in a claimset of v0.46 or earlier, which keeps its
     version). Returns (submission, based_on)."""
-    out = json.loads(json.dumps(doc))
+    out = _validate.without_platform_values(doc)     # what the platform writes into claims (§2.2, §5)
     if _validate.has_paper_object(out):
         entry = study = out.get("paper") if isinstance(out.get("paper"), dict) else {}
     else:
@@ -278,10 +278,6 @@ def start_correction(doc):
         entry.pop(f, None)
     if isinstance(study.get("classification"), dict):
         study["classification"].pop("topics", None)             # platform-assigned (§3.1)
-    for c in out.get("claims") or []:
-        if isinstance(c, dict):
-            c.pop("verifiability", None)                        # computed by the platform (§5)
-            c.pop("verifiability_flags", None)
     entry["based_on"] = based_on
     return out, based_on
 

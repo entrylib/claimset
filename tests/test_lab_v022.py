@@ -100,7 +100,7 @@ class TestEstimationPlans(ExportCase):
         pl = self.estimation(estimands=dict(ESTIMANDS, gone={"variable": "coverage"}))
         self.run_("0.08", "monthly", plan=pl)
         out = export(self.lab)
-        c = next(c for c in out["draft"]["claims"] if c.get("planning") == "planned_estimate")
+        c = next(c for c in out["draft"]["claims"] if "estimate" in c)
         self.assertEqual(c["estimate"]["lab_plan"], pl)
         self.assertEqual(c["estimate"]["not_obtained"], ["gone"])
         self.assertNotIn("hypothesis", c)
@@ -111,7 +111,6 @@ class TestEstimationPlans(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["role"] = "principal"
         c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None, "conditions": []}
         c["scope"] = {"conditions": ["monthly series"]}
         draft["study"]["contributions"] = [c["id"]]

@@ -10,7 +10,7 @@ in a folder. The claimset itself holds no address.
 
 import re
 
-from .validate import entry_of, study_of
+from .validate import claim_limitations, claim_warrants, entry_of, study_of, with_derived_values
 from .render import (_artefact, _claim, _corrections, _declarations, _definition, _evidence, _key, _keyed,
                      _is_assumption, _join, _limitation, _open_question, _s, _warrant, inherited_assumptions, key_labels)
 
@@ -33,6 +33,7 @@ class _Claimset:
     """The claimset, indexed for the views."""
 
     def __init__(self, doc, base="", whole=None):
+        doc = with_derived_values(doc)          # each value where a reader of every version finds it
         self.doc, self.base = doc, base or ""
         self.whole = whole or f"{self.base}claimset.txt"
         self.study, self.entry = study_of(doc), entry_of(doc)
@@ -309,8 +310,7 @@ def claim_view(doc, claim_id, base="", whole=None):
                  list(x.get("assumptions") or []) + list(inherited_assumptions(x, P.defs, P.evid))]
         if users:
             out += ["", "CLAIMS RESTING ON IT: " + " · ".join(_label(P, k) for k in users)]
-    lims = [x for x in c.get("limitations") or [] if x in P.lims]
-    lims += [k for k, x in P.lims.items() if claim_id in (x.get("affects") or []) and k not in lims]
+    lims = [x for x in claim_limitations(P.doc, c) if x in P.lims]
     if lims:
         out += ["", "LIMITATIONS"]
         out += [line for k in lims for line in _limitation(P.lims[k])]
@@ -333,8 +333,7 @@ def claim_view(doc, claim_id, base="", whole=None):
     arts = [a for a in dict.fromkeys(arts + P.ids_in_text(*_text_of_claim(c))) if a in P.arts]
     if arts:
         out += ["", "ARTEFACTS"] + [line for a in arts for line in _art(P.arts[a])]
-    w = c.get("warrant")
-    if isinstance(w, str) and w in P.warrants:
+    for w in (w for w in claim_warrants(c) if w in P.warrants):
         out += ["", "WARRANT"] + _warrant(P.warrants[w])
     refs = [s.get("reference") for s in c.get("support") or [] if isinstance(s, dict) and s.get("reference") in P.refs]
     refs += [r.get("reference") for r in c.get("relations") or [] if isinstance(r, dict) and r.get("reference") in P.refs]

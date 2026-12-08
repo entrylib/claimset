@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.lab import core  # noqa: E402
 from claimset.validate import ENUM, validate  # noqa: E402
 
@@ -32,7 +33,7 @@ def with_term(kind, in_setup):
     d = copy.deepcopy(NATIVE)
     d["definitions"].append({"id": "D9", "term": "the thing", "kind": kind, "definition": "A thing the study names.",
                              "identifiers": [NEW.get(kind, "wikidata:Q42")]})
-    c = next(c for c in d["claims"] if c["role"] == "principal")
+    c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
     c["about"]["conditions"] = list(c["about"].get("conditions") or []) + ["D9"]
     c["statement"] = c["statement"].rstrip(".") + ", for [[D9:the thing]]."
     if in_setup:

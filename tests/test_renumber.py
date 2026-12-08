@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from claimset import validate as _cv  # noqa: E402
 from claimset.renumber import default_order, published, renumber  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
@@ -35,7 +36,7 @@ class TestRenumber(unittest.TestCase):
         out, mapping = renumber(self.scrambled())
         ids = [c["id"] for c in out["claims"]]
         self.assertEqual(ids, [f"C{n}" for n in range(1, len(ids) + 1)])
-        kinds = [0 if c["role"] == "principal" else 3 if any(s.get("kind") == "assumption" for s in c["support"])
+        kinds = [0 if _cv.claim_role(out, c) == "principal" else 3 if any(s.get("kind") == "assumption" for s in c["support"])
                  else 1 for c in out["claims"]]
         self.assertEqual(kinds, sorted(kinds))
 
@@ -53,7 +54,7 @@ class TestRenumber(unittest.TestCase):
                          "columns": [{"variable": "D1", "conditions": {"D9": "origin 1"}}],
                          "rows": [{"id": "r1", "label": ["D2"], "values": [0.08]}]}]
         e1["results"] = [{"id": "R1", "variable": "D1", "value": "D9", "conditions": {"D9": "D9"}}]
-        principal = next(c for c in d["claims"] if c["role"] == "principal")
+        principal = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
         other = next(c for c in d["claims"] if c is not principal)
         principal["relations"] = [{"type": "refines", "target": other["id"], "id_type": "local"}]
         out, mapping = renumber(d)
@@ -62,7 +63,7 @@ class TestRenumber(unittest.TestCase):
         self.assertEqual(e1["tables"][0]["columns"][0]["conditions"], {"D5": "origin 1"})
         self.assertEqual(e1["results"][0]["conditions"], {"D5": "D5"})
         self.assertEqual(e1["results"][0]["value"], "D5")
-        rel = next(c for c in out["claims"] if c["role"] == "principal")["relations"][0]
+        rel = next(c for c in out["claims"] if _cv.claim_role(out, c) == "principal")["relations"][0]
         self.assertEqual(rel["target"], mapping[other["id"]])
 
     def test_ids_named_in_texts_are_rewritten(self):
@@ -147,13 +148,15 @@ class TestOrders(unittest.TestCase):
                                  text=True, cwd=ROOT, env=env)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("order: sections (the default for a claimset with sections)", res.stdout)
-            self.assertEqual(json.loads(f.read_text())["claims"][0]["role"], "secondary")
+            got = json.loads(f.read_text())
+            self.assertEqual(_cv.claim_role(got, got["claims"][0]), "secondary")
             f.write_text(json.dumps(self.d), encoding="utf-8")
             res = subprocess.run([sys.executable, "-m", "claimset", "renumber", "--order", "role", str(f)],
                                  capture_output=True, text=True, cwd=ROOT, env=env)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("order: role\n", res.stdout)
-            self.assertEqual(json.loads(f.read_text())["claims"][0]["role"], "principal")
+            got = json.loads(f.read_text())
+            self.assertEqual(_cv.claim_role(got, got["claims"][0]), "principal")
 
 
 if __name__ == "__main__":

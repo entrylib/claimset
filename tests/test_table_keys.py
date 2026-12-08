@@ -70,7 +70,7 @@ class TestKey(unittest.TestCase):
         r["variable"], r["conditions"] = "D1", {"D2": "D3", "series": "M1 series 47"}
         text = render(d)
         self.assertIn("  E1.R1 D1 = 0.08", text)
-        line = text.split("  E1.R1 ")[1].splitlines()[1]
+        line = next(x for x in text.split("  E1.R1 ")[1].splitlines() if x.startswith("  key:"))   # under E1's results
         self.assertEqual(line, "  key: D1 MASE; D2 method M; D3 seasonal naive method")
 
     def test_no_key_without_identifiers(self):
