@@ -30,8 +30,8 @@ Only what is mechanical is changed:
 - v0.47: the object `paper` is split into `study` and `entry` (§3.1): the entry's identifier, version, history,
   status and date go into `entry`, everything else into `study`; `paper.study` becomes `study.lab_study`, and
   `exploration.covers.other_papers` becomes `other_claimsets`;
-- v0.48: nothing changes but the version; a claim's `stage`, a hypothesis's `basis` and `exploration.stages` are
-  new and optional (§3.3.3, §3.1.1);
+- v0.48: nothing changes but the version; a hypothesis's `basis` and `exploration.stages` are new and optional
+  (§3.3.3, §3.1.1);
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
