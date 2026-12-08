@@ -5,6 +5,12 @@ claimset cites what an entry states instead of restating it (claimset spec §3.1
                        -> [{target, name, statement, entry_title, score, url}]: the claims of the entries' current
                           versions that EntryLib's public search (GET /api/search/claims) finds for the words, best
                           match first, each by its versioned ID; `score` is the claim's Support score there, or None
+    search_entries(words, …)
+                       -> [{target, title, status, date, principal_claims, url}]: the entries whose current versions
+                          match (GET /api/search/entries), each by its versioned ID (entrylib:2026.000013@v6)
+    search_definitions(words, …)
+                       -> [{target, term, definition, symbol, short, entry_title, url}]: the definitions of the
+                          entries' current versions that match (GET /api/search/definitions), each by its versioned ID
     try_search(words, …) -> (results, None), or ([], why) when EntryLib cannot be reached: for searches a tool runs
                           on its own (lab record §5.4), which never stop the work
     fetch_cited(target, portal=None)
@@ -52,22 +58,60 @@ def search(words, portal=None, limit=10, scores=True):
     words = " ".join(str(words or "").split())
     if not words:
         return []
-    query = urllib.parse.urlencode({"q": words, "limit": max(1, min(int(limit), 50))})
-    try:
-        found = _request("GET", f"{base}/api/search/claims?{query}")
-    except SubmitError as exc:
-        raise _fail("search", base, exc) from None
+    found = _get(base, "claims", words, limit)
     score_of = None
     if scores:
         from .score import published_scores
         score_of = published_scores(base)
     out = []
-    for r in found.get("results") or []:
-        if not isinstance(r, dict) or not isinstance(r.get("id"), str):
-            continue
+    for r in found:
         out.append({"target": r["id"], "name": _name(r), "statement": r.get("statement"),
                     "entry_title": r.get("entry_title"), "score": score_of(r["id"]) if score_of else None,
                     "url": r.get("bundle") or r.get("url")})
+    return out
+
+
+def _get(base, route, words, limit):
+    """GET one of EntryLib's search routes for `words`: its results (dicts), or SearchError."""
+    query = urllib.parse.urlencode({"q": words, "limit": max(1, min(int(limit), 50))})
+    try:
+        found = _request("GET", f"{base}/api/search/{route}?{query}")
+    except SubmitError as exc:
+        raise _fail("search", base, exc) from None
+    return [r for r in found.get("results") or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+
+
+def search_entries(words, portal=None, limit=10):
+    """The entries EntryLib's search finds for `words` (the same syntax as `search`), best first, at most `limit`: each
+    by its current version's versioned ID (`target`), with its title, status, date, principal claims ({id, statement})
+    and the address of its file. Raises SearchError when EntryLib cannot be reached."""
+    words = " ".join(str(words or "").split())
+    if not words:
+        return []
+    out = []
+    for r in _get(portal_url(portal), "entries", words, limit):
+        version = r.get("version")
+        target = f"{r['id']}@v{version}" if isinstance(version, int) and "@" not in r["id"] else r["id"]
+        out.append({"target": target, "title": r.get("title"), "status": r.get("status"), "date": r.get("date"),
+                    "principal_claims": [c for c in r.get("principal_claims") or [] if isinstance(c, dict)],
+                    "url": r.get("url")})
+    return out
+
+
+def search_definitions(words, portal=None, limit=10):
+    """The definitions EntryLib's search finds for `words` (term first, then symbol and short name, then the
+    definition), best first, at most `limit`: each by its versioned ID (`target`, entrylib:2026.000013@v6#D5), as
+    published, with its entry's title and the address of its page. Raises SearchError when EntryLib cannot be reached
+    or does not search definitions."""
+    words = " ".join(str(words or "").split())
+    if not words:
+        return []
+    out = []
+    for r in _get(portal_url(portal), "definitions", words, limit):
+        item = {"target": r["id"]}
+        item.update({k: r[k] for k in ("term", "definition", "symbol", "short") if isinstance(r.get(k), str)})
+        item.update({"entry_title": r.get("entry_title"), "url": r.get("page") or r.get("url")})
+        out.append(item)
     return out
 
 
@@ -131,13 +175,20 @@ def nearby(text, portal=None, limit=5):
 
 def definitions_of(term, portal=None, limit=5):
     """(results, query, why): the definitions of `term` (the same words, case aside) that entries publish, each
-    {target, term, definition}, found through the claims that use them (EntryLib searches claims; a claim's bundle
-    carries the definitions it uses). `why` says why EntryLib could not be searched, else None."""
+    {target, term, definition}: by EntryLib's definition search, or, where the platform has none, through the claims
+    that use them (a claim's bundle carries the definitions it uses). `why` says why EntryLib could not be searched,
+    else None."""
     term = " ".join(str(term or "").split())
     if not term:
         return [], None, None
     base = portal_url(portal)
     query = f'"{term}"'
+    try:
+        found = search_definitions(query, base, limit=20)
+        return [{k: r[k] for k in ("target", "term", "definition") if k in r} for r in found
+                if str(r.get("term") or "").casefold() == term.casefold()][:limit], query, None
+    except SearchError:
+        pass                                        # a platform without definition search: through the claims
     try:
         found = _request("GET", f"{base}/api/search/claims?{urllib.parse.urlencode({'q': query, 'limit': 10})}")
     except SubmitError as exc:
@@ -256,6 +307,41 @@ def fetch_cited(target, portal=None):
     out = {"target": target}
     out.update({k: d[k] for k in ("term", "definition", "symbol", "short") if isinstance(d.get(k), str)})
     return out
+
+
+def describe_entries(results, words=""):
+    """The results as `claimset search --entries` prints them: each entry's versioned ID, title and principal claims."""
+    if not results:
+        return f"EntryLib has no published entry matching \"{words}\". Try other words, or search its claims."
+    lines = [f"{len(results)} entr{'ies' if len(results) != 1 else 'y'} published on EntryLib matching \"{words}\", "
+             f"best first. Read one with its reading view (the address below, .txt for .json); cite its claims by "
+             f"their versioned IDs (claimset search \"…\" finds them)."]
+    for r in results:
+        status = f" ({r['status']})" if r.get("status") and r["status"] != "published" else ""
+        lines += ["", f"{r['target']}{status}", f"  {' '.join(str(r.get('title') or '').split())}"]
+        for c in r.get("principal_claims") or []:
+            text = " ".join(str(c.get("statement") or "").split())
+            lines.append(f"  {c.get('id')}: {text[:200]}{'…' if len(text) > 200 else ''}")
+        if r.get("url"):
+            lines.append(f"  {r['url']}")
+    return "\n".join(lines)
+
+
+def describe_definitions(results, words=""):
+    """The results as `claimset search --definitions` prints them: each definition's versioned ID, term and words."""
+    if not results:
+        return (f"EntryLib has no published definition matching \"{words}\". Define the term in the claimset; a "
+                f"search that finds nothing is still worth recording.")
+    lines = [f"{len(results)} definition{'s' if len(results) != 1 else ''} published on EntryLib matching "
+             f"\"{words}\", best first. If one means what the study means, cite it (claimset search --cite <ID>, "
+             f"then cited_definitions, marked [[<year>.<number>@v<n>#D<n>:term]]) instead of defining it again."]
+    for r in results:
+        symbol = f" {r['symbol']}" if r.get("symbol") else ""
+        lines += ["", f"{r['target']} \"{r.get('term')}\"{symbol}",
+                  f"  {' '.join(str(r.get('definition') or '').split())}"]
+        if r.get("entry_title"):
+            lines.append(f"  in: {' '.join(str(r['entry_title']).split())}")
+    return "\n".join(lines)
 
 
 def describe(results, words=""):

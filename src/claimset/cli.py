@@ -461,13 +461,19 @@ def _cmd_search(args):
         if not words.strip():
             print("error: give the words to search for, or --cite <versioned ID>", file=sys.stderr)
             return 2
-        found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+        if args.entries:
+            found, describe = _search.search_entries(words, args.portal, args.limit), _search.describe_entries
+        elif args.definitions:
+            found, describe = _search.search_definitions(words, args.portal, args.limit), _search.describe_definitions
+        else:
+            found = _search.search(words, args.portal, args.limit, scores=not args.no_scores)
+            describe = _search.describe
     except (_search.SearchError, SubmitError) as exc:
         print(json.dumps({"error": str(exc)}, indent=1) if args.json else f"ERROR: {exc}",
               file=sys.stdout if args.json else sys.stderr)
         return 2
     print(json.dumps({"query": words, "results": found}, indent=1, ensure_ascii=False) if args.json
-          else _search.describe(found, words))
+          else describe(found, words))
     return 0
 
 
@@ -573,13 +579,20 @@ def build_parser():
     sc.set_defaults(func=_cmd_score)
 
     se = sub.add_parser("search", help="the claims published on EntryLib that match some words, each by its versioned "
-                                       "ID with its name, statement and score: search before stating a claim, and "
-                                       "cite what an entry states instead of restating it (spec §3.15)")
+                                       "ID with its name, statement and score (or, with --entries or --definitions, "
+                                       "the entries or their definitions): search before stating a claim or defining "
+                                       "a term, and cite what an entry states instead of restating it (spec §3.15)")
     se.add_argument("words", nargs="*", help="what to search for: words, \"a phrase\", or, -word")
     se.add_argument("--cite", metavar="ID", help="instead of searching: the cited_claims or cited_definitions entry "
                                                  "for a versioned ID (entrylib:2026.000013@v6#C4 or …#D5), its words "
                                                  "copied from that version")
-    se.add_argument("--limit", type=int, default=10, help="at most this many claims (default 10, at most 50)")
+    what = se.add_mutually_exclusive_group()
+    what.add_argument("--entries", action="store_true", help="search the entries instead of their claims: each by its "
+                                                              "versioned ID, with its title and principal claims")
+    what.add_argument("--definitions", action="store_true", help="search the entries' definitions instead of their "
+                                                                  "claims: each by its versioned ID (…#D5), to cite "
+                                                                  "one instead of defining the term again")
+    se.add_argument("--limit", type=int, default=10, help="at most this many results (default 10, at most 50)")
     se.add_argument("--no-scores", action="store_true", help="do not read the claims' scores")
     se.add_argument("--portal", help="the platform searched (default: $CLAIMSET_PORTAL, else https://entrylib.org)")
     se.add_argument("--json", action="store_true", help="the results as JSON")
