@@ -311,6 +311,6 @@ def export(exp):
         exp.ext_block(exp.study_object(), NAME).update(block)
     used = bool(block or refs or any(NAME in (c.get("ext") or {}) for c in exp.claims))
     if used:
-        exp.todo("ext.review", "review: check each claim's ext.review.kind (summary or recommendation), and relate "
-                               "each work that disagrees with a claim by a relation contradicts (review 0.2 §1.2)")
+        exp.todo("ext.review", "review: check each claim's ext.review.kind (summary or recommendation), and add "
+                               "contested_by for works that disagree with a claim")
     return used

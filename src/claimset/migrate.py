@@ -50,8 +50,7 @@ Only what is mechanical is changed:
   `lab_plan`;
 - v0.49: the blocks of review 0.1 and qualitative 0.1, retired for new files (rule 129), become blocks of 0.2
   (`review_v0_2`, `qualitative_v0_2`), each fact written once: an extract moves into the `cited` support entry whose
-  reference and locator it repeated; a work a claim was `contested_by` becomes a relation `contradicts`, listed for
-  the writer to check, since 0.1 listed works that qualify a claim in the same list; a reference's `artefact` is the
+  reference and locator it repeated (a claim's `contested_by` is kept as written); a reference's `artefact` is the
   artefact that names it; `flow.identified` is dropped when it is the searches' results summed; a claim's `counts`
   move to its plan, whose test no longer writes the quantities they give. A value that disagrees with what 0.2
   derives is kept and listed;
@@ -336,7 +335,7 @@ def review_v0_2(out, done, todo):
     """v0.49 (review 0.2, spec/extensions/review-v0.2.md): the blocks of review 0.1 become blocks of 0.2, each fact
     written once. A claim's extracts move into the cited support entries they quote (the entry with the extract's
     reference and locator; one is added when the claim cites the work at that locator nowhere, and the writer is told);
-    `contested_by` becomes relations `contradicts`, each listed for the writer to check; a reference's `artefact` is
+    `contested_by` is kept as written; a reference's `artefact` is
     dropped once the artefact names the reference (set when it names none; kept and listed when it names another);
     `flow.identified` is dropped when it is the searches' results summed (kept and listed otherwise)."""
     if as_dict(out.get("extensions")).get("review") != "0.1":
@@ -347,7 +346,6 @@ def review_v0_2(out, done, todo):
 
 def review_blocks(out, done, todo):
     """The moves of review_v0_2, which lab export also makes on the blocks it writes (lab record §9)."""
-    from .validate import AUTHOR_NOVELTY, is_published, relation_novelty
     refs = {r.get("id"): r for r in as_list(out.get("references")) if isinstance(r, dict)}
     arts = {a.get("id"): a for a in as_list(out.get("artefacts")) if isinstance(a, dict)}
     for rid, r in refs.items():
@@ -416,50 +414,6 @@ def review_blocks(out, done, todo):
                 block["extracts"] = kept
             else:
                 del block["extracts"]
-        if isinstance(block.get("contested_by"), list):
-            kept = []
-            for i, x in enumerate(block["contested_by"]):
-                where = f"claims:{cid}.ext.review.contested_by[{i}]"
-                rid = as_dict(x).get("reference")
-                if not isinstance(rid, str):
-                    kept.append(x)
-                    todo.append(f"{where}: name the work as a relation of the claim (§3.7, review 0.2 §1.2)")
-                    continue
-                rels = c.setdefault("relations", []) if isinstance(c.get("relations", []), list) else None
-                if rels is None:
-                    kept.append(x)
-                    continue
-                note = as_dict(x).get("note")
-                if any(isinstance(r, dict) and r.get("reference") == rid and r.get("type") == "contradicts"
-                       for r in rels):
-                    done.append(f"{where} removed: the claim's relation contradicts {rid} says it")
-                    continue
-                rel = {"type": "contradicts", "reference": rid}
-                if isinstance(note, str) and note.strip():
-                    rel["note"] = note
-                rels.append(rel)
-                done.append(f"{where} -> relations: contradicts {rid}")
-                todo.append(f"claims:{cid}: contested_by {rid} became the relation contradicts {rid}"
-                            + (f" (\"{note.strip()}\")" if isinstance(note, str) and note.strip() else "")
-                            + ". Check it: contradicts says that the work states the opposite of the claim, and makes "
-                              "the claim a refutation of it (§3.7). Review 0.1 listed works that qualify a claim in "
-                              "the same list: if this work states only an exception or a boundary of the claim, say "
-                              "the boundary in the claim's scope or a limitation, and relate the work by what the "
-                              "claim is to it (refines, supports), not by qualifies, which says that the claim "
-                              "qualifies the work (review 0.2 §1.2)")
-            if kept:
-                block["contested_by"] = kept
-            else:
-                del block["contested_by"]
-            given = relation_novelty(c)
-            if given is not None and c.get("novelty") in AUTHOR_NOVELTY:
-                was = c["novelty"]
-                if is_published(out):
-                    c["novelty"] = given
-                else:
-                    del c["novelty"]
-                done.append(f"claims:{cid}: novelty {was} " + (f"-> {given}" if is_published(out) else "removed")
-                            + f" (its relations make it a {given}, §3.7)")
         _drop_empty_block(c, "review")
     study = study_of(out)
     block = as_dict(as_dict(study.get("ext")).get("review"))

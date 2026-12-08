@@ -5728,7 +5728,7 @@ def with_derived_values(doc, validating=False):
     `converted_from.converter`, the corrections in `converted_from.corrections` or `published_as.corrections`, and
     each observation's unit when its variable's definition gives one, and what an extension's version derives that
     its earlier version wrote, where that version wrote it (from v0.49: review 0.2's extracts on the claim, each with
-    its support entry's reference and locator, a claim's contested_by, a reference's artefact, flow.identified;
+    its support entry's reference and locator, a reference's artefact, flow.identified;
     qualitative 0.2's counts on each claim of the plan, and the quantities they give in the claim's test). A file of
     an earlier version is copied as it is. `validating`: the view the validator's rules read: the removed fields left out (rule 118 reports them), and
     the corrections and units where v0.48 writes them (rules 119, 120).
@@ -6659,8 +6659,8 @@ def review_extracts(doc, c):
 
 
 def review_contested_by(doc, c):
-    """The works that state the opposite of a claim (review extension), [{reference, note}]. Review 0.1: the claim's
-    `ext.review.contested_by`; 0.2: its relations `contradicts` to a reference (§3.7)."""
+    """The works that state the opposite of a claim or qualify it (review extension), [{reference, note}]: the
+    claim's `ext.review.contested_by`, in review 0.1 and 0.2 alike."""
     return _reader("review", "contested_by")(doc, c)
 
 

@@ -236,7 +236,13 @@
       "provenance": "author_stated",
       "ext": {
         "review": {
-          "kind": "summary"
+          "kind": "summary",
+          "contested_by": [
+            {
+              "reference": "B1",
+              "note": "Prefers a scale-dependent measure for this comparison."
+            }
+          ]
         }
       }
     }

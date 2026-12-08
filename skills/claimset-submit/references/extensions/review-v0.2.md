@@ -2,20 +2,20 @@
 
 Status: working draft · Date: 2026-12-08 · Supersedes 0.1 (`review-v0.1.md`) for claimsets of v0.49 and later · Core: claimset v0.49 and later; lab record v0.22 and later · Name in files: `review`
 
-A review draws its claims from the literature: it searches for works, screens what it finds, reads what it includes, and states what those works establish, as a summary or as a recommendation for practice. The core already holds what every claimset shares: references, `cited` support with a locator, relations to other works, captured sources and quoted excerpts (claimset §3.7, §3.13, §4; lab record §5.20). This extension adds what a reader of a review needs to judge it:
+A review draws its claims from the literature: it searches for works, screens what it finds, reads what it includes, and states what those works establish, as a summary or as a recommendation for practice. The core already holds what every claimset shares: references, `cited` support with a locator, captured sources and quoted excerpts (claimset §3.7, §3.13, §4; lab record §5.20). This extension adds what a reader of a review needs to judge it:
 
 - how the literature was found: the protocol, the searches and the counts of what was screened (after PRISMA 2020);
 - how much of each cited work was read, and in which version, so that a claim resting on abstracts can be told from one resting on full texts;
-- the passages each claim rests on, quoted, so that a reader can check a claim against its sources without retracing the reading.
+- the passages each claim rests on, quoted, so that a reader can check a claim against its sources without retracing the reading;
+- the works that disagree with a claim, found by searching for them and not only for works that confirm it.
 
 Version 0.2 covers every review, narrative or systematic. Risk of bias, certainty of evidence and meta-analysis, which only systematic reviews need, are for later versions (`candidates.md`, §3.1).
 
 ## Changes since 0.1
 
-Version 0.1 wrote four facts twice: once in its own blocks and once in the core. Two places to update for one change make files harder to write and to check (claimset §2.6, *each fact is written once*). Version 0.2 keeps each fact in the core, where every reader finds it, and writes in its blocks only what the core does not say.
+Version 0.1 wrote three facts twice: once in its own blocks and once in the core. Two places to update for one change make files harder to write and to check (claimset §2.6, *each fact is written once*). Version 0.2 keeps each fact in the core, where every reader finds it, and writes in its blocks only what the core does not say.
 
-- **An extract is a passage of a citation** (§1.2). In 0.1 an extract gave the `reference` and `locator` of the claim's `cited` support entry it quoted, a second time. In 0.2 an extract is on that support entry, in the entry's own `review` block (claimset v0.49 §2.7 lets a support entry carry blocks): the entry says which work and where in it, the extract only the passage. A claim's block keeps `kind` alone.
-- **Works that disagree are relations** (§1.2). In 0.1 a claim listed them in `contested_by`, `{reference, note}`, which restated a relation of the core (claimset §3.7): `{type, reference, note}`, the note saying what the work states. In 0.2 they are the claim's relations.
+- **An extract is a passage of a citation** (§1.2). In 0.1 an extract gave the `reference` and `locator` of the claim's `cited` support entry it quoted, a second time. In 0.2 an extract is on that support entry, in the entry's own `review` block (claimset v0.49 §2.7 lets a support entry carry blocks): the entry says which work and where in it, the extract only the passage. A claim's block keeps `kind` and `contested_by`, unchanged.
 - **The copy that was read is named by the artefact** (§1.1). In 0.1 a reference named the artefact holding the copy that was read (`artefact`), and that artefact named the reference (`reference`, with the copy's hash, claimset §3.13). In 0.2 only the artefact names it.
 - **`identified` is the sum of the searches' results** (§1.3). When the searches are recorded, `flow.identified` is not written; it is written only by a review that gives no searches.
 - New rules review.6 (what 0.2 no longer writes) and review.7 (0.2 is for claimsets of v0.49 and later). `claimset migrate` converts a claimset's blocks from 0.1 to 0.2 when it brings the file to v0.49. From claimset v0.49 a claimset that uses the extension declares 0.2 (claimset rule 129); a file of v0.48 or earlier keeps 0.1, valid for good (claimset §2.6).
@@ -46,18 +46,18 @@ The captured copy that was read, when there is one, is the artefact that names t
               "ext": {"review": {"extracts": [
                 {"exact": "the squared error scoring function is consistent for the mean",
                  "artefact": "A1", "start": 74674, "end": 74736, "lab_event": "XT3"}]}}}],
- "relations": [{"type": "contradicts", "reference": "B21",
-                "note": "Argues that AUPRC is not generally preferable under class imbalance."}],
- "ext": {"review": {"kind": "recommendation"}}}
+ "ext": {"review": {"kind": "recommendation",
+                    "contested_by": [{"reference": "B21",
+                                      "note": "Argues that AUPRC is not generally preferable under class imbalance."}]}}}
 ```
 
 - On the claim, `kind`: `summary` (the claim states what the cited works establish) or `recommendation` (it turns what they establish into a rule of practice). The core's novelty still applies (claimset §3.7): a review's claim is a `synthesis`, stating what the works it cites establish, which are its evidence, with no `extends` relation; a rule that goes beyond what its sources state is an `extension` of the work it carries further.
 - On a `cited` support entry of the claim, `extracts`: the passages of the cited work, at the entry's locator, that the claim rests on. The support entry names the work (`reference`) and where in it, in the version read (`locator`, §1.1); an extract does not repeat them. Each extract is `{exact, prefix, suffix, start, end, artefact, text, lab_event}`:
   - `exact`: the passage, verbatim, from the captured copy `artefact` (with `prefix`, `suffix`, `start` and `end` as a W3C Web Annotation text-quote selector, as `claimset lab quote` gives them); or `text`: the passage as read where no copy was captured (an abstract on a publisher's page). One of the two is required;
   - `lab_event`: the extract it comes from in the lab record (§2.4).
-- **Works that disagree** with a claim are its relations to them (claimset §3.7), each with a `note` saying in one sentence what the work states. A work that states the opposite of the claim is related by `contradicts`; the claim is then a refutation of it (claimset §3.7, *The relations give the novelty*): the review holds that the work is wrong on this point. A work that states only an exception, a boundary or a condition of the claim does not state its opposite: say the boundary in the claim's `scope`, or in a limitation that cites the work (`[[B22:…]]`), and relate the work by what the claim is to it (`supports`, `refines`). A relation `qualifies` to the work says the reverse: that the claim states an exception or a boundary of the work.
+- On the claim, `contested_by`: works that state the opposite of the claim, or qualify it: `{reference, note}`, the note saying in one sentence what the work states. It is not a relation of the core (claimset §3.7): a relation goes from the claim to the work, and `contradicts` makes the claim a refutation of the work, which a review's summary of the literature, noting the works that disagree, does not claim.
 
-Readers find a claim's extracts with the package's accessor `review_extracts(doc, claim)`, each with the `reference` and `locator` of its support entry as 0.1 gave them, and the works that contradict a claim with `review_contested_by(doc, claim)`; both read files of 0.1 and 0.2.
+Readers find a claim's extracts with the package's accessor `review_extracts(doc, claim)`, each with the `reference` and `locator` of its support entry as 0.1 gave them, in files of 0.1 and 0.2; `review_contested_by(doc, claim)` gives its `contested_by`.
 
 ### 1.3 How the literature was found (on the study)
 
@@ -86,12 +86,12 @@ A review that records no searches is a reading of the works its authors knew: it
 
 ### 1.4 Rules
 
-review.1. A `review` block is on the study (only `protocol`, `searches`, `flow` and `flags`), a reference (only `read`, `version`, `checked_on`, `via` and `lab_event`), a claim (only `kind`) or a support entry of kind `cited` (only `extracts`).
+review.1. A `review` block is on the study (only `protocol`, `searches`, `flow` and `flags`), a reference (only `read`, `version`, `checked_on`, `via` and `lab_event`), a claim (only `kind` and `contested_by`) or a support entry of kind `cited` (only `extracts`).
 review.2. On a reference: `read` is `full_text`, `abstract` or `secondary`; `version` is one of §1.1; `checked_on` is a date `YYYY-MM-DD`; `via`, `lab_event` are non-empty text.
 review.3. `extracts` is a non-empty list; each extract has only the fields of §1.2 and a non-empty `exact` or `text`; `artefact`, when given, names an artefact of the file; `lab_event` is non-empty text; `start` and `end`, when given, are integers with `start < end`.
-review.4. `kind` is `summary` or `recommendation`.
+review.4. `kind` is `summary` or `recommendation`; `contested_by` is a non-empty list of `{reference, note}`, each naming a reference of the file, with a non-empty note.
 review.5. On the study: `protocol` has a non-empty list of `sources` and of `include`, and `exclude`, when given, is a list of texts; each search has a non-empty `source` and `query`, a `date` `YYYY-MM-DD` and a non-negative integer `results`; every count of `flow` is a non-negative integer (`excluded_full_text`: `{reason: count}`), and `included` ≤ `assessed` ≤ `screened` when they are given; `flags` are those of §1.3.
-review.6. What the core or other fields say is not written again (new in 0.2): an extract gives no `reference` or `locator` (its support entry gives them); a claim's block gives no `extracts` (they are on its `cited` support entries) and no `contested_by` (the claim's relations, claimset §3.7); a reference's block gives no `artefact` (the artefact names the reference); `flow` gives no `identified` when `searches` are given (their results summed). `claimset migrate` converts a block of 0.1.
+review.6. What the core or other fields say is not written again (new in 0.2): an extract gives no `reference` or `locator` (its support entry gives them); a claim's block gives no `extracts` (they are on its `cited` support entries); a reference's block gives no `artefact` (the artefact names the reference); `flow` gives no `identified` when `searches` are given (their results summed). `claimset migrate` converts a block of 0.1.
 review.7. Version 0.2 is declared by claimsets of v0.49 and later, whose core lets a support entry carry a block (new in 0.2).
 
 Warnings:

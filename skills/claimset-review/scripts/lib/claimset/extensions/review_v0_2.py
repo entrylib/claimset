@@ -27,13 +27,11 @@ KINDS = ("summary", "recommendation")
 FLAGS = ("searched_before_protocol", "protocol_changed_after_search")
 FIELDS = {"study": {"protocol", "searches", "flow", "flags"},
           "reference": {"read", "version", "checked_on", "via", "lab_event"},
-          "claim": {"kind"},
+          "claim": {"kind", "contested_by"},
           "support": {"extracts"}}
 EXTRACT_FIELDS = {"exact", "prefix", "suffix", "start", "end", "artefact", "text", "lab_event"}
 #: What 0.1 wrote that 0.2 does not (rule review.6): where, field -> where the fact is now.
-REMOVED = {"claim": {"extracts": "on the claim's cited support entries, each in the entry's own review block",
-                     "contested_by": "the claim's relations to those works (claimset §3.7), contradicts for a work "
-                                     "that states the opposite"},
+REMOVED = {"claim": {"extracts": "on the claim's cited support entries, each in the entry's own review block"},
            "reference": {"artefact": "the artefact holding the copy names the reference in its own reference "
                                      "(claimset §3.13)"},
            "extract": {"reference": "the support entry the extract is on names the work",
@@ -170,6 +168,16 @@ def check(blocks, doc, r):
             used = True
             if "kind" in block and block["kind"] not in KINDS:
                 r.err("review.4", f"{where}.kind", f"one of {', '.join(KINDS)}")
+            if "contested_by" in block:
+                cb = block["contested_by"]
+                if not isinstance(cb, list) or not cb:
+                    r.err("review.4", f"{where}.contested_by", "a non-empty list of {reference, note}")
+                    cb = []
+                for i, x in enumerate(cb):
+                    if not (isinstance(x, dict) and isinstance(x.get("reference"), str) and x["reference"] in refs
+                            and _text(x.get("note"))):
+                        r.err("review.4", f"{where}.contested_by[{i}]", "{reference, note}: a reference of the file "
+                                                                        "and a one-sentence note")
         elif typ == "support":
             used = True
             if obj.get("kind") != "cited":
@@ -298,20 +306,10 @@ def extracts(doc, c):
 
 
 def contested_by(doc, c):
-    """The works that state the opposite of a claim, as 0.1's `contested_by` gave them: [{reference, note}].
-    Version 0.1: as written; 0.2: the claim's relations `contradicts` to a reference (claimset §3.7), with their
-    notes."""
+    """The works that state the opposite of a claim or qualify it, [{reference, note}]: the claim's block's
+    `contested_by`, as written, in 0.1 and 0.2 alike (a copy; empty when there are none)."""
     import json
-    if _is_v0_1(doc):
-        return json.loads(json.dumps([x for x in _list(_dict(_block(c)).get("contested_by")) if isinstance(x, dict)]))
-    out = []
-    for rel in _list(_dict(c).get("relations")):
-        if isinstance(rel, dict) and rel.get("type") == "contradicts" and isinstance(rel.get("reference"), str):
-            item = {"reference": rel["reference"]}
-            if isinstance(rel.get("note"), str):
-                item["note"] = rel["note"]
-            out.append(item)
-    return out
+    return json.loads(json.dumps([x for x in _list(_dict(_block(c)).get("contested_by")) if isinstance(x, dict)]))
 
 
 def artefact_read(doc, reference_id):
@@ -351,21 +349,18 @@ def flow(doc):
 def derived(doc):
     """In place, a reader's view of a file of version 0.2 (validate.with_derived_values): each value 0.1 wrote and
     0.2 derives, where 0.1 wrote it, for readers written for 0.1: a claim's `extracts` (each with its support entry's
-    reference and locator) and `contested_by`, a reference's `artefact`, `flow.identified`. The blocks of 0.2 are
+    reference and locator), a reference's `artefact`, `flow.identified`. The blocks of 0.2 are
     kept as they are."""
     if _is_v0_1(doc):
         return doc
     for c in _list(doc.get("claims")):
         if not isinstance(c, dict) or not _has_block(c):
             continue
-        ex, cb = extracts(doc, c), contested_by(doc, c)
-        if ex or cb:
+        ex = extracts(doc, c)
+        if ex:
             block = c.setdefault("ext", {}).setdefault(NAME, {}) if isinstance(c.get("ext", {}), dict) else None
             if isinstance(block, dict):
-                if ex:
-                    block["extracts"] = ex
-                if cb:
-                    block["contested_by"] = cb
+                block["extracts"] = ex
     for x in _list(doc.get("references")):
         b = _block(x)
         if b is not None and "artefact" not in b:

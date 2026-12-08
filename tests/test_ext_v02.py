@@ -39,7 +39,8 @@ def cited(d):
 
 def review02():
     """The native example as a review of version 0.2: a reference read in full, the artefact holding the copy that
-    was read naming it, a cited support entry with its extract, a protocol, a search and a flow without identified."""
+    was read naming it, a cited support entry with its extract, a work that disagrees with the claim, a protocol, a
+    search and a flow without identified."""
     d = copy.deepcopy(NATIVE)
     d["extensions"] = {"review": "0.2"}
     d.setdefault("references", []).append({"id": "B90", "target": "10.1198/jasa.2011.r10138", "id_type": "doi",
@@ -52,7 +53,8 @@ def review02():
     c = target(d)
     c["support"].append({"kind": "cited", "reference": "B90", "locator": "Section 5",
                          "ext": {"review": {"extracts": [{"exact": QUOTE, "artefact": "A90"}]}}})
-    c["ext"] = {"review": {"kind": "summary"}}
+    c["ext"] = {"review": {"kind": "summary", "contested_by": [{"reference": "B1", "note": "Prefers a scale-dependent "
+                                                                                     "measure for this comparison."}]}}
     d["study"]["ext"] = {"review": {
         "protocol": {"sources": ["Google Scholar"], "include": ["methodological papers"]},
         "searches": [{"source": "Google Scholar", "query": "consistent scoring", "date": "2026-11-13", "results": 7},
@@ -130,10 +132,15 @@ class TestReview(unittest.TestCase):
         cited(d)["ext"]["review"]["extracts"] = [{"text": "Squared error is consistent for the mean."}]
         self.assertEqual(rules(validate(d)), [])
 
-    def test_rule_4_kind(self):
+    def test_rule_4_kind_and_contested_by(self):
         d = review02()
         target(d)["ext"]["review"]["kind"] = "opinion"
         self.assertEqual(rules(validate(d)), ["review.4"])
+        for broken in ([], [{"reference": "B99", "note": "n"}], [{"reference": "B1"}], [{"reference": "B1", "note": " "}],
+                       {"reference": "B1", "note": "n"}):
+            d = review02()
+            target(d)["ext"]["review"]["contested_by"] = broken
+            self.assertEqual(rules(validate(d)), ["review.4"], broken)
 
     def test_rule_5_protocol_searches_flow_flags(self):
         d = review02()
@@ -146,7 +153,6 @@ class TestReview(unittest.TestCase):
     def test_rule_6_what_0_1_wrote_twice(self):
         cases = [
             lambda d: target(d)["ext"]["review"].update(extracts=[{"reference": "B90", "exact": QUOTE}]),
-            lambda d: target(d)["ext"]["review"].update(contested_by=[{"reference": "B90"}]),
             lambda d: d["references"][-1]["ext"]["review"].update(artefact="A90"),
             lambda d: cited(d)["ext"]["review"]["extracts"][0].update(reference="B90"),
             lambda d: cited(d)["ext"]["review"]["extracts"][0].update(locator="Section 5"),
@@ -185,17 +191,14 @@ class TestReview(unittest.TestCase):
         target(d)["role"] = "principal"
         self.assertNotIn("review.w3", warnings(validate(d)))
 
-    def test_a_relation_contradicts_says_what_contested_by_said(self):
+    def test_contested_by_is_not_a_relation(self):
+        """Review 0.2 keeps contested_by (§1.2): it gives the claim no relation, so no novelty."""
         d = review02()
-        d["references"].append({"id": "B91", "target": "10.1/other", "id_type": "doi",
-                                "ext": {"review": {"read": "abstract"}}})
         c = target(d)
-        c["relations"] = [{"type": "contradicts", "reference": "B91", "note": "finds the opposite"}]
-        c.pop("novelty", None)
-        r = validate(d)
-        self.assertEqual(r.errors, [])
-        self.assertEqual(review_contested_by(d, c), [{"reference": "B91", "note": "finds the opposite"}])
-        self.assertEqual(with_derived_values(d)["claims"][d["claims"].index(c)]["novelty"], "refutation")
+        self.assertNotIn("relations", c)
+        view = with_derived_values(d)["claims"][d["claims"].index(c)]
+        self.assertNotEqual(view.get("novelty"), "refutation")
+        self.assertEqual(view["ext"]["review"]["contested_by"], c["ext"]["review"]["contested_by"])
 
 
 class TestQualitative(unittest.TestCase):
@@ -344,7 +347,8 @@ class TestAccessors(unittest.TestCase):
         c = target(d)
         self.assertEqual(review_extracts(d, c), [{"reference": "B90", "locator": "Section 5", "exact": QUOTE,
                                                   "artefact": "A90"}])
-        self.assertEqual(review_contested_by(d, c), [])
+        self.assertEqual(review_contested_by(d, c), c["ext"]["review"]["contested_by"])
+        self.assertEqual(review_contested_by(d, d["claims"][0]), [])                   # an assumption, no block
         self.assertEqual(review_artefact(d, "B90"), "A90")
         self.assertIsNone(review_artefact(d, "B1"))
         self.assertEqual(review_flow(d), {"identified": 12, "screened": 12, "excluded_screening": 10, "assessed": 2,
@@ -392,15 +396,16 @@ class TestMigrate(unittest.TestCase):
         c = target(out)
         self.assertEqual(cited(out)["ext"]["review"]["extracts"], [{"exact": QUOTE}])
         self.assertNotIn("extracts", c["ext"]["review"])
-        self.assertNotIn("contested_by", c["ext"]["review"])
-        self.assertIn({"type": "contradicts", "reference": "B91", "note": "finds the opposite"}, c["relations"])
+        self.assertEqual(c["ext"]["review"]["contested_by"], [{"reference": "B91", "note": "finds the opposite"}])
+        self.assertNotIn("relations", c)                              # kept as written: no relation is added
         self.assertNotIn("artefact", out["references"][-2]["ext"]["review"])
         self.assertEqual(next(a for a in out["artefacts"] if a["id"] == "A90")["reference"], "B90")
         self.assertNotIn("identified", out["study"]["ext"]["review"]["flow"])
         after = {"extracts": review_extracts(out, c), "contested_by": review_contested_by(out, c),
                  "artefact": review_artefact(out, "B90"), "flow": review_flow(out)}
         self.assertEqual(after, before)                              # the same facts, each written once
-        self.assertTrue(any("contradicts B91" in t and "refutation" in t for t in todo), todo)
+        self.assertFalse([t for t in todo if "contested_by" in t or "B91" in t], todo)
+        self.assertFalse([x for x in done if "contested_by" in x], done)
         self.assertTrue(any("extensions.review: 0.1 -> 0.2" in x for x in done), done)
         self.assertFalse([e for e in validate(out).errors if e["rule"].startswith(("review.", "129", "80"))],
                          validate(out).errors)
