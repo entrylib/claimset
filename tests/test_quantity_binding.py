@@ -1,6 +1,7 @@
 """What a computed test's quantities bind (claimset v0.41 §3.3.3, rules 91 and 92; v0.40 as amended on 2026-11-11,
 warnings 41 and 42): result entries and table cells, the outcome the rules give on them, and rebinding."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as V  # noqa: E402
 from claimset.lab import decision  # noqa: E402

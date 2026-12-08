@@ -1,3 +1,4 @@
+import os
 import copy
 import json
 import subprocess
@@ -8,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset.renumber import default_order, published, renumber  # noqa: E402

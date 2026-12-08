@@ -1,6 +1,7 @@
 """`claimset search`: the claims published on EntryLib that match some words, each by its versioned ID, and the
 cited_claims or cited_definitions entry of one ID (claimset spec §3.15). HTTP is stubbed: no test reaches the network."""
 
+import os
 import contextlib
 import io
 import json
@@ -11,6 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import search as S  # noqa: E402
 from claimset.cli import main  # noqa: E402

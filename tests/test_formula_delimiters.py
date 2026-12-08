@@ -1,6 +1,7 @@
 """Every dollar sign of a text opens or closes a formula (claimset v0.44 as amended on 2026-11-23, §8 rule 6, warning
 63): `$$$x$$$` or an unpaired `$` is set as text by every reader that sets mathematics, and nothing had warned."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import stray_dollar, validate  # noqa: E402
 

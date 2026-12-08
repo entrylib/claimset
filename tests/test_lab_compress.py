@@ -1,9 +1,11 @@
 """Large text outputs of a run are compressed when it ends, before they are hashed (lab record §5.9.1, step 4, as
 amended on 2026-11-13): 40 MB of a run's CSV tables had been committed to a study branch and pushed."""
 
+import os
 import gzip
 import sys
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import run as run_mod
 from claimset.lab.core import verify
 from claimset.lab.run import run_command

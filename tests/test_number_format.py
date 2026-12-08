@@ -2,6 +2,7 @@
 statements gave test-set sizes as 1,000 and 10,000 while its results held 1000 and 10000; the validator read
 "1,000" as two numbers, 1 and 000."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 from shapes import old_shape  # noqa: E402

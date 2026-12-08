@@ -1,8 +1,10 @@
 """Revision labels (lab record §4.3, as amended on 2026-11-15): a corrected event is named ROOT.Rk; every command
 accepts the label, a correction is printed with it, and an approval of an outdated plan revision is refused."""
 
+import os
 import unittest
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.core import Lab, LabError
 
 from test_lab import DECISION, TestCli, ticking_clock

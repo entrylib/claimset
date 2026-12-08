@@ -1,6 +1,7 @@
 """Warning 44 (v0.41 as amended on 2026-11-11, §8 rule 6): a formula too long for a sentence. (Kept here when the
 page view and its MathML left the package: it tests the validator.)"""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import validate as V  # noqa: E402
 from claimset.validate import formula_symbols  # noqa: E402
 

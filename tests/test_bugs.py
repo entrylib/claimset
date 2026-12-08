@@ -5,6 +5,7 @@ recommendation alone is not a sign of more than one claim (warning 22, erratum o
 list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
 2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08)."""
 
+import os
 import copy
 import json
 import sys
@@ -14,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as current  # noqa: E402
 from claimset.validate import validate  # noqa: E402

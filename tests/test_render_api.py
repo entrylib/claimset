@@ -1,6 +1,7 @@
 """The reading view's public helpers, for other views of a claimset to write values alike, and the page view's
 removal: how a claimset looks to people is a platform's (spec v0.41, as amended on 2026-11-12)."""
 
+import os
 import contextlib
 import io
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import render  # noqa: E402
 from claimset.cli import main  # noqa: E402

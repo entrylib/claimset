@@ -14,6 +14,7 @@ import json
 import os
 import unittest
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import validate as _cv  # noqa: E402
 from claimset import cli
 from claimset.lab.core import LabError, final_repeat, verify, void_decisions

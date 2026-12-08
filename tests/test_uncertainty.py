@@ -1,6 +1,7 @@
 """Typed uncertainty (spec v0.39 §3.4): rule 82, rule 47 as revised (a quantity's field), warnings 17 and 35, the
 reading view, and results with uncertainty in the lab record."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(ROOT / "tests"))
 
 from claimset import validate as _cv  # noqa: E402

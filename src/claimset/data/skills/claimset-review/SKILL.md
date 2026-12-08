@@ -87,7 +87,7 @@ Work claim by claim, principal claims first, then what they rest on. For each:
 
 Novelty is judged apart from credibility: a true claim is no less credible for being known, but a label that earlier work contradicts is a problem. For every claim that is not an assumption:
 
-1. **Search** for the closest earlier result: the platform's published claims first (they are single statements with scope and definitions, so they compare directly), then the claimset's own references, the works they cite and the works citing them, then literature databases, with queries built from the claim's statement, defined terms and scope.
+1. **Search** for the closest earlier result: the platform's published claims first (they are single statements with scope and definitions, so they compare directly; on EntryLib, its MCP tool `search_claims`, else `claimset search "<words>"`, else ask the human to search https://entrylib.org and paste the versioned IDs), and say which of these you used; then the claimset's own references, the works they cite and the works citing them, then literature databases, with queries built from the claim's statement, defined terms and scope.
 2. **Compare** the closest results with the claim, statement and scope: does an earlier result state this claim, under these conditions? For a `synthesis` (a claim stating what the works it cites establish), check the reverse: do those works state it, under these conditions? A synthesis that goes beyond its sources is an `extension` of the work it carries further, and one its sources do not support is a credibility problem, not a novelty one.
 3. **Record** what you found in the review's `novelty` list:
 

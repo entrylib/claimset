@@ -6,6 +6,7 @@ import os
 import unittest
 from unittest import mock
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import nextstep
 from claimset.lab.core import Lab
 
@@ -94,7 +95,14 @@ class TestCommandLine(TestCli):
         self.start()
         code, out, _ = self.run_cli("lab", "question", "Does X help?", "--by", "AC1")
         self.assertEqual((code, out), (0, "Q1"))                 # in exploration, the default (lab record v0.25)
-        self.assertTrue(self.hint.startswith("claimset: next: explore Q1"))
+        # first, who searches the wider literature: the person, the agent or both (lab record §5.3, review protocol)
+        self.assertTrue(self.hint.startswith("claimset: next: before exploring Q1, ask AC2 how the wider literature"),
+                        self.hint)
+        self.assertIn("claimset lab protocol --question Q1", self.hint)
+        code, out, _ = self.run_cli("lab", "protocol", "--question", "Q1", "--source", "EntryLib (by the tool)",
+                                    "--source", "Google Scholar (by AC2)", "--include", "studies of X", "--by", "AC1")
+        self.assertEqual(code, 0)
+        self.assertTrue(self.hint.startswith("claimset: next: explore Q1"), self.hint)
         self.assertIn("claimset lab stage Q1", self.hint)
         code, out, _ = self.run_cli("lab", "question", "How large is X's gain?", "--stage", "confirmation",
                                     "--by", "AC1")

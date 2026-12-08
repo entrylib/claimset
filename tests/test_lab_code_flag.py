@@ -3,12 +3,14 @@
 afterwards records a newer commit although no code changed. Only the record's own paths are left out of the
 comparison: its folder now and the folders its relocations moved it from; the code moved with it is code."""
 
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.core import Lab, plan_flags, verify
 
 from test_lab import DECISION, run_body, ticking_clock

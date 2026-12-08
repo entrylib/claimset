@@ -2,6 +2,7 @@
 the verifiability flag `support_material_withheld` (§5), and how the reading view, split views, claim bundles,
 renumbering, scoring and `claimset migrate` treat cited claims and definitions."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as V  # noqa: E402
 from claimset.claim import claim_bundle  # noqa: E402

@@ -3,6 +3,7 @@ planned estimate may fix a grid of values, one per setting, and report them all.
 estimands each named a variable without the conditions that pick one value: export reported them as not obtained,
 though the runs had given them all, and the validator refused that (study measure-rankings, plan PL1.R4)."""
 
+import os
 import copy
 import io
 import json
@@ -11,6 +12,7 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab.export import check, export
 from claimset.migrate import migrate
 from claimset.render import render

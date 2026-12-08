@@ -3,6 +3,7 @@
 A file under src/claimset/data that no package-data pattern names is left out of the wheel, so an installed
 package lacks it although the tests (run from the source tree) find it."""
 
+import os
 import fnmatch
 import re
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "claimset"
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import __version__  # noqa: E402
 

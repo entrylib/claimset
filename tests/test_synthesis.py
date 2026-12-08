@@ -1,6 +1,7 @@
 """Spec v0.43: novelty `synthesis`, a claim stating what earlier work establishes, as the paper reads it (rule 98);
 `claimset migrate` lists claims that extend the very work they cite."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402

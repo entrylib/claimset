@@ -1,6 +1,7 @@
 """Observation evidence (spec v0.39 §3.4, *Profile observation*; §4 `empirical_obs`): rule 89, rule 10 for the new
 support kind, warnings 37 and 8, and the reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402

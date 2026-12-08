@@ -2,12 +2,14 @@
 spec v0.8 §5.7.5-5.7.6). The fixture is a real study (tests/fixtures/adam-admissible-bounds/SOURCE.md); every
 check is shown to fire on it where expected, and not to fire on the valid examples."""
 
+import os
 import copy
 import json
 import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.lab.core import (Lab, State, duplicate_runs, plan_flags, plan_warnings, reproduced_results,
                                uncounted_exclusions, verify)

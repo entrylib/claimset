@@ -2,6 +2,7 @@
 summary (rule 102, warning 52), a definition's symbol (rule 103, warning 53), the results of a relation within the
 paper (rule 104), the longer paper summary (warning 45), and the reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402

@@ -349,9 +349,50 @@ def cmd_extension(args):
     return _write(args, "extension", {"name": args.name, "version": version})
 
 
+def _entrylib_search(args, text, kind="hypothesis"):
+    """Search EntryLib for what a hypothesis states (claims close to it) or a term names (its published definitions),
+    as it is recorded or drafted (§5.4, §5.19, L43), and say what was found: a claim or definition an entry publishes
+    is cited, not tested or defined again. Never stops the work: when EntryLib cannot be reached, the record says so.
+    `--searched-by-hand` records a person's search instead. $CLAIMSET_SEARCH=off turns the search off (no network, as
+    in tests): nothing is recorded."""
+    lab = _lab(args)
+    if getattr(args, "searched_by_hand", None):
+        return {"by": "person", "at": lab.clock(), "query": args.searched_by_hand, "matches": args.found or []}
+    if args.found:
+        raise LabError("schema", "--found goes with --searched-by-hand: the claims a person's search found")
+    from .. import search as _search
+    if _search.off():
+        return None
+    if kind == "term":
+        found, query, why = _search.definitions_of(text)
+    else:
+        found, query, why = _search.nearby(text)
+    if query is None:
+        return None
+    if why:
+        print(f"claimset: note: EntryLib could not be searched ({why.split('. ')[0]}); the record says so. Search "
+              f"it by hand (https://entrylib.org, or its MCP tool search_claims) and record that search: "
+              f"--searched-by-hand \"<words>\" --found <versioned IDs>", file=sys.stderr)
+        return {"by": "tool", "at": lab.clock(), "query": query, "unreachable": why.split(". ")[0][:300]}
+    if found:
+        what = "definition" if kind == "term" else "claim"
+        print(f"claimset: EntryLib publishes {len(found)} {what}{'s' if len(found) != 1 else ''} close to this. If "
+              f"one states it, cite it instead of {'defining' if kind == 'term' else 'testing'} it again (claimset "
+              f"lab capture --cite <ID>, then "
+              + ("name the source as the term's --source" if kind == "term"
+                 else "name the source as a premise in the status's evidence, or as the hypothesis's basis")
+              + f"); if one is close, say how yours differs:", file=sys.stderr)
+        for r in found:
+            words = r.get("definition") if kind == "term" else r.get("statement")
+            print(f"  {r['target']}  {' '.join(str(words or '').split())[:160]}", file=sys.stderr)
+    return {"by": "tool", "at": lab.clock(), "query": query, "matches": [r["target"] for r in found]}
+
+
 def cmd_term(args):
     body = {"term": args.term, "kind": args.kind, "definition": args.definition, "source": args.source,
             "broader": args.broader or None}
+    if not args.supersedes:
+        body["search"] = _entrylib_search(args, args.term, "term")
     if args.include or args.exclude or args.example:
         body["code"] = _clean({"include": args.include, "exclude": args.exclude, "examples": args.example or None})
     return _write(args, "term", _record_forms(args, "term", _clean(body)))
@@ -454,7 +495,8 @@ def cmd_hypothesis(args):
     about = _about_from_args(args)
     if about is not None:
         body["about"] = about
-    return _write(args, "hypothesis", body)
+    body["search"] = _entrylib_search(args, args.statement)
+    return _write(args, "hypothesis", _clean(body))
 
 
 def cmd_assume(args):
@@ -473,6 +515,22 @@ def cmd_capture(args):
     if args.private and args.public:
         raise LabError("schema", "capture: --private or --public, not both")
     vis = "private" if args.private else "public" if args.public else None
+    words = {k: getattr(args, k) for k in ("name", "statement", "term", "definition", "symbol", "short")
+             if getattr(args, k, None)}
+    if args.cite:
+        if args.file or args.fetch or args.supersedes:
+            raise LabError("schema", "capture --cite takes the versioned ID alone (and, without the network, the "
+                                     "words as published), no file")
+        event = _sources.cite(lab, by, args.cite, words=words or None)
+        _emit(args, event)
+        kind = "claim" if "#C" in args.cite else "definition"
+        print(f"claimset: next: {'name ' + event['id'] + ' as a premise of the hypothesis that rests on it (claimset lab status … --evidence ' + event['id'] + '), or as its basis (--basis literature --basis-ref ' + event['id'] + ')' if kind == 'claim' else 'record the term as the entry defines it: claimset lab term "<term>" --kind <kind> --source ' + event['id']}; "
+              f"export cites it as published, by its versioned ID", file=sys.stderr)
+        _auto_anchor(lab, event)
+        return 0
+    if words:
+        raise LabError("schema", "capture: --name, --statement, --term, --definition, --symbol and --short go with "
+                                 "--cite")
     if args.supersedes and not args.file and not args.fetch:
         rights = None
         if args.licence or args.terms or args.own:
@@ -1150,6 +1208,22 @@ def _check_export(lab, chosen, args):
     return 1 if found else 0
 
 
+def _compare_with_entrylib(out):
+    """At export (§9): search EntryLib for each claim and definition of the draft. What it publishes close to them
+    joins the completion list (cite it, or say how the claimset's differs); a claim the record holds no search for
+    (L43) and with nothing close is labelled no_prior_found, its search now made. Never stops the export: when
+    EntryLib cannot be reached, the completion list says so."""
+    from .. import search as _search
+    items, why = _search.compare(out["draft"], out.get("unsearched") or ())
+    settled = {c["id"] for c in out["draft"]["claims"] if c.get("novelty") and c["id"] in (out.get("unsearched") or ())}
+    out["completion"] = [i for i in out["completion"]
+                         if i["where"] not in {f"claims.{c}.novelty" for c in settled}] + items
+    if why and not _search.off():
+        out["completion"].append({"where": "claims", "what": f"EntryLib could not be searched for claims and "
+                                                             f"definitions close to the draft's ({why.split('. ')[0]}):"
+                                                             f" {_search.BY_HAND}, and cite or set apart each one"})
+
+
 def cmd_export(args):
     from ..validate import validate
 
@@ -1168,6 +1242,7 @@ def cmd_export(args):
         raise LabError("export", f"{out_path} exists; choose another --output or add --force")
     stem = out_path.name.removesuffix(".json").removesuffix(".claimset").removesuffix(".draft")
     out = _export.export(lab, chosen, results_path=f"files/{stem}.results.csv")
+    _compare_with_entrylib(out)
     try:
         out_path.write_text(json.dumps(out["draft"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         for rel, text in out["files"].items():      # beside the claimset, where `claimset package` finds them
@@ -1454,10 +1529,18 @@ def add_parser(subparsers):
     p.add_argument("term", help="the term as the study writes it, e.g. \"MASE\"")
     p.add_argument("--kind", required=True, choices=sorted(_claimset.ENUM["definition_kind"]),
                    help="a kind of definition (claimset §3.2)")
-    p.add_argument("--definition", required=True,
+    p.add_argument("--definition",
                    help="what the term means here; for the study's own method, every defining equation, "
                         "with each symbol explained once, where it first appears in the study's terms")
-    p.add_argument("--source", help="where a borrowed term is defined: a DOI, arXiv ID or citation")
+    p.add_argument("--source", help="where a borrowed term is defined: a DOI, arXiv ID or citation; or the source "
+                                    "that captured an entry's definition (capture --cite), for a term used as the "
+                                    "entry defines it, given with no --definition")
+    for q in (p,):
+        q.add_argument("--searched-by-hand", dest="searched_by_hand", metavar="WORDS",
+                       help="EntryLib was searched by a person, with these words, for claims stating this: recorded "
+                            "in place of the tool's own search (§5.4, L43)")
+        q.add_argument("--found", nargs="+", metavar="ID", help="with --searched-by-hand: the versioned IDs of the "
+                                                                  "claims that search found (none: leave it out)")
     p.add_argument("--include", help="makes the term a code of the codebook (kind concept): what a passage must show "
                                      "to get it")
     p.add_argument("--exclude", help="a code's exclusion criteria: what does not count, though it may look alike")
@@ -1510,6 +1593,12 @@ def add_parser(subparsers):
     p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
                    help="where: an event of the record (SR4, NT2), a DOI, a published claim")
     p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")
+    for q in (p,):
+        q.add_argument("--searched-by-hand", dest="searched_by_hand", metavar="WORDS",
+                       help="EntryLib was searched by a person, with these words, for claims stating this: recorded "
+                            "in place of the tool's own search (§5.4, L43)")
+        q.add_argument("--found", nargs="+", metavar="ID", help="with --searched-by-hand: the versioned IDs of the "
+                                                                  "claims that search found (none: leave it out)")
     p.add_argument("--subject", metavar="TM|TEXT", help="about: what the hypothesis is about (a term ID or text)")
     p.add_argument("--relation", metavar="TEXT", help="about: what is asserted of the subject, e.g. \"has lower "
                                                        "error than\"")
@@ -1533,7 +1622,14 @@ def add_parser(subparsers):
 
     p = cmd("capture", cmd_capture, "record an outside source (a saved page, post, transcript or document) as data: "
                                     "its file, hash, how it was obtained and whose it is")
-    p.add_argument("file", nargs="?", help="the file as you saved it (default); leave out with --fetch")
+    p.add_argument("file", nargs="?", help="the file as you saved it (default); leave out with --fetch or --cite")
+    p.add_argument("--cite", metavar="ID", help="a claim or definition of an entry the study uses, by its versioned "
+                                                "ID (entrylib:2026.000013@v6#C4): its words are fetched from EntryLib "
+                                                "as that version publishes them (lab record §5.20)")
+    for f, what in (("name", "a claim's name"), ("statement", "a claim's statement"), ("term", "a definition's term"),
+                    ("definition", "a definition's text"), ("symbol", "a definition's symbol"),
+                    ("short", "a definition's short label")):
+        p.add_argument(f"--{f}", help=f"with --cite, without the network: {what}, copied as the entry publishes it")
     p.add_argument("--uri", help="where the source was found (required with --fetch)")
     p.add_argument("--fetch", action="store_true", help="have the tool fetch the public page at --uri itself")
     p.add_argument("--method", choices=["saved", "browser"], help="how the file was obtained (default saved)")

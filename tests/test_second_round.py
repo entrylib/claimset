@@ -1,6 +1,7 @@
 """Core additions from the second round of field trials (spec v0.39): statistics and approximate values (rule 87),
 units and targets of definitions and the kind process (rule 88), and their reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import ENUM, validate  # noqa: E402

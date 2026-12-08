@@ -1,5 +1,6 @@
 """The package carries its specifications and installs skills that match it."""
 
+import os
 import filecmp
 import io
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import SPEC_VERSION, bundle, cli  # noqa: E402
 from claimset.validate import validate  # noqa: E402

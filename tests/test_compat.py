@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import SCHEMA_VERSION, baseline_version, schema_version_tuple, validate  # noqa: E402
 from shapes import old_shape  # noqa: E402

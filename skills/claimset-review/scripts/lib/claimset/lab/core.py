@@ -1087,11 +1087,20 @@ def check_stage(state, body, by, eid):
 
 def check_term(state, body, by, eid):
     _req(body, "term", "term")
-    _req(body, "definition", "term")
-    kind = _enum(body, "kind", "term_kind", "term")
     src = body.get("source")
     if src is not None and (not isinstance(src, str) or not src.strip()):
         raise LabError("schema", "term: source must be non-empty text (a reference, identifier or citation)")
+    check_entry_id(state, src, "term: source")
+    if cited_capture(state, src) == "D":
+        # a definition of an entry, as published (§5.19, L42): its words are the captured source's
+        if body.get("definition") is not None:
+            raise LabError("L42", f"term: {src} holds the definition as the entry publishes it; give no definition "
+                                  f"of your own (a term that adapts it is defined in your words, its source the "
+                                  f"entry's ID)")
+    else:
+        _req(body, "definition", "term")
+    kind = _enum(body, "kind", "term_kind", "term")
+    check_search(state, body, "term")
     if body.get("code") is not None:
         if not state.legacy:
             raise LabError("schema", "term: a code's criteria are the qualitative extension's since lab record "
@@ -1108,6 +1117,70 @@ def check_term(state, body, by, eid):
                 raise LabError("L21", f"term: broader names {t!r}, which is not a term recorded earlier")
             if eid is not None and state.root(t) == state.root(eid):
                 raise LabError("schema", "term: a term is not broader than itself")
+
+
+#: A claim or definition of an entry named by its global ID, with or without its version (§5.20, L42).
+ENTRY_ITEM_RE = re.compile(rf"^{_claimset.CLAIMSET_ID}(?:@v[1-9]\d*)?#[CD][1-9]\d*$")
+
+
+def check_entry_id(state, value, where):
+    """L42 (records begun under v0.25 or later): a claim or definition of an entry is named by its versioned global ID,
+    the version the study read (claimset §3.15)."""
+    v = value.strip() if isinstance(value, str) else value
+    if state.v025 and isinstance(v, str) and ENTRY_ITEM_RE.match(v) and not _claimset.cited_label(v):
+        raise LabError("L42", f"{where}: {v} names a claim or definition of an entry without its version: name the "
+                              f"version you read, {v.split('#')[0]}@v<n>#{v.split('#')[1]} (claimset search --cite "
+                              f"shows it)")
+
+
+def cited_capture(state, ref):
+    """The kind of entry item a source event of the record captured (`C` a claim, `D` a definition, §5.20), or None
+    when `ref` names no such source."""
+    e = state.get(ref) if isinstance(ref, str) else None
+    if e is None or e["type"] != "source":
+        return None
+    m = _claimset.CITED_TARGET_RE.match(str(state.latest(e["id"])["body"].get("uri") or ""))
+    return m["kind"] if m else None
+
+
+#: How a search of EntryLib is recorded on a hypothesis or a term (§5.4, L43).
+SEARCH_FIELDS = {"by", "at", "query", "matches", "unreachable"}
+
+
+def check_search(state, body, etype):
+    """L43: a hypothesis's or term's `search`, when present: {by, at, query, matches, unreachable}."""
+    s_ = body.get("search")
+    if s_ is None:
+        return
+    if not isinstance(s_, dict) or set(s_) - SEARCH_FIELDS:
+        raise LabError("L43", f"{etype}: search is {{by, at, query, matches, unreachable}}: how EntryLib was "
+                              f"searched for what it states")
+    if s_.get("by") not in ("tool", "person"):
+        raise LabError("L43", f"{etype}: search.by is tool (the tool searched) or person (a person searched by hand)")
+    if not (isinstance(s_.get("at"), str) and AT_RE.match(s_["at"])):
+        raise LabError("L43", f"{etype}: search.at is a UTC time (YYYY-MM-DDTHH:MM:SSZ)")
+    if not (isinstance(s_.get("query"), str) and s_["query"].strip()):
+        raise LabError("L43", f"{etype}: search.query is the words searched for")
+    if "unreachable" in s_:
+        if s_["by"] != "tool" or not (isinstance(s_["unreachable"], str) and s_["unreachable"].strip()) \
+                or "matches" in s_:
+            raise LabError("L43", f"{etype}: search.unreachable says why the tool could not search, without "
+                                  f"matches")
+    matches = s_.get("matches", [])
+    if not isinstance(matches, list) or not all(isinstance(m, str) and _claimset.cited_label(m) for m in matches):
+        raise LabError("L43", f"{etype}: search.matches lists the versioned IDs of the claims or definitions found "
+                              f"(entrylib:2026.000013@v6#C4)")
+
+
+def searched(state, hypothesis_id):
+    """Whether EntryLib was searched for a hypothesis, at any version of it (L43): by the tool, which reached it, or
+    by a person."""
+    for v in [x for x in state.events if x["type"] == "hypothesis" and state.root(x["id"]) == state.root(
+            hypothesis_id)]:
+        s_ = v["body"].get("search")
+        if isinstance(s_, dict) and "unreachable" not in s_:
+            return True
+    return False
 
 
 def _term_marks(state, text, etype):
@@ -1177,6 +1250,7 @@ def check_hypothesis(state, body, by, eid):
         raise LabError("schema", "hypothesis: a hypothesis from exploration names what suggested it (--prompted-by "
                                  "<the run or result>)")
     _refs(state, prompted, "hypothesis", "prompted_by")
+    check_search(state, body, "hypothesis")
     independence = body.get("independence")
     if independence is not None and (not isinstance(independence, str) or not independence.strip()):
         raise LabError("schema", "hypothesis: independence must be non-empty text")
@@ -1239,6 +1313,7 @@ def check_basis(state, basis, origin):
     ref = basis.get("ref")
     if is_record_id(state, ref) and state.get(ref) is None:
         raise LabError("L40", f"hypothesis: basis.ref names {ref}, which is not an earlier event of the record")
+    check_entry_id(state, ref, "hypothesis: basis.ref")
 
 
 def runs_before_hypothesis(state):
@@ -1936,6 +2011,7 @@ def check_source(state, body, by, eid):
         raise LabError("schema", "source: exactly one file is the original")
     if method == "fetched" and not body.get("uri"):
         raise LabError("schema", "source: a fetched source names its URI")
+    check_entry_id(state, body.get("uri"), "source: uri")
     for f in ("retrieved_at", "published_at"):
         v = body.get(f)
         if v is not None and not (isinstance(v, str) and (AT_RE.match(v) or re.match(r"^\d{4}-\d{2}-\d{2}$", v))):

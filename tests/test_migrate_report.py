@@ -2,6 +2,7 @@
 migrated file under the current one (spec §2.6). Errors new to the current version must change, new warnings should
 change, problems the file already had are listed as such, and judgement no rule checks is left to decide."""
 
+import os
 import contextlib
 import copy
 import io
@@ -13,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.cli import main  # noqa: E402
 from claimset.migrate import migrate, report  # noqa: E402

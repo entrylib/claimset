@@ -2,6 +2,7 @@
 15, warning 66): an item is named by its ID, a work by a citation marker, `[[B12:Hyndman et al. (2008)]]`, and a blank
 line separates paragraphs."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 

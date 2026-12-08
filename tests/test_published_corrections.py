@@ -2,6 +2,7 @@
 `study.corrections`, rule 119), and corrections in the reading view (Appendix D). From a claimset whose authors
 corrected conditions their published paper had left out."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import corrections, validate  # noqa: E402

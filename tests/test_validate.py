@@ -1,5 +1,6 @@
 """Tests for the claimset validator: every rule has a passing and a failing case."""
 
+import os
 import copy
 import io
 import json
@@ -7,6 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import cli
 from claimset.validate import SCHEMA_VERSION, validate
 from shapes import old_shape, v047

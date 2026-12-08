@@ -3,6 +3,7 @@
 The claimset package only prepares the file and supplies the claims to compare with; the scoring is the rubric's, so a
 stub stands in for it here (the package does not depend on it), and the real one is used when it is installed."""
 
+import os
 import contextlib
 import copy
 import io
@@ -20,6 +21,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset import package  # noqa: E402

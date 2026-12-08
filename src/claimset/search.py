@@ -11,6 +11,13 @@ claimset cites what an entry states instead of restating it (claimset spec §3.1
                        -> the entry of `cited_claims` or `cited_definitions` for a versioned global ID, its words
                           copied from that version as published: {target, name, statement} or {target, term,
                           definition, symbol, short}
+    nearby(text, …)    -> (results, query, why): the published claims close to a statement (most of the words of the
+                          shorter of the two in common), for the searches a tool runs on its own
+    definitions_of(term, …)
+                       -> (results, query, why): the published definitions of a term, read from the bundles of the
+                          claims that use it: [{target, term, definition}]
+    compare(doc, …)    -> what a claimset states that EntryLib already publishes: the completion items that ask the
+                          writer to cite it or to say how theirs differs (`claimset lab export`, `claimset preview`)
     describe(results)  -> what `claimset search` prints
 
 Only the words searched and the identifiers read are sent. Standard library only (urllib, through submit._request).
@@ -86,6 +93,126 @@ def try_search(words, portal=None, limit=5, scores=False):
         return search(words, portal, limit, scores), None
     except (SearchError, SubmitError) as exc:
         return [], str(exc)
+
+
+#: Words too common to say two statements are close.
+STOP = frozenset("the and for with that this from are was were has have had not but its than then which when where "
+                 "under over into onto per all any each both more most less such only also can may our their these "
+                 "those been being between across within without does did".split())
+
+
+def off():
+    """Whether automatic searches are turned off ($CLAIMSET_SEARCH off, 0 or no: no network, as in tests)."""
+    import os
+    return os.environ.get("CLAIMSET_SEARCH", "").strip().lower() in ("off", "0", "no")
+
+
+def _content(text):
+    return {w for w in words_of(text) if w not in STOP}
+
+
+def close(text, other, at=0.5):
+    """Whether two statements are close: at least `at` of the content words of the shorter one are in the other."""
+    a, b = _content(text), _content(other)
+    return bool(a and b) and len(a & b) >= at * min(len(a), len(b))
+
+
+def nearby(text, portal=None, limit=5):
+    """(results, query, why): the published claims close to `text` (`close`), best first, at most `limit`; `why`
+    says why EntryLib could not be searched (results empty), else None. The query is the text's content words, any of
+    which may match; nothing is searched (([], None, None)) when the text has none."""
+    words = [w for w in words_of(text) if w not in STOP]
+    if not words:
+        return [], None, None
+    query = " or ".join(words)
+    found, why = try_search(query, portal, limit=20)
+    return [r for r in found if close(text, r.get("statement") or "")][:limit], query, why
+
+
+def definitions_of(term, portal=None, limit=5):
+    """(results, query, why): the definitions of `term` (the same words, case aside) that entries publish, each
+    {target, term, definition}, found through the claims that use them (EntryLib searches claims; a claim's bundle
+    carries the definitions it uses). `why` says why EntryLib could not be searched, else None."""
+    term = " ".join(str(term or "").split())
+    if not term:
+        return [], None, None
+    base = portal_url(portal)
+    query = f'"{term}"'
+    try:
+        found = _request("GET", f"{base}/api/search/claims?{urllib.parse.urlencode({'q': query, 'limit': 10})}")
+    except SubmitError as exc:
+        return [], query, str(_fail("search", base, exc))
+    out = {}
+    for r in found.get("results") or []:
+        url = r.get("bundle_json") if isinstance(r, dict) else None
+        entry = str(r.get("id") or "").split("#")[0] if isinstance(r, dict) else ""
+        if not (isinstance(url, str) and url.startswith(("https://", "http://localhost", "http://127.0.0.1"))
+                and "@v" in entry):
+            continue
+        try:
+            bundle = _request("GET", url)
+        except SubmitError:
+            continue
+        for d in bundle.get("definitions") or []:
+            if (isinstance(d, dict) and isinstance(d.get("id"), str) and isinstance(d.get("term"), str)
+                    and d["term"].casefold() == term.casefold()):
+                target = f"{entry}#{d['id']}"
+                out.setdefault(target, {"target": target, "term": d["term"], "definition": d.get("definition")})
+    return list(out.values())[:limit], query, None
+
+
+def compare(doc, unsearched=(), portal=None):
+    """What a claimset states that EntryLib already publishes (claimset §3.15; lab record §9): (items, why).
+
+    For each claim (not an assumption) whose statement is close to a published claim, and each definition whose term
+    an entry defines, a completion item {where, what} naming them: cite the one the study rests on, or say how the
+    claimset's differs (a relation, for a claim). What the claimset already cites is left out, and so is its own
+    entry. A claim in `unsearched` (no search of EntryLib in the record, L43) with no close claim is labelled
+    no_prior_found in `doc`, which this changes in place: the search has now been made. `why` says why EntryLib could
+    not be searched (items empty, `doc` unchanged), or None. Nothing is searched when automatic searches are off."""
+    if off():
+        return [], "automatic searches are off ($CLAIMSET_SEARCH)"
+    own = str(((doc.get("entry") or {}) if isinstance(doc.get("entry"), dict) else {}).get("id") or "")
+    own = own.split("@")[0]
+    cited = {str(x.get("target")) for k in ("cited_claims", "cited_definitions")
+             for x in doc.get(k) or [] if isinstance(x, dict)}
+
+    def new(results):
+        return [r for r in results if r["target"] not in cited and not (own and r["target"].startswith(own + "@"))]
+
+    from .validate import is_assumption
+    items = []
+    for c in doc.get("claims") or []:
+        if not isinstance(c, dict) or is_assumption(c) or not isinstance(c.get("statement"), str):
+            continue
+        found, _query, why = nearby(c["statement"], portal, limit=3)
+        if why:
+            return [], why
+        found = new(found)
+        if found:
+            items.append({"where": f"claims.{c.get('id')}", "what": (
+                f"EntryLib publishes claims close to {c.get('id')}: " + "; ".join(
+                    f"{r['target']} ({' '.join(str(r.get('statement') or '').split())[:200]})" for r in found)
+                + f". If {c.get('id')} rests on one, cite it (cited_claims, depends_on) instead of stating it again; "
+                  f"if one states the same or nearly, relate {c.get('id')} to it and say how it differs (a "
+                  f"replication or extension of it, not no_prior_found)")})
+        elif c.get("id") in unsearched and "novelty" not in c:
+            c["novelty"] = "no_prior_found"
+    for d in doc.get("definitions") or []:
+        if not isinstance(d, dict) or not isinstance(d.get("term"), str):
+            continue
+        found, _query, why = definitions_of(d["term"], portal, limit=3)
+        if why:
+            return [], why
+        found = new(found)
+        if found:
+            items.append({"where": f"definitions.{d.get('id')}", "what": (
+                f"entries define \"{d['term']}\": " + "; ".join(
+                    f"{r['target']} ({' '.join(str(r.get('definition') or '').split())[:200]})" for r in found)
+                + f". If {d.get('id')} means the same, cite that definition (cited_definitions, marked "
+                  f"[[<year>.<number>@v<n>#D<n>:…]]) instead of defining it again; if not, say in {d.get('id')} how it "
+                  f"differs")})
+    return items, None
 
 
 def words_of(text):

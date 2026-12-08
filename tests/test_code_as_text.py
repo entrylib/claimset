@@ -2,6 +2,7 @@
 sentence, or in a fenced block for several lines. A function named in prose (`whose Arima() function`) was shown as
 words, and nothing had warned."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import code_as_text, validate  # noqa: E402
 

@@ -7,16 +7,18 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical
 from claimset.lab.export import export
 from claimset.lab.run import run_command
-from claimset.validate import claim_limitations, claim_planning, validate as _validate
+from claimset.validate import claim_limitations, claim_planning, is_assumption, validate as _validate
 
 
 def validate(draft):
     """Validate a draft after the completion that export leaves to the writer: a setup on evidence whose plans
-    had none (rule 61), named by a definition of what was run."""
+    had none (rule 61), named by a definition of what was run; a novelty on a claim whose search of EntryLib the
+    record does not hold (L43)."""
     import copy
     d = copy.deepcopy(draft)
     if any(not e.get("setup") and e.get("profile") != "formal" for e in d.get("evidence") or []):
@@ -25,6 +27,9 @@ def validate(draft):
         for e in d["evidence"]:
             if not e.get("setup") and e.get("profile") != "formal":
                 e["setup"] = {"studied": ["D99"]}
+    for c in d.get("claims") or []:         # L43: the writer searched EntryLib and found no claim stating it
+        if not is_assumption(c):
+            c.setdefault("novelty", "no_prior_found")
     return _validate(d)
 
 from test_lab import PlanRunCase, TestCli

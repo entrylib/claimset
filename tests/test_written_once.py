@@ -3,6 +3,7 @@ derived: the platform assigns it (rules 24, 27, 13) or it is no longer written (
 of `validate.py`, which read files of every version; `claimset migrate` converts earlier files and lists every value
 that disagrees with what is derived. New rules 117 to 121 and warning 72; revised rules 3 and 6."""
 
+import os
 import copy
 import json
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as V  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402

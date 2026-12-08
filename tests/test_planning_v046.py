@@ -1,6 +1,7 @@
 """v0.46 (§3.3.3): every principal claim states its planning (rule 110), a change of planning keeps where it started
 (rule 111), a designed exploration names its plan (rule 112); the reading view gives the planning first (§2.3)."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset.render import render  # noqa: E402

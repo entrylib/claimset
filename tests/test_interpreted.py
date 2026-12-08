@@ -2,6 +2,7 @@
 2026-11-30: §3.4, Tables and claims; warning 70). Agents completing claimsets left a 96-row table with one claim that
 read "bias was obtained as a table of 96 values, from -0.155 to 0.014"."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 from shapes import old_shape  # noqa: E402

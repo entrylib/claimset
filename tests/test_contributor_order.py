@@ -2,6 +2,7 @@
 agents last (claimset spec v0.44 §3.11, Order; warning 51). From a claimset that put its guarantor, the paper's last
 author, first and listed its agent before the authors."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 

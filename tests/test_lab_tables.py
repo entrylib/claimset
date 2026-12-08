@@ -1,6 +1,7 @@
 """Results as tables in an exported claimset (lab record §9; claimset §3.4, *Tables are the standard form*): the
 grouping, the CSV of every result, row citations, rounding, and results a status leaves out."""
 
+import os
 import csv
 import io
 import json
@@ -8,6 +9,7 @@ import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import tables
 from claimset.lab.export import export
 from claimset.lab.run import run_command

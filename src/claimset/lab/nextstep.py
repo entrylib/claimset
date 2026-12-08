@@ -61,8 +61,20 @@ def steps(events, actor=None, anchored=True, drafts=None):
     asked |= {(e.get("body") or {}).get("question") for e in drafted if e["type"] in ("hypothesis", "plan")}
     ran = bool(s["runs"]["total"])
     stage = {q["id"]: q.get("stage") for q in s["questions"]}
+    protocol = any(isinstance(e, dict) and e.get("type") == "protocol" for e in list(events) + drafted)
     for q in s["questions"]:
         if q["id"] not in asked and q.get("stage") == "exploration":
+            if not ran and not protocol:    # who searches the wider literature, asked once (lab record §5.3)
+                protocol = True
+                out.append((f"before exploring {q['id']}, ask {human} how the wider literature on it is searched: by "
+                            f"you (the tool searches EntryLib's published claims itself; you search the engines "
+                            f"you can reach), by them (they search and give you what they find), or both. Record "
+                            f"the answer as the review protocol, each source with who searches it, then each search "
+                            f"as it is run, and capture each work read (claimset lab capture, screen, extract)",
+                            f'claimset lab protocol --question {q["id"]} --source "EntryLib (by the tool)" '
+                            f'--source "<engine> (by {you}|by {human})" --include "<what a work must meet>" {by}; '
+                            f'then, for each search: claimset lab search --in "<engine>" --query "<as run>" '
+                            f'--results <n> {by}'))
             if not ran:                     # a study that has explored may end there (lab record §5.3)
                 out.append((f"explore {q['id']}: run the analyses as exploratory and record what they suggest (a note; "
                             f"a hypothesis --basis exploration --prompted-by <the run>); when the supervisor agrees that a hypothesis is ready "

@@ -2,6 +2,7 @@
 warning 62), and `claimset correct`, which starts one from a published file. A correction prepared from an older
 version had been published as an undo of the version after it (entrylib/claimset#153)."""
 
+import os
 import copy
 import io
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import cli  # noqa: E402
 from claimset.validate import PLATFORM_ENTRY_FIELDS, SCHEMA_VERSION, validate, without_platform_values  # noqa: E402

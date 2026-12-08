@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset import preview  # noqa: E402
 from claimset.cli import main  # noqa: E402
 from claimset.lab import nextstep  # noqa: E402

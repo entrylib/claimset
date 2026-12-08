@@ -1,9 +1,11 @@
 """Rules for each hypothesis of a plan (lab record spec v0.16 §5.7.1; rules L15, L17; export §9)."""
 
+import os
 import json
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import decision as dec
 from claimset.lab.core import verify
 from claimset.lab.export import export

@@ -1,6 +1,7 @@
 """The sections a paper is read in (claimset spec v0.44 as amended on 2026-11-18, §3.1: rule 105, warning 57), and
 definitions listed in the order a reader needs them (§3.2: warning 58)."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.render import render  # noqa: E402
 from claimset.renumber import renumber  # noqa: E402

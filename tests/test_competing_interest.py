@@ -1,6 +1,7 @@
 """A competing interest is declared once (claimset v0.41 §3.9, as amended on 2026-11-12; warning 46): a limitation that
 only restates the declaration is pointed to; one about how the interest bears on particular claims is not."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import restates_interest, validate  # noqa: E402
 

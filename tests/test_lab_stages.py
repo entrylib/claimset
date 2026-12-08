@@ -2,12 +2,14 @@
 estimates only in confirmation (L39), the basis of a hypothesis (L40), data held out of the exploration (L41), the
 flag exploration_data_reused, and what export writes of them (claimset rules 115-116; 114 withdrawn)."""
 
+import os
 import copy
 import json
 import sys
 import unittest
 from pathlib import Path
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import draft as _draft
 from claimset.lab import nextstep
 from claimset.lab.core import LabError, file_hash, plan_flags, question_stage

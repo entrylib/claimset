@@ -2,6 +2,7 @@
 address the platform published it at, and a correction started from it failed rule 106 until the files were named
 again by their path in the package. `claimset correct` now does that, and fetches each file, checked by its hash."""
 
+import os
 import copy
 import hashlib
 import io
@@ -15,6 +16,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import cli  # noqa: E402
 from claimset.validate import validate  # noqa: E402

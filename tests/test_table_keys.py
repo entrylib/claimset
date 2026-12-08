@@ -2,6 +2,7 @@
 warning 69): a model reading a table met its definitions by identifier only and had to look each up among the
 definitions, hundreds of lines away."""
 
+import os
 import copy
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import views  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402

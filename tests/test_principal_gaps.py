@@ -2,6 +2,7 @@
 it. From a pilot in which smaller models completed claimsets whose principal claims had no scope and no limitation
 (entrylib:2026.000005, C9), and the hand-over list `claimset validate` prints."""
 
+import os
 import contextlib
 import copy
 import io
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset.validate import print_report, validate  # noqa: E402

@@ -1,6 +1,7 @@
 """Extensions (spec §2.7): rule 80, warning 33, the linguistics extension (spec/extensions/linguistics-v0.1.md),
 the move of glosses from v0.37 and the reading view."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402

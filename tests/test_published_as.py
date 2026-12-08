@@ -1,6 +1,7 @@
 """A claimset its authors converted from their published paper names it (claimset spec v0.42 §3.1, as amended on
 2026-11-12): rule 97 and warning 49."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 from shapes import v047  # noqa: E402

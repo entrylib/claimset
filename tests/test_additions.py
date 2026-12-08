@@ -3,6 +3,7 @@ constructs (rule 83), the mechanistic type and novelty not_applicable (rule 84),
 the analytic approach source_criticism, controls on a group's dimension (rule 66) and the warrant of an argument
 (rule 6)."""
 
+import os
 import copy
 import json
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import validate as _cv  # noqa: E402
 from claimset.render import render  # noqa: E402

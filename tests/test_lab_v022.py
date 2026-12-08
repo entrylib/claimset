@@ -5,6 +5,7 @@ record's first exploratory run. From a pilot of agents of three sizes (entrylib:
 import os
 import sys
 
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 from claimset.lab import nextstep
 from claimset.lab.core import (Lab, LabError, bind_estimands, first_run_notice, missing_diagnostics, plan_flags,
                                verify)

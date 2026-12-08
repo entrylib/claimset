@@ -1,6 +1,7 @@
 """`claimset guide`, and the README as an agent finds it on PyPI: one text of the rules, links that work outside
 the repository, documentation that resolves, and the Python versions the package claims are the ones tested."""
 
+import os
 import contextlib
 import io
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset import SPEC_VERSION, __version__, agents, bundle  # noqa: E402
 from claimset.cli import main  # noqa: E402

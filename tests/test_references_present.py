@@ -1,6 +1,7 @@
 """A paper that cites no work is warned (claimset spec v0.44 §3.13; warning 54, amended on 2026-11-17). From a
 simulation study published with relations to the claims of the review it tested and no references."""
 
+import os
 import copy
 import json
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import validate  # noqa: E402
 

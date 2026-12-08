@@ -3,6 +3,7 @@
 nothing had warned. Code is not mathematics: code spans and blocks are skipped, and programming operators
 (`!=`, `>=`, `==`) are never warned."""
 
+import os
 import copy
 import json
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.validate import math_as_text, validate  # noqa: E402
 

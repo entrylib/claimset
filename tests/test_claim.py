@@ -1,5 +1,6 @@
 """Claim bundles (spec v0.39 §2.3): one claim with what it rests on, as JSON and as a reading view."""
 
+import os
 import copy
 import json
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 
 from claimset.claim import claim_bundle, render_claim  # noqa: E402
 
