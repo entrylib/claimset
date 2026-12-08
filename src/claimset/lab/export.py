@@ -93,6 +93,16 @@ RESULTS_CSV = "__results_csv__"
 TABLE_ROWS_INLINE = 20
 
 
+def suggested_by_exploration(body):
+    """Whether exploration suggested a hypothesis (claimset §3.1.1, `from_exploration`): its basis is of kind
+    `exploration`, or, with no basis (a record begun before lab record v0.25), its `origin` is `from_exploration`."""
+    body = body if isinstance(body, dict) else {}
+    basis = body.get("basis")
+    if isinstance(basis, dict) and basis.get("kind"):
+        return basis.get("kind") == "exploration"
+    return body.get("origin") == "from_exploration"
+
+
 class _Exporter:
     def __init__(self, lab, chosen=None, results_path=None):
         self.lab = lab
@@ -1399,8 +1409,7 @@ class _Exporter:
             counts[to if to in FINAL else "open"] += 1
         out = dict(counts)
         latest = [self.st.latest(h["id"]) or h for h in hyps]
-        out["from_exploration"] = sum(1 for h in latest if not is_withheld(h)
-                                      and (h.get("body") or {}).get("origin") == "from_exploration")
+        out["from_exploration"] = sum(1 for h in latest if not is_withheld(h) and suggested_by_exploration(h.get("body")))
         return out
 
     def test_counts_of(self, hyps):

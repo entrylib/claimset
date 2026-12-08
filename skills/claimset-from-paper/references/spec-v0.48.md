@@ -660,7 +660,7 @@ The same format exists in two forms:
 | `entry.date` | At publication: the publication date |
 | `entry.status` | At publication (`active`), and later by governance actions |
 | `entry.status_notice` | When status changes from `active` |
-| `study.classification.subfield` | Proposed with the submission and agreed to by the guarantor (§3.1); assigned by the platform's classifier only when a submission proposes none |
+| `study.classification.subfield` | At publication, only when the submission proposes none: then the platform's classifier assigns it. Exception: unlike the other fields of this table, a submission proposes it, and the guarantor agrees to it (§3.1) |
 | `study.classification.topics` | At validation: assigned by the platform's classifier; agent proposals are considered |
 | `claims[].verifiability`, `claims[].verifiability_flags` | At validation, and recomputed when availability changes |
 | `claims[].role` | At validation, from v0.48: derived from `study.contributions` and what rests on each claim (§3.3) |
@@ -974,7 +974,7 @@ Contributors are listed in the top-level `contributors` list (§3.11), not in `s
 
 - **Counts that are not written** (from v0.48; rule 118). Each total is the sum of its parts, and a reader adds them up: `hypotheses.total` (the status counts), `runs.total` (`confirmatory` and `exploratory`), and the totals of `covers.lab`. The planned tests that have run, by verdict (`tests`: one per plan and hypothesis it names), are counted from the claims whose `test` names a lab-record plan, by their `hypothesis.outcome`, and from the verdicts of `not_claimed`. The study's questions are those `stages` lists, and their number is its length. Files of v0.47 and earlier wrote `questions` (a number), `tests` and the totals, and are read as written.
 - `hypotheses` counts recorded hypotheses by their final status; `open` counts those never closed. Their sum is the number of hypotheses (`total` before v0.48).
-- `hypotheses.from_exploration` (optional, also in `covers.lab.hypotheses`): how many of the `total` hypotheses were recorded as suggested by exploration (lab record: `origin: from_exploration`). It is not a status and is not part of `total`. A hypothesis that exploration suggested is tested only by data the exploration did not use, so readers weigh its test by what was new.
+- `hypotheses.from_exploration` (optional, also in `covers.lab.hypotheses`): how many of the `total` hypotheses exploration suggested: from v0.48, those whose `basis.kind` is `exploration` (§3.3.3), the same fact as a lab record's `origin: from_exploration`, which the lab writes from the basis (lab record §5.4); in a record begun before lab record v0.25, a hypothesis recorded `origin: from_exploration`. It is not a status and is not part of `total`. A hypothesis that exploration suggested is tested only by data the exploration did not use, so readers weigh its test by what was new.
 - `runs`: `confirmatory` and `exploratory` runs, whose sum is every run; `failed` counts runs of either kind whose exit status was not `success`.
 - `not_claimed` (optional; amended on 2026-11-17 and 2026-11-20): the planned tests of the lab record that give no claim (*One claim per planned test*, §3.3.3): formal verdicts, and the verdicts and estimates of void plans. Each is `{lab_event, lab_plan, outcome, because, into, runs, why, statement}`: the hypothesis version its plan decided (for a void estimation plan, the plan's question), the plan, the verdict (`supported`, `not_supported` or `inconclusive`; absent for an estimation plan, which has none), why it gives no claim, the claim it went into, the plan's deciding runs (optional; given for `defective`), a rationale, and (from v0.44 as amended on 2026-11-20) `statement`: what the verdict decided, in a few words, on one line of at most 200 characters, with no term marks and no lab IDs ("Asymmetry lies in $[-1, 1]$", for a hypothesis later reworded to the open interval). It is the wording a reader sees for the entry, one line each; the full wording is in the lab record. `because` is `reworded` (a later formal verdict of the same hypothesis, on a later wording, is the claim `into` names), `revised` (the hypothesis was merged into another, whose claim `into` names when it has one), `abandoned` (dropped; `into` absent) or `defective` (the plan was void: a defect in its code or data handling made its runs meaningless, and a later plan repeated it, whose claim `into` names; `why` says what the defect was). Readers see every planned test that ran, and where each result went. They are counted in `tests`.
 
@@ -2220,7 +2220,7 @@ Platform functionality is specified in the platform requirements document. The f
 
 - **Identifiers and publication facts:** assigning the claimset's identifier at publication, a provisional identifier until the platform registers DOIs with DataCite (§7), and assigning version, dates and status (§2.2).
 - **Guarantor consent:** a claimset is not published until every human guarantor has confirmed through their ORCID-linked account, and every organisation guarantor through an authorised account.
-- **Classification:** assigning the OpenAlex subfield and topics.
+- **Classification:** assigning the OpenAlex topics, and the subfield when a submission proposes none (§3.1).
 - **Derived data:** verifiability computation and recomputation, trust scores, claim weights, contradictions, replication status and assessments, stored outside the file.
 - **Corrections:** computing the JSON Patch between versions.
 - **Source status tracking:** for converted claimsets, the current status of the source is tracked and shown alongside the claimset's own status.
@@ -2264,7 +2264,7 @@ Platform functionality is specified in the platform requirements document. The f
 
 ## Appendix A: native claimset — submission
 
-What the agent submits. No identifier, version, date, status, classification IDs or verifiability: the platform adds them.
+What the agent submits. No identifier, version, date, status, topic IDs or verifiability: the platform adds them. The submission proposes the subfield (§3.1).
 
 ```json
 {
@@ -2272,7 +2272,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
-    "classification": {"keywords": ["retail demand forecasting"]},
+    "classification": {"subfield": "openalex:subfields/1803", "keywords": ["retail demand forecasting"]},
     "declarations": {"funding": [], "competing_interests": "None declared."},
     "contributions": ["C2"],
     "highlights": ["C2", "D2"],
@@ -2346,7 +2346,7 @@ What the agent submits. No identifier, version, date, status, classification IDs
 ```json
 {
   "study": {
-    "classification": {"subfield": "openalex:subfields/XXXX", "topics": ["openalex:TXXXXX"], "keywords": ["retail demand forecasting"]},
+    "classification": {"topics": ["openalex:TXXXXX"]},
     "origin": "native"
   },
   "entry": {
