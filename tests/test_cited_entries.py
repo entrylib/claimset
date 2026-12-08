@@ -79,8 +79,13 @@ class TestRules(unittest.TestCase):
         d = citing()
         d["cited_claims"] = [{"target": CLAIM}]
         self.assertEqual(errors(d, "122"), [])                                  # the platform fills them
-        self.assertIn("cited_claims[0].name", errors(d, "122", published=True))
         self.assertIn("cited_claims[0].statement", errors(d, "122", published=True))
+        # a claim without a name (850 of the 1,869 claims EntryLib published by December 2026) is cited without one
+        self.assertNotIn("cited_claims[0].name", errors(d, "122", published=True))
+        d["cited_claims"] = [{"target": CLAIM, "statement": CITED_CLAIM["statement"]}]
+        self.assertEqual(errors(d, "122", published=True), [])
+        d["cited_claims"] = [{"target": CLAIM, "name": " ", "statement": CITED_CLAIM["statement"]}]
+        self.assertIn("cited_claims[0].name", errors(d, "122", published=True))
 
     def test_rule_123_form_of_cited_definitions(self):
         for bad, where in (([{"target": CLAIM}], "cited_definitions[0].target"),

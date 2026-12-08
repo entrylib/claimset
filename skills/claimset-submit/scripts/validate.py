@@ -429,7 +429,7 @@ def check_cited(r, doc, head, coll, claims, published=False):
                 if f in x and not (isinstance(x[f], str) and x[f].strip()):
                     r.err(rule, f"{w}.{f}", "copied from the cited version: non-empty text, or absent for the "
                                             "platform to fill (§3.15)")
-                elif published and f not in x:
+                elif published and f not in x and f != "name":       # a claim may have no name (§3.15)
                     r.err(rule, f"{w}.{f}", f"a published file gives the {what}'s {f} as the cited version "
                                             f"publishes it (§2.2)")
             if kind == "D":
