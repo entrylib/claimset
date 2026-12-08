@@ -110,10 +110,15 @@ _CLAIM_ID = re.compile(r"^(?P<concept>(?:entrylib:|doi:10\.\d{4,9}/claimset\.)(?
 
 
 def cited_claims(doc):
-    """The global IDs of the published claims the file's `cited` support names (`id_type: claimset`, with a claim),
-    directly or through its references, as the file writes them."""
+    """The global IDs of the published claims the file cites, as it writes them: its `cited_claims` (claimset v0.48,
+    §3.15), then those its `cited` support names (`id_type: claimset`, with a claim), directly or through its
+    references (files of v0.47 and earlier)."""
     refs = {r.get("id"): r for r in doc.get("references") or [] if isinstance(r, dict)}
     out = []
+    for x in doc.get("cited_claims") or [] if isinstance(doc.get("cited_claims"), list) else []:
+        t = x.get("target") if isinstance(x, dict) else None
+        if isinstance(t, str) and _CLAIM_ID.match(t) and t not in out:
+            out.append(t)
     for c in doc.get("claims") or []:
         for s in (c.get("support") or []) if isinstance(c, dict) else []:
             if not isinstance(s, dict) or s.get("kind") != "cited":

@@ -16,8 +16,8 @@ import contextvars
 import decimal
 import json
 
-from .validate import (MAX_SHORT_CHARS, claimset_text, inherited_assumptions, other_claimsets, shorten_term, study_of,
-                       with_derived_values)
+from .validate import (MAX_SHORT_CHARS, cited_label, claimset_text, inherited_assumptions, other_claimsets,
+                       shorten_term, study_of, with_derived_values)
 
 
 
@@ -297,6 +297,24 @@ def _definition(d):
     return lines
 
 
+def _label(x):
+    """How the reading view names an item: its ID, or a cited claim's or definition's ID without its prefix (§3.15)."""
+    return cited_label(x) or _s(x)
+
+
+def _cited_definition(d):
+    """A cited definition (§3.15, from v0.48): one line, its ID, term, symbol or short label, and definition."""
+    brief = next((d[k].strip() for k in ("symbol", "short") if isinstance(d.get(k), str) and d[k].strip()), "")
+    return [f"{_label(d.get('target'))} {d.get('term') or ''}{' ' + brief if brief else ''}: "
+            f"{' '.join(str(d.get('definition') or '').split())}".replace(" : ", ": ")]
+
+
+def _cited_claim(c):
+    """A cited claim (§3.15, from v0.48): one line, its ID, name and statement; no bracket and no score."""
+    name = f' "{" ".join(c["name"].split())}"' if isinstance(c.get("name"), str) and c["name"].strip() else ""
+    return [f"{_label(c.get('target'))}{name} {' '.join(str(c.get('statement') or '').split())}".rstrip()]
+
+
 def _cell(x):
     """A cell of a definition's table on one line."""
     return " ".join(_s(x).split()) if x is not None else ""
@@ -357,7 +375,7 @@ def _claim(c, inherited=()):
         head.append("support: " + ", ".join(sup))
     for key, label in (("assumptions", "assumes"), ("depends_on", "uses"), ("limitations", "limitations")):
         if c.get(key):
-            head.append(f"{label} " + ", ".join(c[key]))
+            head.append(f"{label} " + ", ".join(_label(x) for x in c[key]))
     inherited = [a for a in inherited if a not in (c.get("assumptions") or [])]
     if inherited:
         head.append("inherits " + ", ".join(inherited))
@@ -701,7 +719,9 @@ def render(doc):
         listed = main
     parts = [
         ("DEFINITIONS", doc.get("definitions"), marked(_definition)),
+        ("CITED DEFINITIONS", doc.get("cited_definitions"), _cited_definition),        # §3.15, from v0.48
         ("ASSUMPTIONS", assumptions, marked(_assumption)),
+        ("CITED CLAIMS", doc.get("cited_claims"), _cited_claim),
         ("CLAIMS", listed, lambda x: [x] if isinstance(x, str) else claim_lines(x)),
         ("CLAIMS WITHOUT EVIDENCE", unevidenced, claim_lines),
         ("EVIDENCE", doc.get("evidence"), marked(lambda e: _evidence(e, labels))),

@@ -16,7 +16,8 @@ and lose their gaps. Every reference in the file is rewritten: ID fields, lists 
 observations (table columns, row labels, cells and the keys and values of conditions), the targets of relations
 within the claimset (`id_type: local`), the [[Dn:term]] marks in text and the IDs a text names (spec §8 rule 13:
 `C27`, `W3`, `C4.statement`), outside its formulas, code and links. Lab-record IDs (`lab_event`, `lab_runs`), source
-spans, the targets of relations to other works and the rest of the text are left alone.
+spans, the targets of relations to other works, the cited claims and definitions of entries (§3.15) and the IDs of
+entries (`entrylib:2026.000013@v6#C4`) and the rest of the text are left alone.
 """
 
 import re
@@ -26,7 +27,7 @@ from .validate import claim_roles, entry_of, has_paper_object, study_of
 SPAN = re.compile(r"p(\d+)\.(\d+)")
 MARK = re.compile(r"\[\[(D\d+):")
 #: An ID named in a text (§8 rule 13), and the parts of a text where an ID is not one: formulas, code, links, markers.
-NAMED_ID = re.compile(r"(?<![\w.:/\[-])([CWDLO]\d+)(?![\w])")
+NAMED_ID = re.compile(r"(?<![\w.:/\[#@-])([CWDLO]\d+)(?![\w])")
 NOT_NAMES = re.compile(r"```.*?```|`[^`\n]*`|https?://\S+|\$\$.+?\$\$|\$[^$]+?\$|\[\[[A-Z]\d+:", re.S)
 ROLE_ORDER = {"principal": 0, "supporting": 1, "secondary": 2}
 ORDERS = ("sections", "role")
@@ -139,7 +140,9 @@ def plan(doc, order=None):
     return mapping
 
 
-KEEP = {"lab_event", "lab_runs", "source_spans", "target"}
+#: Left alone: lab-record IDs, source spans, targets, and the cited claims and definitions of entries (§3.15), whose
+#: words and markers are their entry's.
+KEEP = {"lab_event", "lab_runs", "source_spans", "target", "cited_claims", "cited_definitions"}
 
 
 def rewrite(x, mapping):

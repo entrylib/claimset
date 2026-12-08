@@ -149,7 +149,8 @@ ENUM = {
     "verifiability": {"open", "audit_only", "unverifiable", "not_applicable"},
     "flag": {"api_model_dependency", "figure_without_data", "unpublished_prompts",
              "unrecorded_model_settings", "unstated_support", "lab_record_withheld",
-             "lab_events_withheld", "unanchored_plan", "availability_not_stated"},
+             "lab_events_withheld", "unanchored_plan", "availability_not_stated",
+             "support_material_withheld"},
     "outcome": {"supported", "not_supported", "inconclusive"},
     "planning": {"confirmatory", "confirmatory_with_deviations", "planned_estimate", "exploratory"},
     "anchor": {"platform", "rfc3161", "registry", "git_remote", "none"},
@@ -357,6 +358,148 @@ def check_identifiers(r, doc):
         if not (isinstance(target, str) and CLAIMSET_TARGET_RE.match(target)):
             r.err("76", where, "a claimset identifier, optionally with @v<n> and #<local ID>, "
                                "e.g. entrylib:2026.000123@v2#C3 (§7)")
+
+
+#: A claim or definition of an entry as a claimset cites it (§3.15, rules 122 to 124): its versioned global ID. `label`
+#: is the ID without its prefix, by which texts name it (`2026.000013@v6#D5`, §8 rule 5) and the reading view shows it.
+CITED_TARGET_RE = re.compile(r"^(?:doi:10\.\d{4,9}/claimset\.|entrylib:)(?P<label>\d{4}\.\d{6,}@v[1-9]\d*"
+                             r"#(?P<kind>[CD])[1-9]\d*)$")
+#: A global ID of a claim of an entry, with or without its version (rules 124, 125).
+ENTRY_CLAIM_RE = re.compile(rf"^{CLAIMSET_ID}(?:@v[1-9]\d*)?#C[1-9]\d*$")
+#: A term marker naming a cited definition (§3.15, §8 rule 5): `[[2026.000013@v6#D5:weight]]`.
+CITED_MARK_RE = re.compile(r"\[\[(\d{4}\.\d{6,}@v[1-9]\d*#D[1-9]\d*):[^\]]+\]\]")
+#: The ID of any marker a text may hold (§8 rules 5 and 14): a definition, a reference, a cited definition.
+MARK_ID = r"(?:[DB]\d+|\d{4}\.\d{6,}@v\d+#D\d+)"
+CITED_FIELDS = {"cited_claims": ("target", "name", "statement"),
+                "cited_definitions": ("target", "term", "definition", "symbol", "short")}
+
+
+def cited_label(target):
+    """The ID by which a claimset's texts and reading view name a cited claim or definition (§3.15): its global ID
+    without the prefix, `2026.000013@v6#C4`; None when `target` is not a versioned global ID of one."""
+    m = CITED_TARGET_RE.match(target) if isinstance(target, str) else None
+    return m["label"] if m else None
+
+
+def cited(doc, key="cited_claims"):
+    """{target: object} of a claimset's cited claims (or, with key="cited_definitions", definitions), §3.15."""
+    out = {}
+    for x in as_list(as_dict(doc).get(key)):
+        if isinstance(x, dict) and isinstance(x.get("target"), str):
+            out.setdefault(x["target"], x)
+    return out
+
+
+def check_cited(r, doc, head, coll, claims, published=False):
+    """Rules 122 to 125 and warning 73 (§3.15, from v0.48): the claims and definitions of entries a claimset cites,
+    each by its versioned global ID with its words as published, named where the claimset uses them; a claim of an
+    entry is not `cited` support."""
+    for key, fields in CITED_FIELDS.items():
+        rule, kind = ("122", "C") if key == "cited_claims" else ("123", "D")
+        what = "claim" if kind == "C" else "definition"
+        if key not in doc:
+            continue
+        items = doc[key]
+        if not isinstance(items, list) or not items:
+            r.err(rule, key, f"a non-empty list of the {what}s of entries the claimset uses, or absent (§3.15)")
+            continue
+        seen = set()
+        for i, x in enumerate(items):
+            w = f"{key}[{i}]"
+            if not isinstance(x, dict):
+                r.err(rule, w, "must be an object")
+                continue
+            for f in x:
+                if f not in fields:
+                    r.err(rule, f"{w}.{f}", f"not a field of a cited {what}, which has only {', '.join(fields)} (§3.15)")
+            t = x.get("target")
+            m = CITED_TARGET_RE.match(t) if isinstance(t, str) else None
+            if not m or m["kind"] != kind:
+                versionless = isinstance(t, str) and re.match(rf"^{CLAIMSET_ID}#{kind}[1-9]\d*$", t)
+                r.err(rule, f"{w}.target", (f"'{t}' names no version: cite the version you read, "
+                                            f"{t.split('#')[0]}@v<n>#{t.split('#')[1]}, since a later version may "
+                                            f"state something else (§3.15)") if versionless else
+                      f"the versioned global ID of a {what} of an entry, e.g. "
+                      f"entrylib:2026.000013@v6#{kind}4 (§3.15)")
+            elif t in seen:
+                r.err(rule, f"{w}.target", f"{t} is listed twice: list each cited {what} once")
+            seen.add(t)
+            texts = ("name", "statement") if kind == "C" else ("term", "definition")
+            for f in texts:
+                if f in x and not (isinstance(x[f], str) and x[f].strip()):
+                    r.err(rule, f"{w}.{f}", "copied from the cited version: non-empty text, or absent for the "
+                                            "platform to fill (§3.15)")
+                elif published and f not in x:
+                    r.err(rule, f"{w}.{f}", f"a published file gives the {what}'s {f} as the cited version "
+                                            f"publishes it (§2.2)")
+            if kind == "D":
+                sym, short = x.get("symbol"), x.get("short")
+                if "symbol" in x and not (isinstance(sym, str) and SYMBOL_RE.match(sym.strip())
+                                          and not sym.strip().startswith("$$")):
+                    r.err("123", f"{w}.symbol", "one inline formula, as the cited version writes it (rule 103)")
+                if "short" in x and not (isinstance(short, str) and short.strip() and "\n" not in short.strip()
+                                         and len(short.strip()) <= MAX_SHORT_CHARS and "$" not in short):
+                    r.err("123", f"{w}.short", f"plain text on one line, at most {MAX_SHORT_CHARS} characters, as the "
+                                               f"cited version writes it (rule 109)")
+    cited_c, cited_d = cited(doc), cited(doc, "cited_definitions")
+    by_label = {cited_label(t): t for t in cited_d if cited_label(t)}
+    named = set()
+
+    def name_claim(where, x, what):
+        if x in cited_c:
+            named.add(x)
+        elif isinstance(x, str) and re.match(rf"^{CLAIMSET_ID}@v[1-9]\d*#C[1-9]\d*$", x):
+            r.err("124", where, f"{x} {what}: list it in cited_claims, with its name and statement as published "
+                                f"(§3.15)")
+        else:
+            r.err("124", where, f"{x} names a claim of an entry without its version: name the version you read, "
+                                f"<id>@v<n>#C<n>, and list it in cited_claims (§3.15)")
+
+    for cid, c in claims.items():
+        w = f"claims:{cid}"
+        for d in as_list(c.get("depends_on")):
+            if isinstance(d, str) and ENTRY_CLAIM_RE.match(d):
+                name_claim(f"{w}.depends_on", d, "is not a cited claim")
+        ref_ = as_dict(as_dict(c.get("hypothesis")).get("basis")).get("ref")
+        if isinstance(ref_, str) and ENTRY_CLAIM_RE.match(ref_.strip()):
+            name_claim(f"{w}.hypothesis.basis.ref", ref_.strip(), "is not a cited claim")
+        stmt = c.get("statement") if isinstance(c.get("statement"), str) else ""
+        marked = {m.group(1) for m in CITED_MARK_RE.finditer(stmt)}
+        for slot in ABOUT_SLOTS:
+            for v in as_list(as_dict(c.get("about")).get(slot)):
+                if isinstance(v, str) and v in cited_d:
+                    named.add(v)
+                    if cited_label(v) not in marked:
+                        r.err("124", f"{w}.about.{slot}", f"{v} is not marked in the statement: mark the term where "
+                                                          f"the statement names it, [[{cited_label(v)}:…]] (§3.15)")
+        for i, s in enumerate(as_list(c.get("support"))):
+            s = as_dict(s)
+            if s.get("kind") != "cited":
+                continue
+            target = s.get("target")
+            if "reference" in s:
+                b = next((as_dict(b) for b in coll.get("references") or [] if as_dict(b).get("id") == s["reference"]),
+                         {})
+                target = b.get("target")
+            if isinstance(target, str) and ENTRY_CLAIM_RE.match(target.strip()):
+                r.err("125", f"{w}.support[{i}]", f"{target} is a claim of an entry: name it in depends_on and list "
+                                                  f"it in cited_claims, with the version you read, and support the "
+                                                  f"claim by what it adds (§3.15, §4). `claimset migrate` converts a "
+                                                  f"file of v0.47")
+    for where, text in marker_texts(head, coll):
+        if isinstance(text, str):
+            for m in CITED_MARK_RE.finditer(text):
+                if m.group(1) in by_label:
+                    named.add(by_label[m.group(1)])
+                else:
+                    r.err("124", where, f"the marker {m.group(0)} names no cited definition: list "
+                                        f"entrylib:{m.group(1)} in cited_definitions (§3.15)")
+    unnamed = [t for t in list(cited_c) + list(cited_d) if t not in named]
+    if unnamed:
+        r.warn("W73", "cited_claims" if unnamed[0] in cited_c else "cited_definitions",
+               f"{', '.join(unnamed)} {'is' if len(unnamed) == 1 else 'are'} named nowhere: name a cited claim in the "
+               f"depends_on of the claims that rest on it, a cited definition by a marker where a text uses it, or "
+               f"leave it out (§3.15)")
 
 
 def check_local(r, doc, published, local_root):
@@ -1304,6 +1447,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         check_stages(r, head["exploration"])
     check_local(r, doc, published, local_root)
     check_identifiers(r, doc)
+    check_cited(r, doc, head, coll, claims, published)
     if local_root is not None and file_name and head.get("origin") == "converted":
         name = source_name(head.get("converted_from"))
         if name and file_name != f"{name}.claimset.json":
@@ -1382,10 +1526,13 @@ def text_checks(r, where, text, ids):
 
 
 def _synthesised(c, kinds, by_id):
-    """Rule 98 (v0.43): a synthesis rests on cited work, its own `cited` support or that of a claim it depends on."""
+    """Rule 98 (v0.43): a synthesis rests on cited work, its own `cited` support or that of a claim it depends on, or,
+    from v0.48, a cited claim (§3.15)."""
     if "cited" in kinds:
         return True
     for d in as_list(c.get("depends_on")):
+        if isinstance(d, str) and ENTRY_CLAIM_RE.match(d):
+            return True
         p = by_id(d, "claims")
         if isinstance(p, dict) and (p.get("novelty") == "synthesis" or any(
                 isinstance(s, dict) and s.get("kind") == "cited" for s in as_list(p.get("support")))):
@@ -1760,7 +1907,7 @@ TEST_PARAMETERS = {
 
 NUMBER_SKIP = re.compile(
     r"\$\$[\s\S]+?\$\$|\$[^$]*\$"                                       # LaTeX, displayed or inline (erratum of 2026-11-24)
-    r"|\[\[[DB]\d+:[^\]]*\]\]"                                         # term and citation markers
+    r"|\[\[" + MARK_ID + r":[^\]]*\]\]"                                 # term and citation markers
     r"|\b[A-Za-z]{1,8}\([^()]*\)"                                       # model notation: ETS(A,N,A), AR(1)
     r"|\b(?:Sections?|Sect\.|Tables?|Fig(?:ure)?s?\.?|Eq(?:uation)?s?\.?|Theorems?|Lemmas?|Propositions?|"
     r"Corollar(?:y|ies)|Chapters?|Appendi(?:x|ces)|Algorithms?|§)\s*[A-Z]?\d+(?:\.\d+)*")
@@ -3702,7 +3849,8 @@ MATH_AS_TEXT = re.compile(
     r"|(?<![\u0370-\u03ff\u1f00-\u1fff])(?:[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9\u03d1\u03d5\u03f5]"
     r"|\u03bc(?![A-Za-z]))(?![\u0370-\u03ff\u1f00-\u1fff])")
 #: Taken out before warning 64 looks: code, URLs, formulas, escaped dollar signs and the plain text of term markers.
-NOT_PROSE = re.compile(r"```.*?```|`[^`\n]*`|https?://\S+|\$\$.+?\$\$|\$[^$]+?\$|\\\$|\[\[[DB]\d+:[^\]]*\]\]", re.S)
+NOT_PROSE = re.compile(r"```.*?```|`[^`\n]*`|https?://\S+|\$\$.+?\$\$|\$[^$]+?\$|\\\$|\[\[" + MARK_ID + r":[^\]]*\]\]",
+                       re.S)
 
 
 def math_as_text(text):
@@ -3771,7 +3919,7 @@ def check_math_outside_formulae(r, head, coll):
 TEX_MARK = re.compile(r"\\[A-Za-z]+|[_^]")
 TEX_WORDS = re.compile(r"\\(?:text|mathrm|operatorname|mbox)\{[^}]*\}|\\[A-Za-z]+")
 TWO_WORDS = re.compile(r"(?<![\\A-Za-z])[A-Za-z]{3,}\s+[A-Za-z]{3,}(?![A-Za-z]*\})")
-TERM_MARK = re.compile(r"\[\[[DB]\d+:[^\]]*\]\]")
+TERM_MARK = re.compile(r"\[\[" + MARK_ID + r":[^\]]*\]\]")
 
 
 def bare_formula(s):
@@ -3822,7 +3970,7 @@ def check_citation_markers(r, head, coll):
 
 
 #: A term or citation marker whose text holds a formula (warning 67): `[[D46:$I_n$]]`.
-FORMULA_IN_MARK = re.compile(r"\[\[[DB]\d+:[^\]]*\$[^\]]*\]\]")
+FORMULA_IN_MARK = re.compile(r"\[\[" + MARK_ID + r":[^\]]*\$[^\]]*\]\]")
 
 
 def check_formula_in_markers(r, head, coll):
@@ -4470,6 +4618,13 @@ OUTCOMES = ("supported", "not_supported", "inconclusive")
 HYPOTHESIS_COUNTS = ("supported", "not_supported", "inconclusive", "revised", "abandoned", "open")
 
 
+def is_published(doc):
+    """Whether a claimset is a published file (§2.2): its entry has the version the platform assigns at publication.
+    A correction or revision submission names its entry's ID, but has no version yet."""
+    version = as_dict(as_dict(doc).get("entry")).get("version")
+    return isinstance(version, int) and not isinstance(version, bool)
+
+
 def derives(doc):
     """Whether a claimset follows v0.48 or later, where the values above are derived; a file whose version is unknown
     is read as the current version."""
@@ -4889,8 +5044,13 @@ def with_platform_values(doc, computed=None):
     """A copy of a claimset with what the platform writes at publication (§2.2) besides `entry`: in a file of v0.48
     or later, the values of `platform_values`; in a file of any version, each claim's `verifiability` and
     `verifiability_flags`, from a validation report's `computed` (validated here when not given). The file as it
-    would be published, for scoring it or drawing its pages; nothing else changes."""
+    would be published, for scoring it or drawing its pages; nothing else changes. A published file keeps the values
+    it carries, the record, and gets only those it lacks; a submission gets all of them (it may carry none, rule 24).
+    A claim bundle is copied as it is."""
     out = json.loads(json.dumps(doc))
+    if "bundle_of" in as_dict(out):              # part of a claimset (§2.3): nothing can be computed from it
+        return out
+    keep = is_published(out)                     # a published file's values are the record: only absent ones added
     if computed is None:
         computed = validate(out).computed
     values = platform_values(out) if derives(out) else None
@@ -4902,15 +5062,15 @@ def with_platform_values(doc, computed=None):
         if isinstance(v, dict):
             given.update({k: v[k] for k in ("verifiability", "verifiability_flags") if k in v})
         for k in PLATFORM_CLAIM_FIELDS:
-            if k in given:
+            if k in given and not (keep and k in c):
                 _placed(c, k, given[k], _CLAIM_PLACE.get(k, ()))
     if values:
         study = out.get("study")
-        if isinstance(study, dict):
+        if isinstance(study, dict) and not (keep and "origin" in study):
             _placed(study, "origin", values["origin"], ("contribution_record", "autonomy", "published_as",
                                                         "contributions"))
         for m in as_list(out.get("models")):
-            if isinstance(m, dict) and m.get("id") in values["weights"]:
+            if isinstance(m, dict) and m.get("id") in values["weights"] and not (keep and "weights" in m):
                 _placed(m, "weights", values["weights"][m["id"]], ("identifier", "version"))
     return out
 
@@ -5170,10 +5330,17 @@ def with_derived_values(doc, validating=False):
     `converted_from.converter`, the corrections in `converted_from.corrections` or `published_as.corrections`, and
     each observation's unit when its variable's definition gives one. A file of an earlier version is copied as it
     is. `validating`: the view the validator's rules read: the removed fields left out (rule 118 reports them), and
-    the corrections and units where v0.48 writes them (rules 119, 120)."""
+    the corrections and units where v0.48 writes them (rules 119, 120).
+
+    A published file keeps the values it carries: what the platform wrote at publication is the record, and is only
+    added to where absent, so that a later change to how a value is derived never makes a reader show something other
+    than the published file (the validator, `validating`, reads the derived values, and checks the published ones
+    against them, rule 13). A submission, which carries none (rule 24), gets the derived ones. A claim bundle
+    (`bundle_of`, §2.3) holds part of a claimset, from which nothing can be derived: it is copied as it is."""
     out = json.loads(json.dumps(doc))
-    if not derives(out):
+    if not derives(out) or "bundle_of" in as_dict(out):
         return out
+    keep = is_published(out) and not validating
     values = platform_values(out)
     counted = exploration_counts(out)
     found = corrections(out)
@@ -5182,19 +5349,23 @@ def with_derived_values(doc, validating=False):
             continue
         mine = as_dict(values["claims"].get(_h(c.get("id"))))
         for f in ("role", "planning", "limitations", "verification"):
+            if keep and f in c:
+                continue
             if f in mine:
                 _placed(c, f, mine[f], _CLAIM_PLACE.get(f, ()))
             else:
                 c.pop(f, None)
-        if "novelty" in mine:
+        if "novelty" in mine and not (keep and "novelty" in c):
             _placed(c, "novelty", mine["novelty"], _CLAIM_PLACE["novelty"])
-        if isinstance(c.get("test"), dict):
+        if isinstance(c.get("test"), dict) and not (keep and "verdict" in c["test"]):
             c["test"]["verdict"] = test_verdict(c["test"])
         if c.get("assumption_category") == "axiom" and "check" not in c:
             c["check"] = "untestable"
     study = out.get("study")
     if isinstance(study, dict):
-        _placed(study, "origin", values["origin"], ("contribution_record", "autonomy", "published_as", "contributions"))
+        if not (keep and "origin" in study):
+            _placed(study, "origin", values["origin"], ("contribution_record", "autonomy", "published_as",
+                                                        "contributions"))
         cf = study.get("converted_from")
         if isinstance(cf, dict):
             cf.pop("corrections", None)
@@ -5213,7 +5384,7 @@ def with_derived_values(doc, validating=False):
             if isinstance(exp.get("covers"), dict):
                 exp["covers"] = counted["covers"]
     for m in as_list(out.get("models")):
-        if isinstance(m, dict) and _h(m.get("id")) in values["weights"]:
+        if isinstance(m, dict) and _h(m.get("id")) in values["weights"] and not (keep and "weights" in m):
             _placed(m, "weights", values["weights"][_h(m["id"])], ("identifier", "version"))
     for e in as_list(out.get("evidence")):
         if not isinstance(e, dict):
@@ -5549,7 +5720,8 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
     for lid in as_list(c.get("limitations")):
         ref("11", f"{w}.limitations", lid, "limitations")
     for d in as_list(c.get("depends_on")):
-        ref("1", f"{w}.depends_on", d, "claims")
+        if not (isinstance(d, str) and ENTRY_CLAIM_RE.match(d)):      # a cited claim's target: rule 124 (§3.15)
+            ref("1", f"{w}.depends_on", d, "claims")
     rel_types = []
     for i, rel in enumerate(as_list(c.get("relations"))):
         rel = as_dict(rel)
@@ -5736,6 +5908,10 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
             r.err("23", aw, "in converted claimsets, by: author assessments require source_span")
 
 
+#: Availability levels at which a reader cannot obtain material (§5, flag support_material_withheld).
+WITHHELD_LEVELS = ("unavailable", "audit", "author_only")
+
+
 def compute_verifiability(c, by_id, read_from=frozenset()):
     """Return (verifiability, flags, notes) per spec section 5."""
     notes = []
@@ -5790,6 +5966,8 @@ def compute_verifiability(c, by_id, read_from=frozenset()):
             elif not as_list(a.get("shows")):
                 flags.add("figure_without_data")
 
+    if any(l in WITHHELD_LEVELS for l in levels):
+        flags.add("support_material_withheld")      # from v0.48 (§5): some of what the claim rests on is withheld
     if any(l == "unavailable" for l in levels):
         return "unverifiable", flags, notes
     if kinds and all(k == "expert_judgement" for k in kinds):

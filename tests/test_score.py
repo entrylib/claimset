@@ -171,9 +171,9 @@ class TestPreparation(Files):
         stub.assess = assess
         d = copy.deepcopy(EXAMPLE)
         target = "entrylib:2026.000014@v2#C3"
-        d.setdefault("references", []).append({"id": "B77", "target": target, "id_type": "claimset"})
+        d["cited_claims"] = [{"target": target, "name": "A published claim", "statement": "What it states."}]
         c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
-        c["support"].append({"kind": "cited", "reference": "B77"})
+        c["depends_on"] = c.get("depends_on", []) + [target]          # v0.48: a cited claim (§3.15)
         with mock.patch.dict(sys.modules, {"rubric": stub}):
             out = sc.score(self.write(d), cited=lambda t: 92 if t == target else None)
             self.assertTrue(out["valid"], out["errors"])

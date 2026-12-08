@@ -39,7 +39,10 @@ Only what is mechanical is changed:
   `affects`; both lists of corrections become `study.corrections`; `covers.questions` becomes `stages`; a figure's
   `underlying_data` moves into `shows`; a quant estimate written in the evidence's own fields becomes a result; a
   manuscript that is the published paper is removed. A limitation lab export wrote for a deviation with category
-  `analytic_flexibility` gets category `deviation` (lab record erratum of 2026-12-08);
+  `analytic_flexibility` gets category `deviation` (lab record erratum of 2026-12-08). A claim that cited the
+  estimate of evidence that holds nothing else cites its one result. A claim of an entry is not `cited` support
+  (§3.15, rule 125): such support becomes a `depends_on` naming its versioned ID and an entry of `cited_claims`
+  (`cited_entries`); a target without its version, and a claim left with no support, are listed;
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -294,7 +297,61 @@ def migrate(doc):
         todo.append("study.highlights: ask the guarantor which principal claims and own terms a reader should take "
                     "first, at most five (§3.1, warning 39)")
     written_once(out, done, todo)
+    cited_entries(out, done, todo)
     return out, done, todo
+
+
+def cited_entries(out, done, todo):
+    """v0.48 (§3.15, rule 125): a claim of an entry is not `cited` support. Each `cited` support entry naming one by
+    its versioned ID, directly or through a reference, becomes a `depends_on` of the claim and an entry of
+    `cited_claims` (the platform copies its name and statement); a reference that nothing names any more is removed.
+    A target without its version, and a claim left without support, are listed."""
+    from .validate import CITED_TARGET_RE, ENTRY_CLAIM_RE
+    refs = {b.get("id"): b for b in as_list(out.get("references")) if isinstance(b, dict)}
+    listed = [as_dict(x).get("target") for x in as_list(out.get("cited_claims"))]
+    moved_refs = set()
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict) or not isinstance(c.get("support"), list):
+            continue
+        w = f"claims:{c.get('id')}"
+        keep = []
+        for s in c["support"]:
+            s_ = as_dict(s)
+            target = s_.get("target")
+            if s_.get("kind") == "cited" and "reference" in s_:
+                target = as_dict(refs.get(s_["reference"])).get("target")
+            target = target.strip() if isinstance(target, str) else target
+            if s_.get("kind") != "cited" or not (isinstance(target, str) and ENTRY_CLAIM_RE.match(target)):
+                keep.append(s)
+                continue
+            if not CITED_TARGET_RE.match(target):
+                todo.append(f"{w}: its cited support names {target}, a claim of an entry, without the version you "
+                            f"read: give it (<id>@v<n>#C<n>), then name it in depends_on and list it in cited_claims "
+                            f"(§3.15, rule 125)")
+                keep.append(s)
+                continue
+            if target not in as_list(c.get("depends_on")):
+                c["depends_on"] = as_list(c.get("depends_on")) + [target]
+            if target not in listed:
+                out["cited_claims"] = as_list(out.get("cited_claims")) + [{"target": target}]
+                listed.append(target)
+            if "reference" in s_:
+                moved_refs.add(s_["reference"])
+            done.append(f"{w}: cited support of {target} -> depends_on and cited_claims (§3.15; the platform copies "
+                        f"its name and statement)")
+        if len(keep) != len(c["support"]):
+            c["support"] = keep
+            if not keep:
+                todo.append(f"{w}: its only support was the claim of an entry it rests on, now in depends_on: give "
+                            f"it support of its own, an argument with a warrant saying how it follows, or its "
+                            f"evidence (rule 2)")
+    for bid in sorted(moved_refs):
+        rest = json.dumps({k: v for k, v in out.items() if k != "references"})
+        if f'"{bid}"' not in rest and f"[[{bid}:" not in rest:
+            out["references"] = [b for b in as_list(out.get("references")) if as_dict(b).get("id") != bid]
+            if not out["references"]:
+                del out["references"]
+            done.append(f"references:{bid} removed: the claim of an entry it named is a cited claim")
 
 
 #: The statement lab export gave the limitation of a deviation, before the erratum of 2026-12-08 gave it category
@@ -489,6 +546,14 @@ def written_once(out, done, todo):
             for k in ("estimand", "estimate", "interval", "uncertainty"):
                 e.pop(k, None)
             done.append(f"evidence:{eid}: estimand, estimate, interval and uncertainty -> result {eid}.{res['id']}")
+            if len(e["results"]) == 1 and not as_list(e.get("tables")):
+                # the claims citing the evidence cited its estimate, now its one result: name it (audit row 28)
+                for c in claims:
+                    for i, sp in enumerate(as_list(c.get("support"))):
+                        if isinstance(sp, dict) and sp.get("evidence") == eid and not sp.get("results"):
+                            sp["results"] = [f"{eid}.{res['id']}"]
+                            done.append(f"claims:{c.get('id')}.support[{i}].results: {eid}.{res['id']} (the "
+                                        f"estimate it cited)")
         for i, rs in enumerate(as_list(e.get("results"))):
             rs = as_dict(rs)
             if "unit" in rs and rs["unit"] == definition_unit(out, rs.get("variable")):
