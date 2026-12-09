@@ -3712,6 +3712,9 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     check_short_labels(r, coll["definitions"], coll.get("evidence") or [], claimset_text({"study": head, **coll}))
     # ----- every table and data figure interpreted by a claim (warning 70; §3.4, from v0.45 as amended 2026-11-30) -----
     check_interpreted(r, claims, coll.get("evidence") or [], coll.get("artefacts") or [])
+    # ----- the figures a support entry names plot what it cites; a claim's main figure is named (warnings 75, 76;
+    #       §4, from v0.49 as amended 2026-12-09) -----
+    check_named_figures(r, claims, coll.get("evidence") or [], coll.get("artefacts") or [])
     # ----- a planned estimate still in the words export drafted (warning 71; §3.3.3, from v0.45 as amended 2026-11-30) -----
     for cid, c in (claims.items() if isinstance(claims, dict) else []):
         c = as_dict(c)
@@ -3734,6 +3737,51 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
         r.warn("W39", "study.highlights", "ask the guarantor which principal claims and which of the study's own "
                                           "terms a reader should take first, at most five, in order of priority "
                                           "(§3.1); leave the field out only if the guarantor prefers none")
+
+
+def shares_observation(a, b):
+    """Whether two references to observations (§4: a result `E2.R1`, a table `E2.T1`, a row `E2.T1.r3`, an evidence
+    object `E2`, a data file `A4` or rows of it `A4#row=3-5`) name an observation in common: the same one, or one
+    that holds the other."""
+    a, b = str(a), str(b)
+    return a == b or any(x.startswith(y + ".") or x.startswith(y + "#") for x, y in ((a, b), (b, a)))
+
+
+MAIN_FIGURE_RE = re.compile(r"\bmain figure of (C\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)C\d+)*)", re.I)
+
+
+def check_named_figures(r, claims, evidence, artefacts):
+    """Warnings 75 and 76 (§4, from v0.49 as amended on 2026-12-09): a figure a support entry names in `artefacts`
+    plots something the entry cites; a figure described as a claim's main figure ("main figure of C4") is named by a
+    support entry of that claim. A reader is shown a claim with the figures its support names."""
+    figures = {a["id"]: a for a in map(as_dict, artefacts) if a.get("kind") == "figure" and isinstance(a.get("id"), str)}
+    doc = {"evidence": evidence}
+    named = {}
+    for cid, c in (claims.items() if isinstance(claims, dict) else []):
+        for i, s in enumerate(as_list(as_dict(c).get("support"))):
+            s = as_dict(s)
+            cited = [str(x) for x in as_list(s.get("results"))] or (
+                [s["evidence"]] if isinstance(s.get("evidence"), str) else [])
+            for aid in as_list(s.get("artefacts")):
+                a = figures.get(aid) if isinstance(aid, str) else None
+                if a is None or a.get("function") == "diagram":           # a diagram is rule 67's
+                    continue
+                named.setdefault(cid, set()).add(aid)
+                shows = figure_shows(doc, a)
+                if shows and cited and not any(shares_observation(x, y) for x in shows for y in cited):
+                    r.warn("W75", f"claims:{cid}.support[{i}].artefacts",
+                           f"{aid} shows {', '.join(map(str, shows))}, none of which this support entry cites "
+                           f"({', '.join(cited)}): it would be shown as support for what it does not plot. Name the "
+                           f"figure that shows the cited observations, or cite the observations {aid} shows (§4)")
+    for aid, a in figures.items():
+        text = a.get("description")
+        for m in MAIN_FIGURE_RE.finditer(text if isinstance(text, str) else ""):
+            for cid in re.findall(r"C\d+", m.group(1)):
+                if cid in claims and aid not in named.get(cid, ()):
+                    r.warn("W76", f"claims:{cid}.support",
+                           f"{aid} is described as the main figure of {cid}, and no support entry of {cid} names it: "
+                           f"add {aid} to the artefacts of the support entry that cites its evidence, so that it is "
+                           f"shown with the claim (§4)")
 
 
 def check_interpreted(r, claims, evidence, artefacts):
