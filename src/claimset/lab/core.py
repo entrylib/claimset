@@ -149,6 +149,9 @@ CLAIMSET_EVENT_VERSION = (0, 24)
 #: The first version whose questions have a stage, moved by `stage` events, and whose hypotheses give their basis
 #: (§5.3, §5.4, §5.23, L38-L41).
 STAGES_VERSION = (0, 25)
+#: Lab record v0.26: a hypothesis whose result was obtained before the record (`basis.obtained`) is tested only by
+#: a re-derivation or on new data (L44).
+OBTAINED_VERSION = (0, 26)
 #: The two kinds of the event that names a claimset drawn from the record (§5.17).
 CLAIMSET_EVENTS = ("claimset", "paper")
 
@@ -393,6 +396,12 @@ class State:
         """Whether the record was begun under v0.22 or later (or its version is withheld): estimation plans, a plan's
         diagnostics and rule L31 apply."""
         return self.spec_version is None or self.spec_version >= ESTIMATION_VERSION
+
+    @property
+    def v026(self):
+        """Whether the record was begun under v0.26 or later: a confirmatory plan tests a hypothesis whose result was
+        obtained before only by a re-derivation or on new data (L44)."""
+        return self.spec_version is not None and self.spec_version >= OBTAINED_VERSION
 
     @property
     def v025(self):
@@ -1292,9 +1301,9 @@ def derive_origin(state, etype, body):
 
 
 def check_basis(state, basis, origin):
-    """What a hypothesis rests on (§5.4, L40): {kind, ref, text}."""
-    if not isinstance(basis, dict) or not basis or set(basis) - {"kind", "ref", "text"}:
-        raise LabError("L40", "hypothesis: basis is {kind, ref, text}: what the hypothesis rests on")
+    """What a hypothesis rests on (§5.4, L40): {kind, ref, text, obtained}."""
+    if not isinstance(basis, dict) or not basis or set(basis) - {"kind", "ref", "text", "obtained"}:
+        raise LabError("L40", "hypothesis: basis is {kind, ref, text, obtained}: what the hypothesis rests on")
     if basis.get("kind") not in ENUM["basis"]:
         raise LabError("L40", f"hypothesis: basis.kind is one of {', '.join(sorted(ENUM['basis']))}, not "
                               f"{basis.get('kind')!r}")
@@ -1308,6 +1317,36 @@ def check_basis(state, basis, origin):
     if is_record_id(state, ref) and state.get(ref) is None:
         raise LabError("L40", f"hypothesis: basis.ref names {ref}, which is not an earlier event of the record")
     check_entry_id(state, ref, "hypothesis: basis.ref")
+    if "obtained" in basis:
+        check_obtained(state, basis)
+
+
+def check_obtained(state, basis):
+    """A basis whose result was obtained before the record (§5.4, from v0.26): `obtained: true`, with a `ref` naming
+    where, so that export can relate the claim to it (claimset §3.7, `replicates`): a captured source (a claim of an
+    entry, or a work), a claim of an entry by its versioned ID, or a DOI. A result the study's own exploration obtained
+    is a basis of kind exploration."""
+    if basis.get("obtained") is not True:
+        raise LabError("L40", "hypothesis: basis.obtained is true, or left out")
+    if basis.get("kind") == "exploration":
+        raise LabError("L40", "hypothesis: a result the study's own exploration obtained is a basis of kind "
+                              "exploration, without --obtained; --obtained is for a result obtained before the "
+                              "record, by another study or in a publication")
+    ref = basis.get("ref")
+    if not isinstance(ref, str) or not ref.strip():
+        raise LabError("L40", "hypothesis: a result obtained before says where (--basis-ref): the source that "
+                              "captured it (claimset lab capture), a claim of an entry by its versioned ID, or a DOI")
+    if is_record_id(state, ref) and (state.get(ref) or {}).get("type") != "source":
+        raise LabError("L40", f"hypothesis: a result obtained before is named where it was obtained, a captured "
+                              f"source, not {ref}; a result of this record's exploration is a basis of kind "
+                              f"exploration")
+
+
+def obtained(hypothesis):
+    """Whether a hypothesis restates a result obtained before the record (§5.4, `basis.obtained`, from v0.26)."""
+    b = hypothesis["body"].get("basis") if isinstance(hypothesis, dict) and isinstance(hypothesis.get("body"), dict) \
+        else None
+    return isinstance(b, dict) and b.get("obtained") is True
 
 
 def runs_before_hypothesis(state):
@@ -1376,7 +1415,7 @@ COMMENT_ID_RE = re.compile(r"^\S+@v[1-9]\d*/RV[1-9]\d*\.c[1-9]\d*$")
 
 #: The core's test flags, in the order they are reported (their meanings: claimset §3.3.3).
 FLAGS = ("code_changed_after_plan", "holdout_used_elsewhere", "reproduces_prompting_result", "sources_captured_after_plan",
-         "diagnostic_missing", "exploration_data_reused")
+         "diagnostic_missing", "exploration_data_reused", "obtained_data_reused")
 assert set(FLAGS) == _C["test_flag"]
 
 
@@ -1476,6 +1515,8 @@ def plan_flags(state, plan_version, runs, lab=None, notes=None):
         flags.append("diagnostic_missing")
     if state.v025 and exploration_reused(state, plan_version, runs):
         flags.append("exploration_data_reused")
+    if state.v025 and obtained_reused(state, plan_version):
+        flags.append("obtained_data_reused")
     for _name, impl, _mod in state.declared():
         if impl is not None and hasattr(impl, "plan_flags"):
             flags += impl.plan_flags(state, plan_version, runs)
@@ -1510,6 +1551,28 @@ def exploration_reused(state, plan_version, runs):
     used = {d.get("hash") for r in runs if not is_withheld(r) for d in r["body"].get("data") or []
             if isinstance(d, dict)}
     return not (used & unseen)
+
+
+def tested_on_obtained(state, body):
+    """The hypotheses a confirmatory plan tests on data whose result was obtained before the record (§5.7.5, L44): a
+    hypothesis with `basis.obtained`, decided by a rule that is not formal, by a plan that says no `new_data`."""
+    if body.get("kind") != "confirmatory" or body.get("new_data"):
+        return []
+    d = body.get("decision") if isinstance(body.get("decision"), dict) else {}
+    out = []
+    for h in body.get("hypotheses") or []:
+        hyp = state.latest(h) if isinstance(h, str) and state.get(h) is not None else None
+        if hyp is None or is_withheld(hyp) or not obtained(hyp):
+            continue
+        if _decision.effective(d, h, state.same_hypothesis).get("framework") != "formal":
+            out.append(h)
+    return out
+
+
+def obtained_reused(state, plan_version):
+    """Flag `obtained_data_reused` (§5.7.5, from v0.26): the plan tests a hypothesis whose result was obtained before
+    the record, on data it does not say are new (a record begun under v0.26 refuses such a plan, L44)."""
+    return bool(tested_on_obtained(state, plan_version["body"]))
 
 
 def sources_after_plan(state, plan_version, runs):
@@ -2216,6 +2279,14 @@ def check_plan_stage(state, body, kind, hyps):
                                   f"{state.root(q)} --on-behalf-of … --words \"…\"`), or estimate in an exploratory "
                                   f"plan", ask=ask)
         return
+    if state.v026:
+        again = tested_on_obtained(state, dict(body, kind="confirmatory", hypotheses=hyps))
+        if again:
+            raise LabError("L44", f"plan: {', '.join(again)} {'states a result' if len(again) == 1 else 'state results'} "
+                                  f"obtained before the record (basis.obtained). Testing it again on the data that "
+                                  f"obtained it confirms nothing. Test it on new data (say what is new: --new-data "
+                                  f"\"…\"), re-derive it (a formal rule), or cite it as a premise instead (claimset "
+                                  f"lab capture --cite …, then name it in a status)")
     if decided_by_proof(state, body, hyps):
         return
     for h in hyps:

@@ -88,6 +88,7 @@ def build(events):
             "statement": _text(cur),
             "question": body.get("question"),
             "origin": body.get("origin"),
+            "basis": body.get("basis") if isinstance(body.get("basis"), dict) else None,
             "status": s["body"]["to"] if s else "proposed",
             "status_event": s["id"] if s else None,
             "rationale": s["body"].get("rationale") if s else None,

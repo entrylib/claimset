@@ -8,6 +8,7 @@ Bugs are corrected in the text of a version and in the tool, for every record; a
 
 - 2026-11-11. `code_changed_after_plan` was raised whenever a deciding run's commit differed from the plan's. A record kept in the code checkout commits itself when the plan is written, so a run made afterwards had a newer commit with no change of code, and its test was flagged for a change that did not happen. The flag now compares the two commits' files other than the record's own: its folder, and the folders its relocations moved it from (the code moved with it is code). Commits that cannot be compared still raise it. The claimset specification always defined the flag as a change of the analysis code (issue #93).
 - 2026-12-08. Export wrote the limitation a deviation gives (§9, the `deviation` row) with category `analytic_flexibility`. The claimset specification has, since v0.39, the category `deviation` for a departure from the plan a test was planned under, and asks a `confirmatory_with_deviations` claim for a limitation of that category (its warning 34): every exported claim with a deviation drew that warning. Export now writes category `deviation`, for every record; the text of §9 says so. A claimset already exported stays valid, and its author may change the category.
+- 2026-12-09. §5.13 said that a supervisor could be an author of the claimset, whose checks export keeps out. In a claimset only an agent that wrote its content holds the position `author` (claimset §3.11): a supervisor or a guarantor is never one, and export has always exported their checks, keeping out only a check by an author agent. The text now says what export does.
 
 ## Changes since v0.24
 
@@ -833,7 +834,7 @@ A person's check is written in one of two ways, as an approval is (§5.8):
 - **By the person** (`by` a human actor), from a terminal of their own (§4.6).
 - **By an agent on the person's behalf** (`by` an agent actor, `on_behalf_of` the human actor). The agent showed the person what to check, waited, and records their answer: `words` is their reply, verbatim (`"Confirmed"`); `given_at` and `channel` are as for an approval. The checking actor is then the person: rule L9 applies to them, not to the agent that writes the event down, and export names them as the checker (§9).
 
-A claimset check comes from someone who is not an author (claimset §5): a supervisor who is an author of the claimset may check in the record, and export keeps such a check out of the claimset with a completion item saying so.
+A claimset check comes from someone who is not an author (claimset §5), and in a claimset only an agent that wrote its content is an author (claimset §3.11): a check by a person, the supervisor or the guarantor included, is exported; a check written by an actor that wrote the target is refused here (L9), and export keeps out of the claimset a check by an agent that is an author of it, with a completion item saying so.
 
 ### 5.14 `artefact` (prefix `AR`)
 

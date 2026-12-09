@@ -1669,6 +1669,40 @@ class _Exporter:
         return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files,
                 "unsearched": self.unsearched_ids}
 
+    def replication(self, c, hyp):
+        """A claim whose hypothesis restates a result obtained before the record (lab record v0.26 §5.4,
+        `basis.obtained`): a relation to that result, `replicates`, or `fails_to_replicate` when the test refuted it
+        (claimset §3.7), which gives the claim's novelty. The basis's `ref` names it: a captured claim of an entry, a
+        claim of an entry by its versioned ID, a captured work (its reference), or a DOI."""
+        ref = hyp["basis"].get("ref")
+        ref = ref.strip() if isinstance(ref, str) else ref
+        rel = {"type": "fails_to_replicate" if hyp.get("outcome") == "not_supported" else "replicates"}
+        item = self.cited_of(ref)
+        art = next((a for a in self.artefacts if self.mapping.get(a["id"]) == ref), None)
+        if item is not None and "#C" in item["target"]:
+            rel.update(target=self.cite(item), id_type="claimset")
+        elif isinstance(ref, str) and _claimset.cited_label(ref) and "#C" in ref:
+            rel.update(target=ref, id_type="claimset")
+        elif isinstance(ref, str) and re.match(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", ref, re.I):
+            rel.update(target=re.sub(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)", "", ref, flags=re.I), id_type="doi")
+        elif art is not None and art.get("reference"):
+            rel["reference"] = art["reference"]
+        else:
+            self.todo(f"claims.{c['id']}.relations", f"its hypothesis restates a result obtained before ({ref}): "
+                                                     f"relate the claim to the work that obtained it ({rel['type']}, "
+                                                     f"claimset §3.7)")
+            return
+        rel["note"] = "The result this claim tests again, obtained before the study."
+        if c.get("novelty") == "no_prior_found":        # the relation gives its novelty (claimset §3.7)
+            del c["novelty"]
+        if c["id"] in self.unsearched_ids:             # nor need it wait for a search (L43)
+            self.unsearched_ids.remove(c["id"])
+            self.completion[:] = [t for t in self.completion if t["where"] != f"claims.{c['id']}.novelty"]
+        rels = c.setdefault("relations", [])
+        if not any(r.get("type") == rel["type"] and r.get("target", r.get("reference")) ==
+                   rel.get("target", rel.get("reference")) for r in rels if isinstance(r, dict)):
+            rels.append(rel)
+
     def export_stages(self, study):
         """Stages (lab record §9, from v0.25): each claim's hypothesis's `basis`, and the stage of each question the
         claimset covers, since when and under which anchor (`exploration.stages`). The stage is the question's, written
@@ -1681,6 +1715,8 @@ class _Exporter:
             h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
+                if hyp["basis"].pop("obtained", None) is True:     # lab record v0.26 §5.4: a relation says it
+                    self.replication(c, hyp)
                 ref = hyp["basis"].get("ref")
                 if hyp["basis"].get("kind") == "review" and "ref" in hyp["basis"]:
                     # The comment a test answers is named once, in its addresses (claimset v0.48 §3.3.3).

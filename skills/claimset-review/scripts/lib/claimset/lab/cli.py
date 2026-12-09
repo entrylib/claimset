@@ -488,10 +488,11 @@ def cmd_hypothesis(args):
             "prompted_by": args.prompted_by}
     if args.independence:
         body["independence"] = args.independence
-    if args.basis or args.basis_ref or args.basis_text:
+    if args.basis or args.basis_ref or args.basis_text or args.obtained:
         if not args.basis:
-            raise LabError("schema", "hypothesis: --basis-ref and --basis-text go with --basis (its kind)")
-        body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text})
+            raise LabError("schema", "hypothesis: --basis-ref, --basis-text and --obtained go with --basis (its kind)")
+        body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text,
+                                "obtained": True if args.obtained else None})
     about = _about_from_args(args)
     if about is not None:
         body["about"] = about
@@ -1596,6 +1597,10 @@ def add_parser(subparsers):
     p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
                    help="where: an event of the record (SR4, NT2), a DOI, a published claim")
     p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")
+    p.add_argument("--obtained", action="store_true",
+                   help="the result the hypothesis states was obtained before this record, by another study or in a "
+                        "publication (lab record v0.26, §5.4): --basis-ref names where. It is then tested only on new "
+                        "data or re-derived (L44), and export relates its claim to that result (replicates)")
     for q in (p,):
         q.add_argument("--searched-by-hand", dest="searched_by_hand", metavar="WORDS",
                        help="EntryLib was searched by a person, with these words, for claims stating this: recorded "

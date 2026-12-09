@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.49"
+SCHEMA_VERSION = "0.50"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -165,7 +165,8 @@ ENUM = {
     "mean_kind": {"arithmetic", "geometric", "harmonic", "trimmed", "winsorised"},
     "verdict": {"computed", "judged"},
     "test_flag": {"code_changed_after_plan", "holdout_used_elsewhere", "reproduces_prompting_result",
-                  "sources_captured_after_plan", "diagnostic_missing", "exploration_data_reused"},
+                  "sources_captured_after_plan", "diagnostic_missing", "exploration_data_reused",
+                  "obtained_data_reused"},     # obtained_data_reused: from v0.50,
     # the stage of a study's question (§3.3.3, from v0.48; lab record v0.25 §5.3)
     "stage": {"exploration", "confirmation"},
     # what a hypothesis tested in confirmation rests on (§3.3.3, from v0.48; lab record v0.25 §5.4)
@@ -2200,10 +2201,17 @@ def check_plan(r, c, w, by_id):
                                               "names; give test.registration")
 
 
+def _unplanned_kind(c):
+    """Whether a claim of a file of the current version is of a kind that has no planning (§3.3.3, from v0.50): formal,
+    or interpretive with no test and no estimate. Its tag comes from its proof or argument and its checks."""
+    return c.get("type") == "formal" or (c.get("type") == "interpretive" and c.get("test") is None
+                                         and c.get("estimate") is None)
+
+
 def check_planning_v046(r, c, w, by_id):
     """Rules 110 to 112 (from v0.46, §3.3.3): every principal claim states its planning; a change of planning keeps
     where it started and why; a designed exploration names its plan."""
-    if c.get("role") == "principal" and not c.get("planning"):
+    if c.get("role") == "principal" and not c.get("planning") and not _unplanned_kind(c):
         r.err("110", f"{w}.planning", "a principal claim states how it was planned: confirmatory, "
                                       "confirmatory_with_deviations, planned_estimate or exploratory (§3.3.3)")
     if "planning_changed" in c:
@@ -2226,7 +2234,7 @@ def check_planning_v046(r, c, w, by_id):
                 r.err("111", f"{w}.planning_changed.reason", "why the planning changed, in words")
     if "exploration" in c:
         ex = c.get("exploration")
-        if c.get("planning") != "exploratory":
+        if c.get("planning") != "exploratory" and not _unplanned_kind(c):
             r.err("112", f"{w}.exploration", "only an exploratory claim names the plan of its exploration; a planned "
                                              "test names its plan in test, a planned estimate in estimate")
         if not isinstance(ex, dict):
@@ -3724,6 +3732,8 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     # ----- the figures a support entry names plot what it cites; a claim's main figure is named (warnings 75, 76;
     #       §4, from v0.49 as amended 2026-12-09) -----
     check_named_figures(r, claims, coll.get("evidence") or [], coll.get("artefacts") or [])
+    # ----- a claim's name or statement labels its rank (warning 79; §3.3, from v0.50) -----
+    check_rank_labels(r, claims)
     # ----- a planned estimate still in the words export drafted (warning 71; §3.3.3, from v0.45 as amended 2026-11-30) -----
     for cid, c in (claims.items() if isinstance(claims, dict) else []):
         c = as_dict(c)
@@ -3787,6 +3797,35 @@ def ids_in_figure_text(text, claim_ids):
         if x and x not in found:
             found.append(x)
     return found
+
+
+#: A word that labels a result's rank or place (§3.3, *name*; warning 79), at the start of a claim's name: `theorem`,
+#: `lemma`, `corollary`, `proposition`, `conjecture`, `main result`, `key result`, whatever follows; `claim` and `result`
+#: alone or followed by a number or a letter (`Claim 2`), then the end, a colon, a full stop or a dash. A result's own
+#: title (`Zorn's lemma`) does not begin with the word.
+RANK_WORDS = r"(?:theorem|lemma|corollary|proposition|conjecture|claim|result)"
+_RANK_LABEL = RANK_WORDS + r"(?:\s+(?:[A-Z]|\d+(?:\.\d+)*[a-z]?|[A-Z]\.?\d+(?:\.\d+)*))?"
+RANK_NAME_RE = re.compile(r"^(?:(?:main|key)\s+(?:theorem|lemma|result)\b|(?:theorem|lemma|corollary|proposition|"
+                          r"conjecture)\b|" + _RANK_LABEL + r"\s*(?:$|[:.\-–—]))", re.I)
+#: The same label opening a statement, possibly with a title in parentheses, then a full stop or a colon
+#: (`Theorem 2. Let …`, `Proposition 3.1 (Bound): …`).
+RANK_STATEMENT_RE = re.compile(r"^(?:main\s+)?" + _RANK_LABEL + r"(?:\s*\([^)]{0,100}\))?\s*[.:]", re.I)
+
+
+def check_rank_labels(r, claims):
+    """Warning 79 (§3.3, from v0.50): a claim's name, or the start of its statement, labels the result's rank or place
+    (`Lemma 2`, `Main result`, `Theorem 2. Let …`). The name says what the claim says; its rank is its role and what
+    rests on it."""
+    for cid, c in (claims.items() if isinstance(claims, dict) else []):
+        c = as_dict(c)
+        name, stmt = c.get("name"), c.get("statement")
+        if isinstance(name, str) and RANK_NAME_RE.match(name.strip()):
+            r.warn("W79", f"claims:{cid}.name", f"'{name}' labels the result's rank or place: name the claim by what it "
+                                                f"says (\"sMAPE targets a weighted median\"); whether it is a theorem, "
+                                                f"a lemma or a corollary is its role and what rests on it (§3.3)")
+        if isinstance(stmt, str) and RANK_STATEMENT_RE.match(stmt.strip()):
+            r.warn("W79", f"claims:{cid}.statement", "opens with a label of the result's rank or place (\"Theorem 2.\"): "
+                                                     "state the result without it (§3.3)")
 
 
 def check_named_figures(r, claims, evidence, artefacts):
@@ -4831,12 +4870,37 @@ def claim_limitations(doc, c):
     return out
 
 
+#: From this version a formal claim, and an interpretive claim with no test or estimate, has no planning (§3.3.3,
+#: *Epistemic status*): a proof is checked, not sampled, and an interpretation is argued, not tested.
+UNPLANNED_KINDS_FROM = (0, 50)
+
+
+def _version_at_least(doc, version):
+    """Whether a claimset follows `version` or later; a file whose version is unknown is read as the current one."""
+    v = schema_version_tuple(as_dict(doc).get("schema_version"))
+    return v is None or v >= version
+
+
+def has_no_planning(doc, c):
+    """Whether a claim has no planning (§3.3.3): an assumption; and in a file of v0.50 or later a formal claim, and an
+    interpretive claim with no test and no estimate (it is argued, and its checks say how far it was confirmed)."""
+    c = as_dict(c)
+    if is_assumption(c):
+        return True
+    if not _version_at_least(doc, UNPLANNED_KINDS_FROM):
+        return False
+    if c.get("type") == "formal":
+        return True
+    return c.get("type") == "interpretive" and claim_test(doc, c) is None and claim_estimate(doc, c) is None
+
+
 def derived_planning(doc, c, deviated=None):
     """How a claim was planned, from its record (§3.3.3, from v0.48): `planned_estimate` with `estimate`;
     `confirmatory` with `test`, or `confirmatory_with_deviations` when a limitation of category `deviation` affects
-    it; otherwise `exploratory`. None for an assumption."""
+    it; otherwise `exploratory`. None for a claim that has no planning (`has_no_planning`: an assumption; from v0.50 a
+    formal claim, and an interpretive claim with no test or estimate)."""
     c = as_dict(c)
-    if is_assumption(c):
+    if has_no_planning(doc, c):
         return None
     if claim_estimate(doc, c) is not None:
         return "planned_estimate"
@@ -4912,19 +4976,23 @@ def claim_novelty(doc, c):
     return c.get("novelty")
 
 
-def verified(c):
-    """Whether a claim carries `verification` (§5): it rests on `formal_proof` support, or is `formal` and argued."""
+def verified(c, doc=None):
+    """Whether a claim carries `verification` (§5): it rests on `formal_proof` support, or is `formal` and argued; and,
+    in a file of v0.50 or later (`doc`), it is `interpretive` and argued (support `argument`)."""
     kinds = {_h(as_dict(s).get("kind")) for s in as_list(as_dict(c).get("support"))}
-    return "formal_proof" in kinds or (as_dict(c).get("type") == "formal" and "argument" in kinds)
+    if "formal_proof" in kinds or (as_dict(c).get("type") == "formal" and "argument" in kinds):
+        return True
+    return (doc is not None and _version_at_least(doc, UNPLANNED_KINDS_FROM)
+            and as_dict(c).get("type") == "interpretive" and "argument" in kinds)
 
 
 def derived_verification(doc, c):
-    """A formal claim's verification, from its checks and evidence (§5, from v0.48): `disputed` with an unresolved
-    disputed check; else `machine_checked` when the formal evidence it cites has `proof_artefact` and `checker`;
-    else `peer_checked` with a full confirmed check by a person, `agent_checked` with one by an agent; else
-    `unchecked`. None for a claim that needs none."""
+    """A claim's verification, from its checks and evidence (§5, from v0.48; from v0.50 also an interpretive claim's
+    that the claimset argues): `disputed` with an unresolved disputed check; else `machine_checked` when the formal
+    evidence it cites has `proof_artefact` and `checker`; else `peer_checked` with a full confirmed check by a person,
+    `agent_checked` with one by an agent; else `unchecked`. None for a claim that needs none."""
     c = as_dict(c)
-    if not verified(c):
+    if not verified(c, doc):
         return None
     people = _objects_by_id(doc, "contributors")
     evidence = _objects_by_id(doc, "evidence")
@@ -5707,9 +5775,11 @@ DERIVED_WHY = {
     "role": "principal when study.contributions lists the claim, supporting when a principal claim rests on it, "
             "otherwise secondary",
     "planning": "planned_estimate with estimate; confirmatory with test (with deviations when a limitation of "
-                "category deviation affects the claim); otherwise exploratory",
+                "category deviation affects the claim); otherwise exploratory; none for a formal claim, or an "
+                "interpretive claim with no test or estimate (from v0.50)",
     "limitations": "the limitations whose affects names the claim",
-    "verification": "computed from the claim's checks and its formal evidence (§5)",
+    "verification": "computed from the claim's checks and its formal evidence (§5), for a proof and (from v0.50) "
+                    "an argued interpretation",
     "verifiability": "computed from the availability of what the claim rests on (§5)",
     "verifiability_flags": "computed with verifiability (§5)",
     "origin": "converted when the study gives converted_from, otherwise native",
@@ -6282,7 +6352,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
                                                      "from; leave it out for a hypothesis registered elsewhere or "
                                                      "stated in the claimset")
         check_enum(r, "42", f"{w}.hypothesis.outcome", hyp.get("outcome"), "outcome", required=True)
-        if not c.get("planning"):
+        if not c.get("planning") and not _unplanned_kind(c):
             r.err("42", f"{w}.planning", "required when the claim carries a hypothesis")
     check_planning_v046(r, c, w, by_id)
     check_stage_v048(r, c, w)
@@ -6296,7 +6366,9 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
                                      "remove it (§3.3.3)")
     if c.get("planning") is not None:
         check_enum(r, "42", f"{w}.planning", c.get("planning"), "planning")
-        if c.get("planning") in ("confirmatory", "confirmatory_with_deviations"):
+    # a test fixed in a plan: a confirmatory claim's, or (from v0.50) a formal claim's, which has no planning
+    if c.get("planning") is not None or (c.get("type") == "formal" and c.get("test") is not None):
+        if c.get("planning") in ("confirmatory", "confirmatory_with_deviations") or c.get("type") == "formal":
             registered = c.get("planned_at_anchor") == "registry" and as_dict(c.get("test")).get("registration")
             if not c.get("planned_at") and not registered:
                 r.err("43", f"{w}.planned_at", "required for confirmatory claims, unless the test names its "
