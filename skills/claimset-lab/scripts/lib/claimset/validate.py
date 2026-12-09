@@ -325,6 +325,15 @@ ORCID_PATTERN = r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]"
 CONTRIBUTOR_KEY = rf"(?:{ORCID_PATTERN}|github-[a-z0-9](?:[a-z0-9-]{{0,38}}))"
 LAB_LOG_PREFIX = rf"(?:AC\d+|{CONTRIBUTOR_KEY})"
 LAB_RUN_RE = re.compile(rf"^(?:{LAB_LOG_PREFIX}\.)?RN\d+$")
+#: The ID prefix of each lab-record event type (lab record §2.1): `H3` is a hypothesis, `RN10` a run. The lab adds
+#: those of the extensions' event types (`claimset.lab.core.PREFIX`).
+LAB_EVENT_PREFIX = {
+    "actor": "AC", "question": "Q", "hypothesis": "H", "status": "ST", "assumption": "AS",
+    "plan": "PL", "approval": "AP", "run": "RN", "result": "RS", "decision": "DC",
+    "deviation": "DV", "check": "CK", "artefact": "AR", "note": "NT", "merge": "MG",
+    "paper": "PA", "claimset": "CS", "relocation": "MV", "term": "TM", "source": "SR", "extension": "EX",
+    "stage": "SG",
+}
 CLAIMSET_TARGET_RE = re.compile(rf"^{CLAIMSET_ID}(?:@v[1-9]\d*)?(?:#[A-Z]+[1-9]\d*(?:\.[A-Za-z0-9]+)*)?$")
 
 
@@ -3747,17 +3756,48 @@ def shares_observation(a, b):
     return a == b or any(x.startswith(y + ".") or x.startswith(y + "#") for x, y in ((a, b), (b, a)))
 
 
-MAIN_FIGURE_RE = re.compile(r"\bmain figure of (C\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)C\d+)*)", re.I)
+#: Lab-record ID prefixes warning 78 does not read in a figure's text: `Q1` reads as a quarter, `AR1` as an
+#: autoregressive order.
+FIGURE_TEXT_ID_EXCEPTIONS = {"Q", "AR"}
+
+
+def lab_id_prefixes():
+    """The ID prefixes of every lab-record event type, the extensions' included (lab record §2.1)."""
+    out = set(LAB_EVENT_PREFIX.values())
+    try:
+        reg = _extensions_registry()
+        for name, versions in reg.KNOWN.items():
+            for version in versions:
+                out.update(getattr(reg.module(name, version), "LAB_EVENTS", {}).values())
+    except Exception:                        # no extensions beside a copy of this file: the core's prefixes
+        pass
+    return out
+
+
+def ids_in_figure_text(text, claim_ids):
+    """The lab-record IDs and the claim IDs (of `claim_ids`) that a figure's text names outside formulae, in order."""
+    if not isinstance(text, str):
+        return []
+    text = re.sub(r"\$\$.*?\$\$|\$[^$]*\$", " ", text, flags=re.S)
+    prefixes = sorted(lab_id_prefixes() - FIGURE_TEXT_ID_EXCEPTIONS, key=len, reverse=True)
+    found = []
+    for m in re.finditer(rf"(?<![A-Za-z0-9_])(?:(?P<lab>(?:{'|'.join(prefixes)})[1-9]\d*)|(?P<claim>C[1-9]\d*))"
+                         rf"(?![A-Za-z0-9_])", text):
+        x = m.group("lab") or (m.group("claim") if m.group("claim") in claim_ids else None)
+        if x and x not in found:
+            found.append(x)
+    return found
 
 
 def check_named_figures(r, claims, evidence, artefacts):
-    """Warnings 75 and 76 (§4, from v0.49 as amended on 2026-12-09): a figure a support entry names in `artefacts`
-    plots something the entry cites; a figure described as a claim's main figure ("main figure of C4") is named by a
-    support entry of that claim. A reader is shown a claim with the figures its support names."""
+    """Warnings 75 to 78 (§3.6, *One figure per claim*, §4; from v0.49 as amended on 2026-12-09): a figure a support
+    entry names in `artefacts` plots something the entry cites (75); one claim names a figure (76); a figure that
+    shows data is named by a claim (77); a figure's description names no lab-record or claim ID (78)."""
     figures = {a["id"]: a for a in map(as_dict, artefacts) if a.get("kind") == "figure" and isinstance(a.get("id"), str)}
+    claims = claims if isinstance(claims, dict) else {}
     doc = {"evidence": evidence}
-    named = {}
-    for cid, c in (claims.items() if isinstance(claims, dict) else []):
+    named = {}                                   # figure ID -> the claims whose support names it
+    for cid, c in claims.items():
         for i, s in enumerate(as_list(as_dict(c).get("support"))):
             s = as_dict(s)
             cited = [str(x) for x in as_list(s.get("results"))] or (
@@ -3766,7 +3806,8 @@ def check_named_figures(r, claims, evidence, artefacts):
                 a = figures.get(aid) if isinstance(aid, str) else None
                 if a is None or a.get("function") == "diagram":           # a diagram is rule 67's
                     continue
-                named.setdefault(cid, set()).add(aid)
+                if cid not in named.setdefault(aid, []):
+                    named[aid].append(cid)
                 shows = figure_shows(doc, a)
                 if shows and cited and not any(shares_observation(x, y) for x in shows for y in cited):
                     r.warn("W75", f"claims:{cid}.support[{i}].artefacts",
@@ -3774,14 +3815,23 @@ def check_named_figures(r, claims, evidence, artefacts):
                            f"({', '.join(cited)}): it would be shown as support for what it does not plot. Name the "
                            f"figure that shows the cited observations, or cite the observations {aid} shows (§4)")
     for aid, a in figures.items():
-        text = a.get("description")
-        for m in MAIN_FIGURE_RE.finditer(text if isinstance(text, str) else ""):
-            for cid in re.findall(r"C\d+", m.group(1)):
-                if cid in claims and aid not in named.get(cid, ()):
-                    r.warn("W76", f"claims:{cid}.support",
-                           f"{aid} is described as the main figure of {cid}, and no support entry of {cid} names it: "
-                           f"add {aid} to the artefacts of the support entry that cites its evidence, so that it is "
-                           f"shown with the claim (§4)")
+        by = named.get(aid, [])
+        if len(by) > 1:
+            r.warn("W76", f"artefacts:{aid}",
+                   f"{aid} is named by the support of {', '.join(by)}: one figure per claim (§3.6). If these claims "
+                   f"say the same thing, merge them; otherwise draw each the figure of what it states, from its own "
+                   f"evidence")
+        if not by and a.get("function") == "data_plot":
+            r.warn("W77", f"artefacts:{aid}",
+                   f"no claim names {aid} in its support's artefacts: name it in the support entry of the claim whose "
+                   f"statement it plots (§3.6, One figure per claim), or, if it plots no claim's statement, leave it in "
+                   f"the lab run's outputs")
+        ids = ids_in_figure_text(a.get("description"), set(claims))
+        if ids:
+            r.warn("W78", f"artefacts:{aid}.description",
+                   f"names {', '.join(ids)}: a reader of the figure knows no lab or claim IDs, and they change when a "
+                   f"claimset is renumbered. Say in words what the figure plots, in its description and in the image "
+                   f"(§3.6, One figure per claim)")
 
 
 def check_interpreted(r, claims, evidence, artefacts):

@@ -23,13 +23,7 @@ from . import results as _results
 
 HEADER_FIELDS = ("seq", "id", "type", "at", "by", "prev", "content_hash", "supersedes", "origin")
 
-PREFIX = {
-    "actor": "AC", "question": "Q", "hypothesis": "H", "status": "ST", "assumption": "AS",
-    "plan": "PL", "approval": "AP", "run": "RN", "result": "RS", "decision": "DC",
-    "deviation": "DV", "check": "CK", "artefact": "AR", "note": "NT", "merge": "MG",
-    "paper": "PA", "claimset": "CS", "relocation": "MV", "term": "TM", "source": "SR", "extension": "EX",
-    "stage": "SG",
-}
+PREFIX = dict(_claimset.LAB_EVENT_PREFIX)                # the core's event types; extensions add theirs below
 INIT_ID = "INIT"
 
 

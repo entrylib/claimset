@@ -1,6 +1,6 @@
-"""Warnings 75 and 76 (claimset spec §4, from v0.49 as amended on 2026-12-09): a figure a support entry names in
-`artefacts` plots something the entry cites; a figure described as a claim's main figure is named by a support entry
-of that claim."""
+"""Warnings 75 to 78 (claimset spec §3.6, *One figure per claim*, and §4; from v0.49 as amended on 2026-12-09): a
+figure a support entry names in `artefacts` plots something the entry cites; one claim names a figure; a data figure
+is named by a claim; a figure's description names no lab-record or claim ID."""
 
 import copy
 import json
@@ -36,8 +36,8 @@ def with_figure(shows, results=("E1.R1", "E1.T1"), description="Mean MASE by hor
 
 class TestNamedFigurePlotsWhatIsCited(unittest.TestCase):
     def test_the_example_is_not_warned(self):
-        self.assertEqual(warned(EXAMPLE, "W75"), [])
-        self.assertEqual(warned(EXAMPLE, "W76"), [])
+        for rule in ("W75", "W76", "W77", "W78"):
+            self.assertEqual(warned(EXAMPLE, rule), [], rule)
 
     def test_a_figure_of_what_the_entry_cites_is_not_warned(self):
         for shows, results in ((["E1.T1"], ["E1.T1"]),                 # the same table
@@ -58,20 +58,35 @@ class TestNamedFigurePlotsWhatIsCited(unittest.TestCase):
             self.assertEqual(warned(d, "W75"), ["claims:C2.support[0].artefacts"], (shows, results))
 
 
-class TestMainFigureNamed(unittest.TestCase):
-    def test_a_main_figure_named_by_its_claim_is_not_warned(self):
-        d = with_figure(["E1.T1"], description="Mean MASE by horizon; the main figure of C2.")
-        self.assertEqual(warned(d, "W76"), [])
+class TestOneFigurePerClaim(unittest.TestCase):
+    def test_a_figure_one_claim_names_is_not_warned(self):
+        d = with_figure(["E1.T1"])
+        for rule in ("W76", "W77", "W78"):
+            self.assertEqual(warned(d, rule), [], rule)
 
-    def test_a_main_figure_its_claim_does_not_name_is_warned(self):
-        d = with_figure(["E1.T1"], description="Mean MASE by horizon; main figure of C2 and C4.")
-        self.assertEqual(warned(d, "W76"), ["claims:C4.support"])          # C2 names it; C4 does not
+    def test_a_figure_two_claims_name_is_warned(self):
+        d = with_figure(["E1.T1"])
+        next(c for c in d["claims"] if c["id"] == "C4")["support"][0]["artefacts"] = ["A9"]
+        self.assertEqual(warned(d, "W76"), ["artefacts:A9"])
+
+    def test_a_data_figure_no_claim_names_is_warned(self):
+        d = with_figure(["E1.T1"])
         next(c for c in d["claims"] if c["id"] == "C2")["support"][0]["artefacts"] = ["A2"]
-        self.assertEqual(sorted(warned(d, "W76")), ["claims:C2.support", "claims:C4.support"])
+        self.assertEqual(warned(d, "W77"), ["artefacts:A9"])        # C2 cites E1.T1, which A9 shows: still unnamed
+        d["artefacts"][-1]["function"] = "diagram"
+        d["artefacts"][-1].pop("shows")
+        self.assertEqual(warned(d, "W77"), [])                       # a diagram is never support
 
-    def test_a_claim_the_file_does_not_hold_is_not_warned(self):
-        d = with_figure(["E1.T1"], description="Main figure of C40.")
-        self.assertEqual(warned(d, "W76"), [])
+    def test_lab_and_claim_ids_in_a_caption_are_warned(self):
+        d = with_figure(["E1.T1"], description="Mean MASE by horizon from RN3, for C2 (hypothesis H1).")
+        w = [x for x in V.validate(d).warnings if x["rule"] == "W78"]
+        self.assertEqual([x["where"] for x in w], ["artefacts:A9.description"])
+        self.assertIn("RN3, C2, H1", w[0]["message"])
+
+    def test_what_only_reads_like_an_id_is_not_warned(self):
+        d = with_figure(["E1.T1"], description="Mean MASE by horizon, Q1 2020 to Q4 2024, against an AR1 model; "
+                                               "C40 and $H_1$ are not IDs here.")
+        self.assertEqual(warned(d, "W78"), [])
 
 
 if __name__ == "__main__":
