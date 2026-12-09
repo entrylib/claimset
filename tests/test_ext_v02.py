@@ -18,7 +18,7 @@ from claimset import extensions as ext  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import (claim_test, qualitative_counts, review_artefact, review_contested_by,  # noqa: E402
-                               review_extracts, review_flow, test_quantities, validate, with_derived_values)
+                               review_extracts, review_flow, test_quantities, validate, with_derived_values, SCHEMA_VERSION)
 
 from test_ext_review import reviewed  # noqa: E402
 
@@ -392,7 +392,7 @@ class TestMigrate(unittest.TestCase):
         before = {"extracts": review_extracts(d, target(d)), "contested_by": review_contested_by(d, target(d)),
                   "artefact": review_artefact(d, "B90"), "flow": review_flow(d)}
         out, done, todo = migrate(d)
-        self.assertEqual((out["schema_version"], out["extensions"]["review"]), ("0.49", "0.2"))
+        self.assertEqual((out["schema_version"], out["extensions"]["review"]), (SCHEMA_VERSION, "0.2"))
         c = target(out)
         self.assertEqual(cited(out)["ext"]["review"]["extracts"], [{"exact": QUOTE}])
         self.assertNotIn("extracts", c["ext"]["review"])

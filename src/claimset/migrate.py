@@ -54,6 +54,8 @@ Only what is mechanical is changed:
   artefact that names it; `flow.identified` is dropped when it is the searches' results summed; a claim's `counts`
   move to its plan, whose test no longer writes the quantities they give. A value that disagrees with what 0.2
   derives is kept and listed;
+- v0.50: nothing to convert: a claim's planning and verification are derived (a formal claim, and an interpretive
+  claim with no test or estimate, has no planning; an argued interpretation has a verification);
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`

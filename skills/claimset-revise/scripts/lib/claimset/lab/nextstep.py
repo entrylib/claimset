@@ -7,6 +7,8 @@ through to its end without the agent holding the whole skill in mind.
                                                  [(name, drafted events)] (lab record §3.6)
 """
 
+import re
+
 from .summary import build
 
 FINAL = ("supported", "not_supported", "inconclusive", "revised", "abandoned")
@@ -135,6 +137,20 @@ def steps(events, actor=None, anchored=True, drafts=None):
                         f"{p['id']}) and have it approved again before any data it decides on is seen, since a "
                         f"deciding run with other code is flagged code_changed_after_plan",
                         f"claimset lab run --plan {p['id']} {by} -- <the command>"))
+    basis = {h["id"]: h.get("basis") for h in s["hypotheses"]}
+    for p in s["plans"]:
+        if p["kind"] != "confirmatory" or p["done"] or p.get("decided") or p.get("void"):
+            continue                            # asked before the plan runs: what was decided is corrected (§4.3)
+        for h in p["hypotheses"]:
+            why = _prior_result(basis.get(h))
+            if why:
+                b = basis[h]
+                out.append((f"{h}, which {p['id']} tests, rests on {why}: ask {human} whether its result was obtained "
+                            f"before this record (lab record v0.26 §5.4). If it was, correct the hypothesis with "
+                            f"--obtained, then test it on new data or re-derive it; or cite the result as a premise "
+                            f"instead of testing it again",
+                            f'claimset lab hypothesis "<its statement>" --supersedes {h} --basis {b.get("kind")} '
+                            f'--basis-ref {b.get("ref") or "<where it was obtained>"} --obtained {by}'))
     status = {h["id"]: h["status"] for h in s["hypotheses"]}
     for p in s["plans"]:
         open_ = [h for h in p["hypotheses"] if status.get(h) in ("proposed", "testing")]
@@ -145,6 +161,28 @@ def steps(events, actor=None, anchored=True, drafts=None):
     if not anchored:
         out.append(("anchor the record, so its time is attested", "claimset lab anchor"))
     return out
+
+
+#: Words in a basis's text that say its result already exists (lab record v0.26 §5.4, `claimset lab next`).
+_PRIOR_WORDS = re.compile(r"\b(?:proved|proven|shown|established|known|derived|demonstrated|obtained)\b", re.I)
+_DOI = re.compile(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", re.I)
+
+
+def _prior_result(basis):
+    """Why a hypothesis's basis looks like a result obtained before the record, when it does not say so
+    (`obtained`): its `ref` names a claim of an entry or a DOI, or its text says the result was proved, shown,
+    established or known. None otherwise."""
+    if not isinstance(basis, dict) or basis.get("obtained") or basis.get("kind") == "exploration":
+        return None
+    ref = basis.get("ref") if isinstance(basis.get("ref"), str) else ""
+    if "#C" in ref and ref.startswith("entrylib:"):
+        return f"a published claim ({ref})"
+    if _DOI.match(ref.strip()):
+        return f"a published work ({ref})"
+    m = _PRIOR_WORDS.search(basis.get("text") or "") if isinstance(basis.get("text"), str) else None
+    if m:
+        return f"a result its basis calls {m.group(0).lower()}"
+    return None
 
 
 def _staged(events):
