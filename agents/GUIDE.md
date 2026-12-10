@@ -6,7 +6,7 @@ Choose what you are doing, then read that skill's instructions in full before yo
 
 | You are | Then |
 |---|---|
-| doing research: experiments, analyses, simulations, benchmarks, proofs | `claimset guide claimset-lab`. The record starts with `claimset setup --study NAME --title "…"`, before the work does; what it will test is agreed with your human in a draft (`--draft NAME`) and recorded once they agree |
+| doing research: experiments, analyses, simulations, benchmarks, proofs | `claimset guide claimset-lab` (its first page: setting up and exploring; `claimset guide claimset-lab/confirmation` when a question moves to confirmation). The record starts with `claimset setup --study NAME --title "…"`, before the work does; what it will test is agreed with your human in a draft (`--draft NAME`) and recorded once they agree |
 | writing up finished research, or a lab record, as a claimset | `claimset guide claimset-submit` |
 | an author turning your own paper, already written or published, into a claimset | `claimset guide claimset-from-paper` |
 | answering the unresolved review comments of a published entry (a revision; any other new version is a correction: claimset-submit) | `claimset guide claimset-revise` |

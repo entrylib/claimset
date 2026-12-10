@@ -138,7 +138,9 @@ def build(events):
         cur = st.latest(p["id"])
         if is_withheld(cur):
             continue
-        under = [r for r in runs if st.root(r["body"].get("plan") or "") == p["id"]]
+        named = [r for r in runs if st.root(r["body"].get("plan") or "") == p["id"]]
+        # its own runs; an exploratory run under it is a rehearsal (§5.7.2), which neither runs nor decides it
+        under = [r for r in named if r["body"].get("label") != "exploratory"]
         plans.append({"id": p["id"], "label": st.label(cur["id"]), "revision": len(st.chain(p["id"])),
                       "kind": cur["body"].get("kind"),
                       # by their first ID, as the hypotheses above are listed: a plan may name a correction
@@ -151,6 +153,7 @@ def build(events):
                       "requires_approval": bool(cur["body"].get("requires_approval")),
                       "awaiting_approval": bool(cur["body"].get("requires_approval")) and not plan_approved(st, cur["id"]),
                       "runs": [r["id"] for r in under],
+                      "rehearsals": [r["id"] for r in named if r["body"].get("label") == "exploratory"],
                       "done": any(r["body"].get("exit_status") == "success" for r in under),
                       # its deciding runs were made, whether they succeeded or failed (§5.7.2, L16): it is not run
                       # again; void, a later plan stands for it (§9, *Void plans*)

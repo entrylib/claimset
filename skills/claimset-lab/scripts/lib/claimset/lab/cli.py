@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .core import (REVISION_RE, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
                    first_run_notice, is_table_estimand,
-                   missing_diagnostics, plan_flags, plan_warnings, uncounted_exclusions, verify)
+                   missing_diagnostics, plan_flags, plan_warnings, rehearsal, uncounted_exclusions, verify)
 from . import summary as _summary
 from .run import run_command
 from .core import report as _report
@@ -644,6 +644,35 @@ def cmd_artefact(args):
                                      "licence": args.licence, "description": args.description})
 
 
+RESULT_REF_RE = re.compile(r"^((?:[A-Za-z0-9-]+\.)?(?:RN\d+\.\d+|RS\d+))(?::([a-z_.]+))?$")
+
+
+def _from_result(args, spec, estimand=False):
+    """A quantity or an estimand given as a result of the record (`RN4.3`, a row of a run's results file, or `RS12`,
+    a result event of a record begun before v0.23), with an optional field (`RN4.3:interval.upper`): the result's
+    variable and conditions, and for an estimand its statistic, copied (lab record §5.7.3, as amended on 2026-12-10).
+    Any other text is returned as it is."""
+    m = RESULT_REF_RE.match(spec.strip()) if isinstance(spec, str) else None
+    if not m:
+        return spec
+    st = _view(args)
+    hit = st.get(m.group(1))
+    if hit is None:
+        hit = next((r for rs in st.results_of.values() for r in rs if r.get("id") == m.group(1)), None)
+    if hit is None or not isinstance(hit.get("body"), dict):
+        raise LabError("L12", f"no result '{m.group(1)}': name a result of the record (RN4.3, the third row of RN4's "
+                              f"results), as `claimset lab show RN4` lists them")
+    b = hit["body"]
+    out = {"variable": _decision.observed(b)}
+    if isinstance(b.get("conditions"), dict) and b["conditions"]:
+        out["conditions"] = dict(b["conditions"])
+    if estimand and b.get("statistic") is not None:
+        out["statistic"] = b["statistic"]
+    if m.group(2):
+        out["field"] = m.group(2)
+    return out
+
+
 def _json_or_text(v):
     try:
         return json.loads(v)
@@ -704,7 +733,7 @@ def _decision_from_args(args):
         if "=" not in q:
             raise LabError("schema", f"--quantity '{q}': use name=\"quantity text\" or name='{{json}}'")
         name, spec = q.split("=", 1)
-        spec = _json_or_text(spec)
+        spec = _from_result(args, _json_or_text(spec))
         d.setdefault("quantities", {})[name] = spec if isinstance(spec, dict) else {"variable": str(spec)}
     for outcome, given in (("supported", args.supported), ("not_supported", args.not_supported)):
         for text in given or []:
@@ -819,7 +848,7 @@ def cmd_plan(args):
         if "=" not in q:
             raise LabError("schema", f"--estimand '{q}': use name=\"variable\" or name='{{json}}'")
         name, spec = q.split("=", 1)
-        spec = _json_or_text(spec)
+        spec = _from_result(args, _json_or_text(spec), estimand=True)
         estimands[name.strip()] = spec if isinstance(spec, dict) else {"variable": str(spec)}
     if estimands and args.kind != "estimation":
         raise LabError("schema", "--estimand is for estimation plans (--kind estimation); a confirmatory plan binds "
@@ -1030,7 +1059,9 @@ def cmd_run(args):
     if argv and argv[0] == "--":
         argv = argv[1:]
     lab = _lab(args)
-    out = run_command(lab, _actor(args), argv, plan=args.plan, exploratory=args.exploratory,
+    if args.rehearse and not args.plan:
+        raise LabError("schema", "run --rehearse: name the plan it rehearses (--plan PL2)")
+    out = run_command(lab, _actor(args), argv, plan=args.plan, exploratory=args.exploratory or args.rehearse,
                       parameters=dict(_parse_param(p) for p in args.param) or None,
                       seeds=args.seed or None, data=args.data or None)
     run = out["run"]
@@ -1055,6 +1086,24 @@ def cmd_run(args):
         print(f"claimset: warning: runs/{run['id']}/{path} is over 50 MB even compressed: more than a package "
               f"carries, and heavy for the study branch; have the script write less (fewer rows or columns, or "
               f"Parquet) and run it again", file=sys.stderr)
+    if run["body"].get("dirty"):                # what made it dirty: recorded, never refused (§5.9)
+        from .run import uncommitted
+        files = uncommitted(os.getcwd(), lab.root)
+        named = ", ".join(files[:8]) + (f" and {len(files) - 8} more" if len(files) > 8 else "")
+        print(f"claimset: {run['id']} ran with uncommitted changes{' in ' + named if named else ''}: recorded "
+              f"(dirty), not refused. " + ("A deciding run so made is flagged code_changed_after_plan: commit the "
+                                           "code first. " if run["body"]["label"] == "confirmatory" else "")
+              + "A file the scripts write belongs in .gitignore, and is then not a change", file=sys.stderr)
+    if args.plan and run["body"]["label"] == "exploratory":          # a rehearsal of the plan (§5.7.2)
+        problems, values = rehearsal(lab.view(_actor(args)), args.plan, run)
+        shown = "; ".join(f"{k} = {v}" for k, v in values.items())
+        if problems:
+            print(f"claimset: rehearsal of {args.plan}: a deciding run like {run['id']} would not decide it: "
+                  + "; ".join(problems) + (f" (bound: {shown})" if shown else "")
+                  + ". Fix the script or the plan before its deciding run", file=sys.stderr)
+        elif values or run["body"].get("exit_status") == "success":
+            print(f"claimset: rehearsal of {args.plan}: ready; a deciding run like {run['id']} can be decided"
+                  + (f" (bound on this run's data: {shown})" if shown else ""), file=sys.stderr)
     notice = first_run_notice(lab.view(_actor(args)), run)
     if notice:
         print(f"claimset: notice: {notice}", file=sys.stderr)
@@ -1821,7 +1870,8 @@ def add_parser(subparsers):
                    help="hypotheses the plan tests (required for confirmatory)")
     p.add_argument("--question", metavar="Q", help="estimation: the question whose values it estimates")
     p.add_argument("--estimand", action="append", default=[], metavar="NAME=VARIABLE",
-                   help="estimation: a value it estimates, the result that will hold it: name=\"variable\", or "
+                   help="estimation: a value it estimates, the result that will hold it: name=RN4.3 (copies that "
+                        "exploratory result's variable, conditions and statistic), name=\"variable\", or "
                         "name='{\"variable\": …, \"conditions\": {…}, \"field\": \"interval.upper\"}'; repeat")
     p.add_argument("--choice", action="append", default=[], metavar="WHAT|CHOICE|SOURCE|REF",
                    help="where a choice that can change the conclusion came from: source brief, supervisor, good-practice, "
@@ -1857,7 +1907,8 @@ def add_parser(subparsers):
     p.add_argument("--parameter", action="append", default=[], metavar="NAME=VALUE",
                    help="a parameter fixed in advance, e.g. alpha=0.05, sides=greater; repeat for several")
     p.add_argument("--quantity", action="append", default=[], metavar="NAME=QUANTITY",
-                   help="a result the rules use: name=\"quantity text\", or name='{\"quantity\": …, "
+                   help="a result the rules use: name=RN4.3 (copies that result's variable and conditions; "
+                        "RN4.3:interval.upper reads that field), name=\"variable\", or name='{\"variable\": …, "
                         "\"conditions\": {…}, \"field\": \"interval.lower\"}'; repeat for several")
     p.add_argument("--supported", action="append", metavar="RULE",
                    help="rule for supported: an expression over quantities and parameters, or text for formal and "
@@ -1891,6 +1942,10 @@ def add_parser(subparsers):
     p.add_argument("--by", help="actor ID of the writer (default: $CLAIMSET_ACTOR)")
     p.add_argument("--plan", metavar="ID", help="plan this run carries out")
     p.add_argument("--exploratory", action="store_true", help="label the run exploratory even under a plan")
+    p.add_argument("--rehearse", action="store_true",
+                   help="rehearse the plan (--plan) on exploration data: an exploratory run, checked as if it were a "
+                        "deciding run (every quantity binds one result, diagnostics and exclusions are reported, the "
+                        "rule can be evaluated); it never decides the plan")
     p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE")
     p.add_argument("--seed", action="append", type=int, default=[])
     p.add_argument("--data", action="append", default=[], metavar="FILE", help="input file (hashed)")

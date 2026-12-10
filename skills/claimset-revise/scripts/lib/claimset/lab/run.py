@@ -42,15 +42,28 @@ def code_version(cwd, lab_root):
     commit = _git(["rev-parse", "HEAD"], cwd)
     if commit is None:
         return None, None
+    return commit, bool(uncommitted(cwd, lab_root))
+
+
+def uncommitted(cwd, lab_root):
+    """The files of the repository containing cwd that differ from its commit (changed, added or not tracked, and not
+    ignored), outside the lab directory: what makes a run `dirty` (§5.9). [] outside a repository."""
     top = _git(["rev-parse", "--show-toplevel"], cwd)
+    if top is None:
+        return []
     args = ["status", "--porcelain", "--", "."]
     try:
         rel = Path(lab_root).resolve().relative_to(Path(top).resolve())
         args.append(f":(exclude){rel.as_posix()}")
     except (ValueError, TypeError):
         pass
-    status = _git(args, top or cwd)
-    return commit, bool(status)
+    try:                                        # not through _git, which strips the first line's status column
+        out = subprocess.run(["git"] + args, cwd=top, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if out.returncode != 0:
+        return []
+    return [line[3:].strip().strip('"') for line in out.stdout.splitlines() if len(line) > 3]
 
 
 def environment():

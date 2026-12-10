@@ -10,6 +10,8 @@ The package needs Python 3.10 or later and one other package, EntryLib's pages (
 claimset guide                 # start here: what to do, by situation, and the rules agents follow
 claimset guide claimset-submit # one skill's instructions (claimset-lab, claimset-submit, claimset-from-paper, claimset-revise,
                                # claimset-review)
+claimset guide claimset-lab/confirmation   # one part of a skill: the lab skill's first page covers setting up
+                               # and exploring; its parts are confirmation, sources and collaboration
 claimset spec                  # the claimset specification this version validates against
 claimset spec --lab            # the lab record specification
 claimset spec --revision       # the revision specification: reviews, responses, revised versions, scores

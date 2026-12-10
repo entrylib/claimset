@@ -18,14 +18,16 @@ claimset lab plan --kind confirmatory --hypotheses H1 --design "…" --analysis 
     --requires-approval --draft plan
 claimset lab draft show plan      # for the supervisor; revise with --draft plan --supersedes ID until they agree
 claimset lab draft record plan --on-behalf-of AC2 --words "Agreed, go ahead." --given-at 2026-11-17T10:00:00Z
+claimset lab run --plan PL1 --rehearse --data data/explore.csv -- python3 experiment.py data/explore.csv
+                             # a rehearsal: whether a deciding run like it can decide PL1; never the verdict
 claimset lab run --plan PL1 --seed 7 -- python3 experiment.py
 claimset lab verdict PL1     # the verdict the plan's rule gives on the run's results
-claimset lab status H1 supported --plan PL1 --why "Rule of PL1 met." --evidence RN1.1 RN1.2
+claimset lab status H1 supported --plan PL1 --why "Rule of PL1 met." --evidence RN2.1 RN2.2
 claimset lab summary         # current state, for whoever picks up the work
 claimset lab verify          # hash chain, rules and run files
 ```
 
-With several studies in a repository, a command names its study with `--study NAME`. `claimset lab next` names the step still open, with its command; every writing command ends with it.
+Exploring needs less: `claimset lab run -- python3 explore.py` records an exploratory run, its code commit and its results (uncommitted changes are recorded, never refused, and named). A quantity or an estimand can be copied from a result of the exploration (`--quantity p=RN4.3`). With several studies in a repository, a command names its study with `--study NAME`. `claimset lab next` names the step still open, with its command; every writing command ends with it.
 
 When the question is how large something is and nothing decides it by a threshold, plan the estimate instead of a hypothesis; it is exported as a claim with an `estimate`, a planned estimate:
 

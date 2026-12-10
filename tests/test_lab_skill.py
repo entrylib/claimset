@@ -63,7 +63,7 @@ class TestBundledTool(unittest.TestCase):
 class TestSkillMatchesTool(unittest.TestCase):
     def test_every_command_and_flag_in_skill_exists(self):
         subs = lab_subparsers()
-        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(SKILL.glob("*.md")))   # every part
         text = text.replace("\\\n", " ")
         uses = re.findall(r"claimset lab ([a-z]+)((?:[^`\n|#]|\|(?=[^`\n]*\"))*)", text)
         self.assertGreater(len(uses), 20)
@@ -72,6 +72,20 @@ class TestSkillMatchesTool(unittest.TestCase):
             options = {o for a in subs[sub]._actions for o in a.option_strings}
             for flag in re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest.split(" -- ")[0]):
                 self.assertIn(flag, options, f"`claimset lab {sub} {flag}` in SKILL.md is not an option")
+
+    def test_the_first_page_names_its_parts_and_each_part_points_back(self):
+        first = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        parts = sorted(f.stem for f in SKILL.glob("*.md") if f.name != "SKILL.md")
+        self.assertEqual(parts, ["collaboration", "confirmation", "sources"])
+        for part in parts:
+            self.assertIn(f"`{part}.md`", first)
+            text = (SKILL / f"{part}.md").read_text(encoding="utf-8")
+            self.assertFalse(text.startswith("---"), "a part has no front matter: it is not a skill of its own")
+            self.assertIn("claimset guide claimset-lab", text.split("\n\n")[1])
+        # the short form comes first: a run needs no plan, and its paragraph comes before any planning
+        self.assertLess(first.index("## The short form"), first.index("## The path, in order"))
+        self.assertIn("claimset lab run --by AC1 -- python3 explore.py", first)
+        self.assertIn("--rehearse", (SKILL / "confirmation.md").read_text(encoding="utf-8"))
 
     def test_frontmatter(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
