@@ -3738,6 +3738,8 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     # ----- what a reader finds their way by: names, summaries, symbols, the results of a relation
     #       (rules 101 to 104, warnings 52 and 53; §3.2, §3.3, §3.7) -----
     check_reading(r, claims, coll["definitions"], by_id)
+    # ----- an evidence object's name (rule 130; §3.4, from v0.50 as amended on 2026-12-10) -----
+    check_evidence_names(r, coll.get("evidence") or [])
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
     check_short_labels(r, coll["definitions"], coll.get("evidence") or [], claimset_text({"study": head, **coll}))
     # ----- every table and data figure interpreted by a claim (warning 70; §3.4, from v0.45 as amended 2026-11-30) -----
@@ -4363,6 +4365,30 @@ def check_summary(r, head):
     if words > MAX_SUMMARY_WORDS:
         r.warn("W45", "study.summary", f"{words} words: keep the summary to {MAX_SUMMARY_WORDS} words or fewer; "
                                        "a reader outside the field reads it whole, and the claims carry the detail")
+
+
+def check_evidence_names(r, evidence):
+    """Rule 130 (v0.50 as amended on 2026-12-10): an evidence object's `name`, when present, is a non-empty string on
+    one line of at most 100 characters, and no two evidence objects share one."""
+    named = {}
+    for e in as_list(evidence):
+        e = as_dict(e)
+        if "name" not in e:
+            continue
+        w, name = f"evidence:{e.get('id')}.name", e["name"]
+        if not isinstance(name, str) or not name.strip():
+            r.err("130", w, "a short name: what the evidence is, in a few words (§3.4)")
+        elif "\n" in name.strip() or "\r" in name.strip():
+            r.err("130", w, "a name is on one line")
+        elif len(name.strip()) > MAX_NAME_CHARS:
+            r.err("130", w, f"{len(name.strip())} characters: a name has at most {MAX_NAME_CHARS}; the description "
+                            f"carries the detail")
+        else:
+            key = " ".join(name.split()).casefold()
+            if key in named:
+                r.err("130", w, f"{named[key]} has the same name: a name tells one evidence object from the others")
+            else:
+                named[key] = e.get("id")
 
 
 def check_reading(r, claims, definitions, by_id):
