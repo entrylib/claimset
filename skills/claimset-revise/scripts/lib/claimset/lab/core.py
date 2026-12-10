@@ -1934,6 +1934,76 @@ def check_decision(state, body, by, eid):
     _refs(state, body.get("affects"), "decision", "affects")
     if body.get("void") is not None:
         check_void(state, body, by)
+    if body.get("moved") is not None:
+        check_moved(state, body, by)
+
+
+def moved_hypotheses(state, skip=None):
+    """{hypothesis root: (decision, source ID)} of the formal results the record moved to another study, which
+    states them in its entry (§5.7.4, *Moved results*; §5.11): the latest version of each decision chain, not
+    withheld. `skip`: an event whose chain is left out (the one a correction replaces)."""
+    out = {}
+    for e in state.events:
+        if not isinstance(e, dict) or e.get("type") != "decision" or e.get("id") in state.superseded_by \
+                or is_withheld(e) or not isinstance(e.get("body"), dict):
+            continue
+        if skip is not None and state.get(skip) is not None and state.root(e["id"]) == state.root(skip):
+            continue
+        for x in e["body"].get("moved") or []:
+            if isinstance(x, dict) and isinstance(x.get("hypothesis"), str) and state.get(x["hypothesis"]) \
+                    is not None:
+                out.setdefault(state.root(x["hypothesis"]), (e, x.get("claim")))
+    return out
+
+
+def formal_plans_for(state, hypothesis_id):
+    """The decided plans whose rule for the hypothesis is formal: {plan root: (rule version, deciding runs)}."""
+    return {root: d for root, d in state.decided_plans_for(hypothesis_id).items()
+            if not is_withheld(d[0]) and _decision.effective(d[0]["body"].get("decision") or {}, hypothesis_id,
+                                                             state.same_hypothesis).get("framework") == "formal"}
+
+
+ASK_MOVE = ("These results were proved here and are now stated, re-derived, in another study's entry. Do you agree "
+            "that this study's claimset lists them as moved there and cites that entry's claims, instead of stating "
+            "them again? Please answer in your own words; I record them as you give them.")
+
+
+def check_moved(state, body, by):
+    """Rule L46: a decision that moves formal results of the record to another study, whose entry states them: each
+    hypothesis decided by a formal rule, once, with the source that captured the claim stating it (§5.7.4, *Moved
+    results*; §5.11), on a person's word."""
+    m = body["moved"]
+    if not isinstance(m, list) or not m or any(not isinstance(x, dict) or set(x) != {"hypothesis", "claim"}
+                                               or not isinstance(x.get("hypothesis"), str)
+                                               or not isinstance(x.get("claim"), str) for x in m):
+        raise LabError("L46", "decision: moved is a non-empty list of {hypothesis, claim}: each hypothesis whose "
+                              "result another study states, and the source that captured the claim of that study's "
+                              "entry stating it (claimset lab capture --cite entrylib:…@v…#C…)")
+    done = moved_hypotheses(state, skip=state.checking.get("supersedes"))
+    hidden = any(isinstance(e, dict) and is_withheld(e) and e.get("type") in ("plan", "run", "source")
+                 for e in state.events)
+    seen = set()
+    for x in m:
+        _ref(state, x["hypothesis"], "decision", "moved.hypothesis", {"hypothesis"})
+        root = state.root(x["hypothesis"])
+        if root in seen or root in done:
+            raise LabError("L46", f"decision: {state.label(root)} is moved once; "
+                                  f"{'it is named twice here' if root in seen else 'it was moved by ' + done[root][0]['id']}")
+        seen.add(root)
+        if not formal_plans_for(state, x["hypothesis"]) and not hidden:
+            raise LabError("L46", f"decision: {state.label(root)} has no result decided by a proof (a decided plan "
+                                  f"whose rule for it is formal); only a proved result moves to another study, whose "
+                                  f"reader can check the proof. A statistical test's verdict stays a claim of the "
+                                  f"study that ran it")
+        _ref(state, x["claim"], "decision", "moved.claim", {"source"})
+        src = state.latest(x["claim"])
+        if not is_withheld(src):
+            label = _claimset.cited_label(src["body"].get("uri"))
+            if not label or "#C" not in label:
+                raise LabError("L46", f"decision: {x['claim']} did not capture a claim of an entry; capture the "
+                                      f"claim that states the result by its versioned ID (claimset lab capture --cite "
+                                      f"entrylib:…@v…#C…) and name that source")
+    _persons_word(state, body, by, "L46", "decision", "moves", ask=ASK_MOVE)
 
 
 def void_decisions(state, skip=None):

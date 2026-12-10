@@ -604,6 +604,24 @@ def cmd_void(args):
                                      "given_at": args.given_at, "channel": args.channel})
 
 
+def _moved_pair(v):
+    hyp, sep, src = v.partition("=")
+    if not sep or not hyp.strip() or not src.strip():
+        raise argparse.ArgumentTypeError(f"'{v}': give HYPOTHESIS=SOURCE, e.g. H1=SR9 (the source that captured the "
+                                         f"claim of the other entry, capture --cite)")
+    return {"hypothesis": hyp.strip(), "claim": src.strip()}
+
+
+def cmd_moved(args):
+    """Formal results moved to another study, whose entry states them (lab record §5.7.4, *Moved results*; §5.11;
+    rule L46)."""
+    return _write(args, "decision", {"text": args.why,
+                                     "affects": [m["hypothesis"] for m in args.moved],
+                                     "moved": list(args.moved),
+                                     "on_behalf_of": args.on_behalf_of, "words": args.words,
+                                     "given_at": args.given_at, "channel": args.channel})
+
+
 def cmd_status(args):
     return _write(args, "status", {"target": args.target, "to": args.to, "rationale": args.why,
                                    "evidence": args.evidence, "revised_to": args.revised_to,
@@ -1726,6 +1744,18 @@ def add_parser(subparsers):
     p.add_argument("text", help="the decision and why it was taken")
     p.add_argument("--prompted-by", nargs="+", default=[], metavar="ID")
     p.add_argument("--affects", nargs="+", default=[], metavar="ID")
+
+    p = cmd("moved", cmd_moved, "list formal results as moved to another study, whose entry states them: the "
+                              "claimset cites that entry's claims instead of stating them again (a person's word)")
+    p.add_argument("moved", nargs="+", type=_moved_pair, metavar="H=SR",
+                   help="a hypothesis decided by a proof, and the source that captured the claim of the other entry "
+                        "stating its result (claimset lab capture --cite entrylib:…@v…#C…)")
+    p.add_argument("--why", required=True, help="why the results are stated in the other study")
+    p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
+                   help="the person whose decision an agent records (the agent writes with --by)")
+    p.add_argument("--words", help="the person's reply, verbatim (required with --on-behalf-of)")
+    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it (ISO 8601, UTC)")
+    p.add_argument("--channel", help="where they gave it: conversation, email, meeting notes, …")
 
     p = cmd("void", cmd_void, "make a decided plan void: a defect in its code made its runs meaningless, and a later "
                               "plan repeats it on the same data, with the same analysis and rule (a person's word); "

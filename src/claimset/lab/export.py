@@ -22,7 +22,7 @@ from . import tables as _tables
 from . import record as _record
 from .core import (FLAGS, OBTAINED, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
-                   final_repeat, held_out, plan_flags, question_stage, searched, spent_holdouts, stage_moves, verify,
+                   final_repeat, held_out, moved_hypotheses, plan_flags, question_stage, searched, spent_holdouts, stage_moves, verify,
                    void_decisions)
 
 FINAL = {"supported", "not_supported", "inconclusive", "revised", "abandoned"}
@@ -577,7 +577,11 @@ class _Exporter:
             if not premises and not entries:
                 continue
             ids = [by_root[h] for h in premises if h in by_root and by_root[h] != c["id"]]
-            missing = [h for h in premises if h not in by_root]
+            moved = [self.moved_to[h] for h in premises if h not in by_root and self.moved_to.get(h)]
+            if moved:                       # a premise moved to another study: its claim there (§9, *Moved results*)
+                c["depends_on"] = list(dict.fromkeys(list(c.get("depends_on") or []) + moved))
+                entries = list(dict.fromkeys(entries + moved))
+            missing = [h for h in premises if h not in by_root and h not in self.moved_to]
             if missing:
                 self.todo(f"claims.{c['id']}.depends_on", f"status {status['id']} cites {', '.join(missing)}, "
                                                           f"which have no claim (no final status); give them one or "
@@ -794,6 +798,19 @@ class _Exporter:
                 deviations[(st.root(cur["body"]["plan"]), cur["body"]["run"])] = cur
         self.test_counts = {o: 0 for o in OUTCOMES}
         self.not_claimed = []
+        self.moved_to = {}                  # hypothesis root -> the cited claim stating its result (§9)
+        mine = {st.root(h["id"]) for h in self.hyps}
+        for root, (dc, src) in moved_hypotheses(st).items():
+            if root not in mine:                # a hypothesis of another claimset of the record
+                continue
+            item = self.cited_of(src)
+            if item is None:
+                self.todo("cited_claims", f"{dc['id']} moves {st.label(root)} to the claim {src} captured, which "
+                                          f"cannot be read (withheld, or its files are missing): list that claim in "
+                                          f"cited_claims and name it in the not_claimed entry's into")
+                self.moved_to[root] = None
+            else:
+                self.moved_to[root] = self.cite(item)
         for h in self.hyps:
             decided = st.decided_plans_for(h["id"]) if st.strict else {}
             # Formal tests (§5.7.4, as amended on 2026-11-17): one claim, from the latest formal verdict, unless the
@@ -815,6 +832,14 @@ class _Exporter:
                 if root in self.voids:             # a void plan gives no claim (§9, *Void plans*)
                     self.not_claimed.append(self.void_entry(root, pv, runs, version["id"],
                                                             version["body"].get("statement"), outcome, h["id"]))
+                    continue
+                if root in formal and st.root(h["id"]) in self.moved_to:
+                    # moved to another study, whose entry states it (§9, *Moved results*): listed, not claimed
+                    dc = moved_hypotheses(st)[st.root(h["id"])][0]
+                    self.not_claimed.append({"lab_event": version["id"], "lab_plan": pv["id"], "outcome": outcome,
+                                             "because": "moved", "_cited": self.moved_to[st.root(h["id"])],
+                                             "why": dc["body"].get("text"),
+                                             "_statement": version["body"].get("statement")})
                     continue
                 if root in formal and root != chosen:
                     entry = {"lab_event": version["id"], "lab_plan": pv["id"], "outcome": outcome,
@@ -977,6 +1002,12 @@ class _Exporter:
         for x in self.not_claimed:
             if x["because"] == "defective":
                 out.append(self.resolve_void(x, claim_of, claim_of_test))
+                continue
+            if x["because"] == "moved":
+                entry = {k: x[k] for k in ("lab_event", "lab_plan", "outcome", "because")}
+                if x.get("_cited"):
+                    entry["into"] = x["_cited"]
+                out.append(self.finish_not_claimed(entry, x))
                 continue
             target, seen = x.pop("_into", None), set()
             while target and st.get(target) is not None and st.root(target) not in claim_of \
