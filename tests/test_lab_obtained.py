@@ -26,7 +26,8 @@ class TestBasisObtained(StageCase):
         self.add("hypothesis", dict(base, basis=PRIOR))
         self.add("hypothesis", dict(base, basis={"kind": "literature", "obtained": True,
                                                  "ref": "entrylib:2026.000001@v2#C4"}))
-        for bad in (dict(PRIOR, obtained=False), dict(PRIOR, obtained="yes"),
+        self.add("hypothesis", dict(base, basis=dict(PRIOR, obtained="special_case")))
+        for bad in (dict(PRIOR, obtained=False), dict(PRIOR, obtained="yes"), dict(PRIOR, obtained="partly"),
                     {"kind": "literature", "obtained": True}):                      # no ref
             self.assertRefused("L40", "hypothesis", dict(base, basis=bad))
         rn, _ = self.run_()
@@ -94,6 +95,75 @@ class TestExport(StageCase):
         self.assertEqual([(r["type"], r["target"], r["id_type"]) for r in c["relations"]],
                          [("fails_to_replicate", "entrylib:2026.000001@v2#C4", "claimset")])
 
+    def test_the_note_says_what_the_claim_does_with_the_result(self):
+        _, c = self.decided(PRIOR)
+        self.assertEqual(c["relations"][0]["note"],
+                         "The result this claim tests again on new data, obtained before the study.")
+
+    def test_a_re_derivation_says_so(self):
+        """A hypothesis decided by a proof (its plan's rule is formal) re-derives the result; a special case of it is
+        extended and re-derived."""
+        for obtained, kind, note in ((True, "replicates", "The result this claim re-derives, obtained before the "
+                                                          "study."),
+                                     ("special_case", "extends", "An earlier result that this claim contains as a "
+                                                                 "special case and re-derives.")):
+            h = self.hyp(f"X helps ({obtained}).", basis=dict(PRIOR, obtained=obtained))
+            pl = self.plan([h], rule=FORMAL)
+            _, rs = self.run_(plan=pl)
+            self.add("status", {"target": h, "to": "supported", "rationale": "r", "evidence": rs, "plan": pl,
+                                "rule": "supported"})
+            c = next(c for c in export(self.lab)["draft"]["claims"] if c.get("hypothesis", {}).get("lab_event") == h)
+            self.assertEqual([(r["type"], r["note"]) for r in c["relations"]], [(kind, note)])
+
+    def test_a_correction_of_the_basis_reaches_the_claim(self):
+        """A record already written corrects a hypothesis's basis by a new version (§4.3): export reads the basis
+        as corrected, and the statement the plan tested."""
+        h = self.hyp("X helps.", basis={"kind": "literature", "ref": DOI})
+        pl = self.plan([h], new_data="A second sample, collected for this study.")
+        _, rs = self.run_(plan=pl)
+        self.add("status", {"target": h, "to": "supported", "rationale": "r", "evidence": rs, "plan": pl,
+                            "rule": "supported"})
+        h2 = self.add("hypothesis", {"statement": "X helps.", "question": self.q, "origin": "a_priori",
+                                     "basis": PRIOR}, supersedes=h)
+        c = next(c for c in export(self.lab)["draft"]["claims"] if c.get("hypothesis"))
+        self.assertIn(c["hypothesis"]["lab_event"], (h, h2))
+        self.assertEqual([(r["type"], r["target"]) for r in c["relations"]], [("replicates", DOI)])
+        self.assertNotIn("obtained", c["hypothesis"]["basis"])
+
+    def test_a_special_case_is_extended(self):
+        """A hypothesis that states an earlier result under wider conditions (`obtained: "special_case"`) extends
+        it; refuted, it leaves the relation to the author."""
+        res, c = self.decided(dict(PRIOR, obtained="special_case"))
+        self.assertEqual([(r["type"], r["target"], r["note"]) for r in c["relations"]],
+                         [("extends", DOI, "An earlier result that this claim contains as a special case and "
+                                           "states under wider conditions.")])
+        self.assertNotIn("obtained", c["hypothesis"]["basis"])
+        res, c = self.decided(dict(PRIOR, obtained="special_case"), to="not_supported")
+        self.assertFalse([r for r in c.get("relations", []) if r["type"] in ("extends", "fails_to_replicate")])
+        self.assertTrue([t for t in res["completion"] if t["where"] == f"claims.{c['id']}.relations"
+                         and "wider conditions" in t["what"]])
+
+    def test_an_unpublished_work_of_the_authors_gets_a_reference(self):
+        """A result first obtained in the authors' own unpublished work, captured privately: a reference as printed
+        (claimset §3.13, unpublished), the relation names it and is `self`, and the artefact keeps the hash."""
+        from claimset.lab.sources import capture
+        proof = Path(self.tmp.name) / "proof.txt"
+        proof.write_text("Theorem. The proof.")
+        sr = capture(self.lab, self.agent, file=str(proof), title="The target of MAPE", author="Svetunkov, I.",
+                     author_as_given=True, published_at="2026-03-01", holder="study", visibility="private")["id"]
+        res, c = self.decided({"kind": "theory", "ref": sr, "obtained": True})
+        rel = c["relations"][0]
+        self.assertEqual((rel["type"], rel.get("self")), ("replicates", True))
+        ref = next(b for b in res["draft"]["references"] if b["id"] == rel["reference"])
+        self.assertEqual((ref["id_type"], ref["target"]),
+                         ("reference", "Svetunkov, I. (2026). The target of MAPE. Unpublished."))
+        art = next(a for a in res["draft"]["artefacts"] if a.get("reference") == ref["id"])
+        self.assertTrue(art["availability"]["content_hash"])
+        self.assertTrue([t for t in res["completion"] if t["where"] == f"references.{ref['id']}.target"])
+        from claimset.validate import validate
+        errors = [e for e in validate(res["draft"]).errors if "relations" in e["where"] or "references" in e["where"]]
+        self.assertEqual(errors, [])
+
     def test_without_obtained_no_relation(self):
         _, c = self.decided({"kind": "literature", "ref": DOI})
         self.assertFalse([r for r in c.get("relations", []) if r["type"] in ("replicates", "fails_to_replicate")])
@@ -128,6 +198,14 @@ class TestCommandLine(test_lab.TestCli):
                                     "--basis-ref", DOI, "--obtained", "--by", "AC2")
         self.assertEqual((code, out), (0, "H1"))
         self.assertEqual(Lab(Path(self.tmp.name) / "lab").state().get("H1")["body"]["basis"], PRIOR)
+        code, out, _ = self.run_cli("lab", "hypothesis", "X helps either way.", "--question", "Q1", "--basis",
+                                    "literature", "--basis-ref", DOI, "--obtained", "special_case", "--by", "AC2")
+        self.assertEqual((code, out), (0, "H2"))
+        self.assertEqual(Lab(Path(self.tmp.name) / "lab").state().get("H2")["body"]["basis"]["obtained"],
+                         "special_case")
+        with self.assertRaises(SystemExit):                     # argparse refuses another value
+            self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "literature",
+                         "--basis-ref", DOI, "--obtained", "partly", "--by", "AC2")
 
 
 if __name__ == "__main__":

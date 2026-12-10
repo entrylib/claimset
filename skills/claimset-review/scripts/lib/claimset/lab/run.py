@@ -178,6 +178,16 @@ def run_command(lab, by, argv, plan=None, exploratory=False, parameters=None, se
              "exit_status": "success", "outputs": [], "data": data_entries}
     probe = {k: v for k, v in probe.items() if v is not None}
     st.check("run", st.next_id("run"), by, probe, None)
+    if label == "confirmatory" and echo:          # how many deciding runs remain, and which count (§5.7.2)
+        from .core import deciding_note
+        note = deciding_note(st, plan)
+        if note:
+            print(f"claimset: {note}", file=sys.stderr)
+    elif label == "exploratory" and echo:          # exploration on a spent hold-out (§5.3)
+        from .core import spent_note
+        note = spent_note(st, data_entries)
+        if note:
+            print(f"claimset: {note}", file=sys.stderr)
 
     runs_dir = lab.root / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)

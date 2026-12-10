@@ -152,6 +152,9 @@ STAGES_VERSION = (0, 25)
 #: Lab record v0.26: a hypothesis whose result was obtained before the record (`basis.obtained`) is tested only by
 #: a re-derivation or on new data (L44).
 OBTAINED_VERSION = (0, 26)
+#: Lab record v0.27: no confirmatory run is made under a plan one of whose deciding runs failed without writing a
+#: result (L45); it is repeated and made void instead (L37).
+STOPPED_VERSION = (0, 27)
 #: The two kinds of the event that names a claimset drawn from the record (§5.17).
 CLAIMSET_EVENTS = ("claimset", "paper")
 
@@ -404,6 +407,12 @@ class State:
         return self.spec_version is not None and self.spec_version >= OBTAINED_VERSION
 
     @property
+    def v027(self):
+        """Whether the record was begun under v0.27 or later: no confirmatory run is made under a plan one of whose
+        deciding runs failed without writing a result (L45)."""
+        return self.spec_version is not None and self.spec_version >= STOPPED_VERSION
+
+    @property
     def v025(self):
         """Whether the record was begun under v0.25 or later: questions have stages and hypotheses tested in
         confirmation give their basis (L38-L41)."""
@@ -441,6 +450,26 @@ class State:
         if not isinstance(n, int) or n < 1 or len(runs) < n:
             return None
         return pv, runs[:n]
+
+    def counted_runs(self, plan_id):
+        """The confirmatory runs made so far under a plan that count among its deciding runs: the first `runs` of
+        them, across its versions (§5.7.2). [] for a plan of another kind, or withheld."""
+        pv = self.plan_rule_version(plan_id)
+        if pv is None or pv["body"].get("kind") not in PLANNED_KINDS:
+            return []
+        n = pv["body"].get("runs", 1)
+        return self.plan_runs.get(self.root(plan_id), [])[:n if isinstance(n, int) and n > 0 else 1]
+
+    def failed_without_results(self, run):
+        """Whether a run failed (exit status `failed` or `crashed`) and recorded no result (§5.7.2, as amended on
+        2026-12-10): it tells no one anything about the outcome."""
+        b = run.get("body") if isinstance(run, dict) and not is_withheld(run) else None
+        return isinstance(b, dict) and b.get("exit_status") in ("failed", "crashed") \
+            and not self.results_of.get(run["id"])
+
+    def stopped_runs(self, plan_id):
+        """The deciding runs made so far under a plan that failed without writing a result (§5.7.2)."""
+        return [r for r in self.counted_runs(plan_id) if self.failed_without_results(r)]
 
     def same_hypothesis(self, a, b):
         """Whether two hypothesis IDs are versions of one hypothesis."""
@@ -1032,6 +1061,55 @@ def held_out(state):
     return out
 
 
+def spent_holdouts(state):
+    """{hash: [plan roots]} of the files a question holds out that are **spent** (§5.3, as amended on 2026-12-10):
+    some confirmatory or estimation plan that declares the file (`data`, `holdout`) or whose confirmatory runs read
+    it is decided, and every such plan is decided or void. The plans listed are the decided ones, in log order."""
+    held = held_out(state)
+    if not held:
+        return {}
+    users = {}
+    for e in state.events:
+        if not isinstance(e, dict) or is_withheld(e) or not isinstance(e.get("body"), dict):
+            continue
+        b = e["body"]
+        if e.get("type") == "plan" and b.get("kind") in PLANNED_KINDS:
+            for f in ("holdout", "data"):
+                for d in b.get(f) or []:
+                    if isinstance(d, dict) and d.get("hash") in held:
+                        users.setdefault(d["hash"], set()).add(state.root(e["id"]))
+        elif e.get("type") == "run" and b.get("label") == "confirmatory" and isinstance(b.get("plan"), str) \
+                and state.get(b["plan"]) is not None:
+            for d in b.get("data") or []:
+                if isinstance(d, dict) and d.get("hash") in held:
+                    users.setdefault(d["hash"], set()).add(state.root(b["plan"]))
+    voids = void_decisions(state)
+    out = {}
+    for h, roots in users.items():
+        decided = [r for r in roots if state.deciding_runs(r)]
+        if decided and all(r in voids or state.deciding_runs(r) for r in roots):
+            out[h] = sorted(decided, key=lambda r: state.pos.get(r, 0))
+    return out
+
+
+def spent_note(state, data):
+    """What the tool says before an exploratory run that reads a spent hold-out (§5.3, as amended on 2026-12-10): ""
+    when it reads none."""
+    held, spent, seen = held_out(state), spent_holdouts(state), exploratory_inputs(state)
+    out = []
+    for d in data or []:
+        h = d.get("hash") if isinstance(d, dict) else None
+        if h in held and h in spent:
+            plans = ", ".join(state.label(r) for r in spent[h])
+            text = (f"exploration on a spent hold-out: {d.get('path')} was held out of {state.label(held[h])} and "
+                    f"was the test set of {plans}, now decided.")
+            if h not in seen:
+                text += (f" From this run on, no confirmatory run reads it (L41): not a new test, and not a repeat of "
+                         f"{plans} if a defect is found in it later.")
+            out.append(text)
+    return " ".join(out)
+
+
 def _check_files(body, field, etype):
     """A list of {path, hash}, non-empty."""
     v = body.get(field)
@@ -1062,8 +1140,11 @@ def check_question(state, body, by, eid):
                                   f"stage`), and never back")
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
+        kept = set()                            # a correction keeps what its question already held out
+        if isinstance(sup, str) and state.get(sup) is not None and not is_withheld(state.get(sup)):
+            kept = {d.get("hash") for d in state.get(sup)["body"].get("holdout") or [] if isinstance(d, dict)}
         for d in _check_files(body, "holdout", "question"):
-            if d["hash"] in read:
+            if d["hash"] in read and d["hash"] not in kept:
                 raise LabError("L41", f"question: {d['path']} was read by exploratory run {read[d['hash']]}; data "
                                       f"the exploration has seen cannot be held out of it")
 
@@ -1322,12 +1403,15 @@ def check_basis(state, basis, origin):
 
 
 def check_obtained(state, basis):
-    """A basis whose result was obtained before the record (§5.4, from v0.26): `obtained: true`, with a `ref` naming
-    where, so that export can relate the claim to it (claimset §3.7, `replicates`): a captured source (a claim of an
-    entry, or a work), a claim of an entry by its versioned ID, or a DOI. A result the study's own exploration obtained
-    is a basis of kind exploration."""
-    if basis.get("obtained") is not True:
-        raise LabError("L40", "hypothesis: basis.obtained is true, or left out")
+    """A basis whose result was obtained before the record (§5.4, from v0.26): `obtained: true` (the result the
+    hypothesis states), or `"special_case"` (from v0.26 as amended on 2026-12-10: a result the hypothesis contains as
+    a special case, the hypothesis stating it under wider conditions), with a `ref` naming where, so that export can
+    relate the claim to it (claimset §3.7, `replicates` or `extends`): a captured source (a claim of an entry, or a
+    work), a claim of an entry by its versioned ID, or a DOI. A result the study's own exploration obtained is a basis
+    of kind exploration."""
+    if basis.get("obtained") not in OBTAINED:
+        raise LabError("L40", "hypothesis: basis.obtained is true (the result the hypothesis states was obtained "
+                              "before), \"special_case\" (a result it contains as a special case), or left out")
     if basis.get("kind") == "exploration":
         raise LabError("L40", "hypothesis: a result the study's own exploration obtained is a basis of kind "
                               "exploration, without --obtained; --obtained is for a result obtained before the "
@@ -1346,7 +1430,12 @@ def obtained(hypothesis):
     """Whether a hypothesis restates a result obtained before the record (§5.4, `basis.obtained`, from v0.26)."""
     b = hypothesis["body"].get("basis") if isinstance(hypothesis, dict) and isinstance(hypothesis.get("body"), dict) \
         else None
-    return isinstance(b, dict) and b.get("obtained") is True
+    return isinstance(b, dict) and any(b.get("obtained") is v for v in OBTAINED)
+
+
+#: The values of `basis.obtained` (§5.4): the result the hypothesis states was obtained before the record (true), or
+#: a result it contains as a special case ("special_case", from v0.26 as amended on 2026-12-10).
+OBTAINED = (True, "special_case")
 
 
 def runs_before_hypothesis(state):
@@ -1400,6 +1489,22 @@ def _check_confirmatory_run(state, plan_id, plan):
     if state.owner is not None and not state.root(plan_id).startswith(state.owner + "."):
         raise LabError("L16", f"run: a confirmatory run in the agent log of {state.owner} is made under a plan "
                               f"written in that log; {plan_id} is not")
+    voids = void_decisions(state)
+    if state.root(plan_id) in voids:
+        raise LabError("L16", f"run: plan {plan_id} is void ({voids[state.root(plan_id)]['id']}); its repeat "
+                              f"{voids[state.root(plan_id)]['body']['void'].get('repeated_by')} is run instead")
+    stopped = state.stopped_runs(plan_id)
+    if stopped and state.v027 and not state.deciding_runs(plan_id):
+        names = ", ".join(r["id"] for r in stopped)
+        raise LabError("L45", f"run: deciding run {names} of plan {plan_id} failed without writing a result, so the "
+                              f"plan could be decided only with that result missing. Repeat it instead: record what "
+                              f"went wrong (claimset lab deviate --plan {plan_id} --run {stopped[0]['id']} --text … --reason …), plan "
+                              f"the repeat (claimset lab plan --repeat-of {plan_id} …), make its runs, and make "
+                              f"{plan_id} void on the supervisor's word (claimset lab void {plan_id} --repeated-by PL… "
+                              f"--defect DV… --why …)",
+                       ask=f"A planned run of {plan_id} failed before it wrote any result, so nothing about the "
+                           f"outcome was seen. Shall I record the defect, fix it and repeat the plan, and make "
+                           f"{plan_id} void once the repeat is done? I need your word for the void.")
     d = state.deciding_runs(plan_id)
     if d:
         raise LabError("L16", f"run: plan {plan_id} already has its deciding runs "
@@ -1501,8 +1606,17 @@ def plan_flags(state, plan_version, runs, lab=None, notes=None):
     sealed = {d.get("hash") for d in b.get("holdout") or [] if isinstance(d, dict)}
     deciding = {r["id"] for r in runs}
     if sealed:
+        # only runs made before the test's last deciding run could have informed it (errata 2026-12-10); the runs of
+        # a plan made void and repeated by this one are named by the void's limitation instead (§5.7.5)
+        last = max((state.pos.get(r["id"], 0) for r in runs), default=None)
+        voids = void_decisions(state)
+        root = state.root(plan_version["id"])
+        repeated = {v for v in voids if v != root and root in _repeat_chain(state, v, voids)}
+        deciding |= {r["id"] for v in repeated for r in state.plan_runs.get(v, [])}
         for e in state.events:
             body = e.get("body") if isinstance(e, dict) and isinstance(e.get("body"), dict) else {}
+            if last is not None and state.pos.get(e.get("id"), 0) >= last:
+                break
             if e.get("type") == "run" and e.get("id") not in deciding and not is_withheld(e) and \
                     sealed & {d.get("hash") for d in body.get("data") or [] if isinstance(d, dict)}:
                 flags.append("holdout_used_elsewhere")
@@ -1839,6 +1953,18 @@ def void_decisions(state, skip=None):
     return out
 
 
+def _repeat_chain(state, plan_id, voids):
+    """The roots of the plans that repeat `plan_id`, in order, through repeats that are void themselves."""
+    out, cur = [], state.root(plan_id)
+    while cur in voids:
+        nxt = voids[cur]["body"]["void"].get("repeated_by")
+        if not isinstance(nxt, str) or state.get(nxt) is None or state.root(nxt) in out:
+            break
+        cur = state.root(nxt)
+        out.append(cur)
+    return out
+
+
 def final_repeat(state, plan_id, voids=None):
     """The plan whose claims stand for `plan_id`: the plan itself if it is not void, else its repeat, followed through
     repeats that are void themselves (§9, *Void plans*). None if the chain is broken."""
@@ -1914,10 +2040,17 @@ def check_void(state, body, by):
                               f"after its runs (the record keeps one attempt per plan)")
     readable = {}
     hidden = any(isinstance(e, dict) and is_withheld(e) and e.get("type") in ("plan", "run") for e in state.events)
+    early = False
     for root in (p, r):
         decided = state.deciding_runs(root)
         if decided is not None:
             readable[root] = decided
+            continue
+        if root == p and state.stopped_runs(p):
+            # a plan one of whose deciding runs failed without writing a result is made void before it is decided
+            # (§5.7.4, as amended on 2026-12-10): nothing about its outcome was seen
+            readable[p] = (state.plan_rule_version(p), state.counted_runs(p))
+            early = True
             continue
         if hidden:                              # a withheld plan or run: whether it is decided cannot be checked (§8)
             continue
@@ -1926,8 +2059,12 @@ def check_void(state, body, by):
         if kind not in PLANNED_KINDS:
             raise LabError("L37", f"decision: {state.label(root)} is a plan of kind {kind}; only a confirmatory or "
                                   f"estimation plan, decided by its runs, is made void or repeats one")
+        if root == r:
+            raise LabError("L37", f"decision: {state.label(r)}, the repeat, is not decided; a plan is made void once "
+                                  f"its repeat has made its deciding runs")
         raise LabError("L37", f"decision: {state.label(root)} is not decided; a plan is made void, and repeated, "
-                              f"once its deciding runs have been made")
+                              f"once its deciding runs have been made, or as soon as one of them failed without "
+                              f"writing a result")
     if p in readable and r in readable:
         pv, runs = readable[p]
         rv, _ = readable[r]
@@ -1983,6 +2120,13 @@ def check_void(state, body, by):
         if state.pos[d] >= state.pos.get(r, len(state.events)):
             raise LabError("L37", f"decision: {d} was written after {state.label(r)}; the defects are recorded before "
                                   f"the repeat is planned")
+    if early:
+        stopped = {x["id"] for x in state.stopped_runs(p)}
+        named = {(state.get(d) or {}).get("body", {}).get("run") for d in defects if not is_withheld(state.get(d))}
+        if not named & stopped:
+            raise LabError("L37", f"decision: {state.label(p)} is not decided, and is made void before it is only "
+                                  f"for a deciding run that failed without writing a result "
+                                  f"({', '.join(sorted(stopped))}): name the deviation that records that run's defect")
     _persons_word(state, body, by, "L37", "decision", "void decisions", ask=ASK_VOID)
 
 
@@ -2499,11 +2643,24 @@ def check_run(state, body, by, eid):
         if res["path"] not in {o.get("path") for o in body.get("outputs") or [] if isinstance(o, dict)}:
             raise LabError("L36", f"run: its results file {res['path']} is not among its outputs")
     if label == "exploratory" and state.v025:
-        held = held_out(state)
+        held, spent = held_out(state), None
         for d in body.get("data") or []:
             if d["hash"] in held:
-                raise LabError("L41", f"run: {d['path']} is held out of the exploration of {held[d['hash']]}; an "
-                                      f"exploratory run does not read it. Run on the data the exploration may see")
+                spent = spent_holdouts(state) if spent is None else spent
+                if d["hash"] not in spent:
+                    raise LabError("L41", f"run: {d['path']} is held out of the exploration of {held[d['hash']]}; "
+                                          f"an exploratory run does not read it until it is spent, once every plan "
+                                          f"that reads it is decided (§5.3). Run on the data the exploration may see")
+    elif label == "confirmatory" and state.v025:
+        held, seen = held_out(state), None
+        for d in body.get("data") or []:
+            if d["hash"] in held:
+                seen = exploratory_inputs(state) if seen is None else seen
+                if d["hash"] in seen:
+                    raise LabError("L41", f"run: {d['path']} was held out of the exploration of {held[d['hash']]}, "
+                                          f"and exploratory run {seen[d['hash']]} has read it since it was spent; "
+                                          f"no confirmatory run reads it again, a repeat included (§5.3). Test on "
+                                          f"data the exploration has not seen")
     plan_id = body.get("plan")
     if plan_id is not None:
         _ref(state, plan_id, "run", "plan", {"plan"})
@@ -3385,3 +3542,37 @@ def verify(lab, check_files=True, remote=False):
         rep["warnings"] += r.get("warnings", [])
     rep["ok"] = not rep["errors"]
     return rep
+
+
+def deciding_note(state, plan_id, correcting=False):
+    """What a plan's deciding runs are so far (§5.7.2, as amended on 2026-12-10): said before each confirmatory run,
+    and when a plan that already has confirmatory runs is corrected. "" for a plan of another kind or without runs
+    yet when `correcting`."""
+    pv = state.plan_rule_version(plan_id)
+    if pv is None or pv["body"].get("kind") not in PLANNED_KINDS:
+        return ""
+    n = pv["body"].get("runs", 1)
+    runs = state.counted_runs(plan_id)
+    if correcting and not runs:
+        return ""
+    label = state.label(state.root(plan_id))
+
+    def shown(r):
+        b = r["body"]
+        results = "no results" if not state.results_of.get(r["id"]) else "results"
+        return f"{r['id']} ({b.get('exit_status')}, {results})"
+
+    made = f"{len(runs)} of its {n} deciding runs" + (f": {', '.join(shown(r) for r in runs)}" if runs else "")
+    if correcting:
+        out = (f"{label} has {made}. A correction gives it no new deciding runs, and the version that decides it is "
+               f"{state.label(pv['id'])}, the one its first deciding run named: this correction changes neither "
+               f"(§5.7.2).")
+    else:
+        k = len(runs) + 1
+        out = (f"this is deciding run {k} of {n} of {label}" + (", the last" if k == n else "")
+               + (f"; counted so far: {', '.join(shown(r) for r in runs)}" if runs else "") + ".")
+    stopped = state.stopped_runs(plan_id)
+    if stopped:
+        out += (f" {', '.join(r['id'] for r in stopped)} failed without writing a result: repeat the plan "
+                f"(plan --repeat-of {label}) and make it void, rather than spend further runs on it (§5.7.4).")
+    return out

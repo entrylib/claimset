@@ -19,9 +19,10 @@ from .anchor import covers, read_anchors
 from . import decision as _decision
 from . import tables as _tables
 from . import record as _record
-from .core import (FLAGS, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
+from .core import (FLAGS, OBTAINED, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
-                   final_repeat, plan_flags, question_stage, searched, stage_moves, verify, void_decisions)
+                   final_repeat, held_out, plan_flags, question_stage, searched, spent_holdouts, stage_moves, verify,
+                   void_decisions)
 
 FINAL = {"supported", "not_supported", "inconclusive", "revised", "abandoned"}
 OUTCOMES = ("supported", "not_supported", "inconclusive")
@@ -733,6 +734,30 @@ class _Exporter:
             direct = st.root(v["repeated_by"]) if isinstance(v.get("repeated_by"), str) else root
             through = "" if direct == root else f", through {st.label(direct)}, itself void"
             lid = f"L{len(self.limitations) + 1}"
+            made = st.counted_runs(void) if decided is None else []
+            if decided is None and made and not any(st.results_of.get(r["id"]) for r in made):
+                # made void before it was decided, and none of its runs wrote a result (§5.7.4, as amended on
+                # 2026-12-10): nothing about the outcome was seen before the repeat was planned
+                stopped = ", ".join(r["id"] for r in st.stopped_runs(void))
+                lim = {"id": lid, "category": "deviation",
+                       "statement": f"Lab plan {st.label(void)} was made void ({dc['id']}) before it was decided: its "
+                                    f"deciding run {stopped} failed without writing a result. {defects} This claim is "
+                                    f"from plan {st.label(root)}, which repeats it{through} with the same "
+                                    f"{'analysis, reworded (both texts are in the exploration summary), ' if v.get('analysis_reworded') else 'analysis '}"
+                                    f"and decision rule on the same data; no run of {st.label(void)} had written a "
+                                    f"result when {st.label(root)} was planned.",
+                       "affects": [claim["id"]], "impact": "could_bias_magnitude", "mitigation": "addressed"}
+                evidence = next((x.get("evidence") for x in claim.get("support") or [] if x.get("evidence")), None)
+                if evidence:
+                    lim["mitigation_evidence"] = evidence
+                else:
+                    self.todo(f"limitations.{lid}", f"give the evidence of {st.label(root)}'s runs as the mitigation "
+                                                    f"evidence of {lid}")
+                self.limitations.append(lim)
+                self.void_limitations[void] = lid
+                continue
+            if decided is None and made:
+                runs = ", ".join(r["id"] for r in made)
             lim = {"id": lid, "category": "deviation",
                    "statement": f"Lab plan {st.label(void)} was made void ({dc['id']}): a defect made its runs "
                                 f"({runs}) meaningless. {defects} This claim is from plan {st.label(root)}, which "
@@ -840,6 +865,7 @@ class _Exporter:
             else:                                       # claimset v0.46 §3.3.3
                 self.planning_change(claim, h)
                 self.designed_exploration(claim, cited_runs)
+            self.spent_holdout_limitation(claim, cited_runs)
             self.claims.append(claim)
         if self.withheld_deviations:
             self.todo("limitations", f"deviations {', '.join(self.withheld_deviations)} are withheld, so no "
@@ -863,6 +889,42 @@ class _Exporter:
             "from": "confirmatory",
             "reason": f"{st.label(pv['id'])} was planned to test it, but decided nothing: {why}. The claim rests on "
                       f"exploratory runs."}
+
+    def spent_holdout_limitation(self, claim, cited_runs):
+        """An exploratory claim whose runs read a spent hold-out (§5.3, as amended on 2026-12-10) says so: its data
+        were the test set of decided plans, and it was found on them, not on data of its own (§9)."""
+        st = self.st
+        held, spent = held_out(st), spent_holdouts(st)
+        hits = {}
+        for rid in cited_runs:
+            r = st.get(rid)
+            if r is None or is_withheld(r) or r["body"].get("label") != "exploratory":
+                continue
+            for d in r["body"].get("data") or []:
+                if isinstance(d, dict) and d.get("hash") in spent:
+                    hits.setdefault(d["hash"], (d.get("path"), []))[1].append(rid)
+        for h, (path, runs) in hits.items():
+            q = st.latest(held[h])                      # the file as the question names it
+            path = next((d.get("path") for d in (q["body"].get("holdout") or [] if not is_withheld(q) else [])
+                         if isinstance(d, dict) and d.get("hash") == h), path)
+            plans = spent[h]
+            tested = []
+            for p in plans:
+                pv = st.plan_rule_version(p)
+                tested += [st.label(x) for x in (pv["body"].get("hypotheses") or []) if isinstance(x, str)] \
+                    if pv is not None and not is_withheld(pv) else []
+            lid = f"L{len(self.limitations) + 1}"
+            self.limitations.append({
+                "id": lid, "category": "other",
+                "statement": f"Exploration on a spent hold-out: lab run{'s' if len(runs) > 1 else ''} "
+                             f"{', '.join(dict.fromkeys(runs))} read {path}, which question {st.label(held[h])} held "
+                             f"out of its exploration and which was the test set of plan "
+                             f"{', '.join(st.label(p) for p in plans)}"
+                             + (f" (hypotheses {', '.join(dict.fromkeys(tested))})" if tested else "")
+                             + ", decided before these runs. This claim was found on data already used to test "
+                               "those hypotheses, which makes it comparable with their results, but it was not "
+                               "found on data of its own: it confirms nothing, and a test of it needs new data.",
+                "affects": [claim["id"]], "impact": "reduces_transferability", "mitigation": "none"})
 
     def designed_exploration(self, claim, cited_runs):
         """An exploratory claim whose runs all belong to one plan of kind exploratory, recorded before them, names
@@ -1669,14 +1731,29 @@ class _Exporter:
         return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files,
                 "unsearched": self.unsearched_ids}
 
-    def replication(self, c, hyp):
+    def replication(self, c, hyp, obtained):
         """A claim whose hypothesis restates a result obtained before the record (lab record v0.26 §5.4,
         `basis.obtained`): a relation to that result, `replicates`, or `fails_to_replicate` when the test refuted it
-        (claimset §3.7), which gives the claim's novelty. The basis's `ref` names it: a captured claim of an entry, a
-        claim of an entry by its versioned ID, a captured work (its reference), or a DOI."""
+        (claimset §3.7), which gives the claim's novelty. A hypothesis that contains the earlier result as a special
+        case (`obtained: "special_case"`, as amended on 2026-12-10) `extends` it when supported; refuted or
+        inconclusive, it says nothing of the earlier result, and the author relates the claim. The basis's `ref` names
+        it: a captured claim of an entry, a claim of an entry by its versioned ID, a captured work (its reference; an
+        unpublished one gets a reference as printed, `reference_of`), or a DOI."""
         ref = hyp["basis"].get("ref")
         ref = ref.strip() if isinstance(ref, str) else ref
-        rel = {"type": "fails_to_replicate" if hyp.get("outcome") == "not_supported" else "replicates"}
+        outcome = hyp.get("outcome")
+        # re-derived: decided by a proof (the plan's rule for it is formal), not tested on new data
+        formal = c.get("type") == "formal" or (c.get("test") or {}).get("framework") == "formal"
+        if obtained == "special_case":
+            if outcome != "supported":
+                self.todo(f"claims.{c['id']}.relations", f"its hypothesis states a result obtained before ({ref}) "
+                                                         f"under wider conditions, and was not supported: relate the "
+                                                         f"claim to that result if it bears on it (qualifies, when it "
+                                                         f"shows where the result stops holding; claimset §3.7)")
+                return
+            rel = {"type": "extends"}
+        else:
+            rel = {"type": "fails_to_replicate" if outcome == "not_supported" else "replicates"}
         item = self.cited_of(ref)
         art = next((a for a in self.artefacts if self.mapping.get(a["id"]) == ref), None)
         if item is not None and "#C" in item["target"]:
@@ -1685,14 +1762,16 @@ class _Exporter:
             rel.update(target=ref, id_type="claimset")
         elif isinstance(ref, str) and re.match(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", ref, re.I):
             rel.update(target=re.sub(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)", "", ref, flags=re.I), id_type="doi")
-        elif art is not None and art.get("reference"):
+        elif art is not None and (art.get("reference") or self.reference_of(art, ref)):
             rel["reference"] = art["reference"]
+            if self.own_source(ref):
+                rel["self"] = True
         else:
             self.todo(f"claims.{c['id']}.relations", f"its hypothesis restates a result obtained before ({ref}): "
                                                      f"relate the claim to the work that obtained it ({rel['type']}, "
                                                      f"claimset §3.7)")
             return
-        rel["note"] = "The result this claim tests again, obtained before the study."
+        rel["note"] = NOTES[rel["type"], formal]
         if c.get("novelty") == "no_prior_found":        # the relation gives its novelty (claimset §3.7)
             del c["novelty"]
         if c["id"] in self.unsearched_ids:             # nor need it wait for a search (L43)
@@ -1703,6 +1782,38 @@ class _Exporter:
                    rel.get("target", rel.get("reference")) for r in rels if isinstance(r, dict)):
             rels.append(rel)
 
+    def own_source(self, ref):
+        """Whether `ref` names a captured source the study holds the rights to (`capture --own`): the authors' own
+        work, so that a relation to it is `self` (claimset §3.7)."""
+        e = self.st.latest(ref) if isinstance(ref, str) else None
+        rights = ((e or {}).get("body") or {}).get("rights")
+        return isinstance(rights, dict) and rights.get("holder") == "study"
+
+    def reference_of(self, art, ref):
+        """A captured work that has no reference (the authors' own unpublished work, captured with --own): a
+        reference as printed, `id_type: reference` (claimset §3.13: an unpublished work), written from the capture's
+        author (when given as written, not a pseudonym), year and title and marked unpublished; its artefact keeps
+        the copy's hash. Returns its ID."""
+        e = self.st.latest(ref)
+        b = (e or {}).get("body") or {}
+        if not b:
+            return None
+        year = str(b.get("published_at") or "")[:4]
+        title = str(b.get("title") or "").strip().rstrip(".")
+        from .sources import PSEUDONYM_RE
+        author = str(b.get("author") or "").strip()
+        author = "" if PSEUDONYM_RE.match(author) else author             # a pseudonym is not a name (§5.20)
+        parts = [" ".join(x for x in (author, f"({year})" if year else "") if x)] if author or year else []
+        parts += [title or f"Captured source {e['id']}", "Unpublished"]
+        bid = f"B{len(self.references) + 1}"
+        self.references.append({"id": bid, "target": ". ".join(x.rstrip(".") for x in parts) + ".",
+                                "id_type": "reference"})
+        art["reference"] = bid
+        self.todo(f"references.{bid}.target",
+                  f"{e['id']} is unpublished work: write its reference as the authors would print it (authors, "
+                  f"year, title, 'unpublished' or where it is held); its artefact {art['id']} keeps the copy's hash")
+        return bid
+
     def export_stages(self, study):
         """Stages (lab record §9, from v0.25): each claim's hypothesis's `basis`, and the stage of each question the
         claimset covers, since when and under which anchor (`exploration.stages`). The stage is the question's, written
@@ -1712,11 +1823,14 @@ class _Exporter:
         st = self.st
         for c in self.claims if st.v025 else ():
             hyp = c.get("hypothesis") if isinstance(c.get("hypothesis"), dict) else None
-            h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
+            # the basis as corrected (§4.3: a record already written corrects a hypothesis's basis by a new
+            # version), while the statement stays the version the plan tested
+            h = st.latest(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
-                if hyp["basis"].pop("obtained", None) is True:     # lab record v0.26 §5.4: a relation says it
-                    self.replication(c, hyp)
+                obtained = hyp["basis"].pop("obtained", None)
+                if obtained in OBTAINED:                            # lab record v0.26 §5.4: a relation says it
+                    self.replication(c, hyp, obtained)
                 ref = hyp["basis"].get("ref")
                 if hyp["basis"].get("kind") == "review" and "ref" in hyp["basis"]:
                     # The comment a test answers is named once, in its addresses (claimset v0.48 §3.3.3).
@@ -1922,6 +2036,17 @@ def export(lab, chosen=None, results_path=None):
 #: them, and completing the claimset never changes them.
 RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor")
 TEST_FIELDS = ("framework", "parameters", "supported", "not_supported", "flags", "verdict", "registration")
+#: The note of a relation to a result obtained before the record (lab record §9): by its type, and whether the claim
+#: re-derives it (a formal claim) or tests it on new data.
+NOTES = {("replicates", True): "The result this claim re-derives, obtained before the study.",
+         ("replicates", False): "The result this claim tests again on new data, obtained before the study.",
+         ("fails_to_replicate", True): "The result this claim fails to re-derive, obtained before the study.",
+         ("fails_to_replicate", False): "The result this claim tests again on new data and does not find, obtained "
+                                        "before the study.",
+         ("extends", True): "An earlier result that this claim contains as a special case and re-derives.",
+         ("extends", False): "An earlier result that this claim contains as a special case and states under wider "
+                             "conditions."}
+
 ESTIMATE_FIELDS = ("runs", "lab_plan", "flags", "not_obtained")
 
 
