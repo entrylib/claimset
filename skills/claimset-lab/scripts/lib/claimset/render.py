@@ -481,7 +481,8 @@ def _evidence(e, labels=None):
             head.append(f"{key} {_num(e[key])}")
     if e.get("preregistered"):
         head.append("preregistered")
-    lines = [f"{e.get('id')} [{_join(head)}] {e.get('description', '')}{_ext(e)}"]
+    name = f' "{" ".join(e["name"].split())}"' if isinstance(e.get("name"), str) and e["name"].strip() else ""
+    lines = [f"{e.get('id')}{name} [{_join(head)}] {e.get('description', '')}{_ext(e)}"]
     setup = e.get("setup") if isinstance(e.get("setup"), dict) else {}
     parts = [f"{role} {', '.join(str(d) for d in setup[role])}" for role in ("studied", "cases", "procedure", "lens", "context")
              if isinstance(setup.get(role), list) and setup[role]]
