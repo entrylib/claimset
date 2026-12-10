@@ -19,7 +19,7 @@ from .anchor import covers, read_anchors
 from . import decision as _decision
 from . import tables as _tables
 from . import record as _record
-from .core import (FLAGS, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
+from .core import (FLAGS, OBTAINED, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
                    final_repeat, plan_flags, question_stage, searched, stage_moves, verify, void_decisions)
 
@@ -1669,14 +1669,29 @@ class _Exporter:
         return {"draft": draft, "completion": self.completion, "mapping": self.mapping, "files": self.files,
                 "unsearched": self.unsearched_ids}
 
-    def replication(self, c, hyp):
+    def replication(self, c, hyp, obtained):
         """A claim whose hypothesis restates a result obtained before the record (lab record v0.26 §5.4,
         `basis.obtained`): a relation to that result, `replicates`, or `fails_to_replicate` when the test refuted it
-        (claimset §3.7), which gives the claim's novelty. The basis's `ref` names it: a captured claim of an entry, a
-        claim of an entry by its versioned ID, a captured work (its reference), or a DOI."""
+        (claimset §3.7), which gives the claim's novelty. A hypothesis that contains the earlier result as a special
+        case (`obtained: "special_case"`, as amended on 2026-12-10) `extends` it when supported; refuted or
+        inconclusive, it says nothing of the earlier result, and the author relates the claim. The basis's `ref` names
+        it: a captured claim of an entry, a claim of an entry by its versioned ID, a captured work (its reference; an
+        unpublished one gets a reference as printed, `reference_of`), or a DOI."""
         ref = hyp["basis"].get("ref")
         ref = ref.strip() if isinstance(ref, str) else ref
-        rel = {"type": "fails_to_replicate" if hyp.get("outcome") == "not_supported" else "replicates"}
+        outcome = hyp.get("outcome")
+        # re-derived: decided by a proof (the plan's rule for it is formal), not tested on new data
+        formal = c.get("type") == "formal" or (c.get("test") or {}).get("framework") == "formal"
+        if obtained == "special_case":
+            if outcome != "supported":
+                self.todo(f"claims.{c['id']}.relations", f"its hypothesis states a result obtained before ({ref}) "
+                                                         f"under wider conditions, and was not supported: relate the "
+                                                         f"claim to that result if it bears on it (qualifies, when it "
+                                                         f"shows where the result stops holding; claimset §3.7)")
+                return
+            rel = {"type": "extends"}
+        else:
+            rel = {"type": "fails_to_replicate" if outcome == "not_supported" else "replicates"}
         item = self.cited_of(ref)
         art = next((a for a in self.artefacts if self.mapping.get(a["id"]) == ref), None)
         if item is not None and "#C" in item["target"]:
@@ -1685,14 +1700,16 @@ class _Exporter:
             rel.update(target=ref, id_type="claimset")
         elif isinstance(ref, str) and re.match(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", ref, re.I):
             rel.update(target=re.sub(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)", "", ref, flags=re.I), id_type="doi")
-        elif art is not None and art.get("reference"):
+        elif art is not None and (art.get("reference") or self.reference_of(art, ref)):
             rel["reference"] = art["reference"]
+            if self.own_source(ref):
+                rel["self"] = True
         else:
             self.todo(f"claims.{c['id']}.relations", f"its hypothesis restates a result obtained before ({ref}): "
                                                      f"relate the claim to the work that obtained it ({rel['type']}, "
                                                      f"claimset §3.7)")
             return
-        rel["note"] = "The result this claim tests again, obtained before the study."
+        rel["note"] = NOTES[rel["type"], formal]
         if c.get("novelty") == "no_prior_found":        # the relation gives its novelty (claimset §3.7)
             del c["novelty"]
         if c["id"] in self.unsearched_ids:             # nor need it wait for a search (L43)
@@ -1703,6 +1720,38 @@ class _Exporter:
                    rel.get("target", rel.get("reference")) for r in rels if isinstance(r, dict)):
             rels.append(rel)
 
+    def own_source(self, ref):
+        """Whether `ref` names a captured source the study holds the rights to (`capture --own`): the authors' own
+        work, so that a relation to it is `self` (claimset §3.7)."""
+        e = self.st.latest(ref) if isinstance(ref, str) else None
+        rights = ((e or {}).get("body") or {}).get("rights")
+        return isinstance(rights, dict) and rights.get("holder") == "study"
+
+    def reference_of(self, art, ref):
+        """A captured work that has no reference (the authors' own unpublished work, captured with --own): a
+        reference as printed, `id_type: reference` (claimset §3.13: an unpublished work), written from the capture's
+        author (when given as written, not a pseudonym), year and title and marked unpublished; its artefact keeps
+        the copy's hash. Returns its ID."""
+        e = self.st.latest(ref)
+        b = (e or {}).get("body") or {}
+        if not b:
+            return None
+        year = str(b.get("published_at") or "")[:4]
+        title = str(b.get("title") or "").strip().rstrip(".")
+        from .sources import PSEUDONYM_RE
+        author = str(b.get("author") or "").strip()
+        author = "" if PSEUDONYM_RE.match(author) else author             # a pseudonym is not a name (§5.20)
+        parts = [" ".join(x for x in (author, f"({year})" if year else "") if x)] if author or year else []
+        parts += [title or f"Captured source {e['id']}", "Unpublished"]
+        bid = f"B{len(self.references) + 1}"
+        self.references.append({"id": bid, "target": ". ".join(x.rstrip(".") for x in parts) + ".",
+                                "id_type": "reference"})
+        art["reference"] = bid
+        self.todo(f"references.{bid}.target",
+                  f"{e['id']} is unpublished work: write its reference as the authors would print it (authors, "
+                  f"year, title, 'unpublished' or where it is held); its artefact {art['id']} keeps the copy's hash")
+        return bid
+
     def export_stages(self, study):
         """Stages (lab record §9, from v0.25): each claim's hypothesis's `basis`, and the stage of each question the
         claimset covers, since when and under which anchor (`exploration.stages`). The stage is the question's, written
@@ -1712,11 +1761,14 @@ class _Exporter:
         st = self.st
         for c in self.claims if st.v025 else ():
             hyp = c.get("hypothesis") if isinstance(c.get("hypothesis"), dict) else None
-            h = st.get(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
+            # the basis as corrected (§4.3: a record already written corrects a hypothesis's basis by a new
+            # version), while the statement stays the version the plan tested
+            h = st.latest(hyp.get("lab_event")) if hyp and isinstance(hyp.get("lab_event"), str) else None
             if h is not None and not is_withheld(h) and isinstance(h["body"].get("basis"), dict):
                 hyp["basis"] = dict(h["body"]["basis"])
-                if hyp["basis"].pop("obtained", None) is True:     # lab record v0.26 §5.4: a relation says it
-                    self.replication(c, hyp)
+                obtained = hyp["basis"].pop("obtained", None)
+                if obtained in OBTAINED:                            # lab record v0.26 §5.4: a relation says it
+                    self.replication(c, hyp, obtained)
                 ref = hyp["basis"].get("ref")
                 if hyp["basis"].get("kind") == "review" and "ref" in hyp["basis"]:
                     # The comment a test answers is named once, in its addresses (claimset v0.48 §3.3.3).
@@ -1922,6 +1974,17 @@ def export(lab, chosen=None, results_path=None):
 #: them, and completing the claimset never changes them.
 RECORD_FIELDS = ("hypothesis", "planning", "planned_at", "planned_at_anchor")
 TEST_FIELDS = ("framework", "parameters", "supported", "not_supported", "flags", "verdict", "registration")
+#: The note of a relation to a result obtained before the record (lab record §9): by its type, and whether the claim
+#: re-derives it (a formal claim) or tests it on new data.
+NOTES = {("replicates", True): "The result this claim re-derives, obtained before the study.",
+         ("replicates", False): "The result this claim tests again on new data, obtained before the study.",
+         ("fails_to_replicate", True): "The result this claim fails to re-derive, obtained before the study.",
+         ("fails_to_replicate", False): "The result this claim tests again on new data and does not find, obtained "
+                                        "before the study.",
+         ("extends", True): "An earlier result that this claim contains as a special case and re-derives.",
+         ("extends", False): "An earlier result that this claim contains as a special case and states under wider "
+                             "conditions."}
+
 ESTIMATE_FIELDS = ("runs", "lab_plan", "flags", "not_obtained")
 
 

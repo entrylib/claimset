@@ -26,6 +26,13 @@ from .. import validate as _claimset
 #: Commands that only read the record: they are allowed anywhere and never commit.
 READERS = {"summary", "list", "show", "verify", "verdict", "guard", "studies", "quote", "next"}
 
+
+def _obtained(value):
+    """--obtained's value: none (true), or special_case (lab record §5.4)."""
+    if value == "special_case":
+        return value
+    raise argparse.ArgumentTypeError("--obtained takes no value, or special_case")
+
 def _lab(args):
     return Lab(_layout.find_lab(args.lab, getattr(args, "study", None)))
 
@@ -492,7 +499,7 @@ def cmd_hypothesis(args):
         if not args.basis:
             raise LabError("schema", "hypothesis: --basis-ref, --basis-text and --obtained go with --basis (its kind)")
         body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text,
-                                "obtained": True if args.obtained else None})
+                                "obtained": args.obtained})
     about = _about_from_args(args)
     if about is not None:
         body["about"] = about
@@ -1597,10 +1604,12 @@ def add_parser(subparsers):
     p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
                    help="where: an event of the record (SR4, NT2), a DOI, a published claim")
     p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")
-    p.add_argument("--obtained", action="store_true",
+    p.add_argument("--obtained", nargs="?", const=True, type=_obtained,
                    help="the result the hypothesis states was obtained before this record, by another study or in a "
-                        "publication (lab record v0.26, §5.4): --basis-ref names where. It is then tested only on new "
-                        "data or re-derived (L44), and export relates its claim to that result (replicates)")
+                        "publication (lab record v0.26, §5.4): --basis-ref names where. --obtained special_case: the "
+                        "earlier result is a special case of the hypothesis, which states it under wider conditions "
+                        "(either sign, fewer assumptions). It is then tested only on new data or re-derived (L44), "
+                        "and export relates its claim to that result (replicates; extends for a special case)")
     for q in (p,):
         q.add_argument("--searched-by-hand", dest="searched_by_hand", metavar="WORDS",
                        help="EntryLib was searched by a person, with these words, for claims stating this: recorded "

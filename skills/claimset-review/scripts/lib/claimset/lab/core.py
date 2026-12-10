@@ -1322,12 +1322,15 @@ def check_basis(state, basis, origin):
 
 
 def check_obtained(state, basis):
-    """A basis whose result was obtained before the record (§5.4, from v0.26): `obtained: true`, with a `ref` naming
-    where, so that export can relate the claim to it (claimset §3.7, `replicates`): a captured source (a claim of an
-    entry, or a work), a claim of an entry by its versioned ID, or a DOI. A result the study's own exploration obtained
-    is a basis of kind exploration."""
-    if basis.get("obtained") is not True:
-        raise LabError("L40", "hypothesis: basis.obtained is true, or left out")
+    """A basis whose result was obtained before the record (§5.4, from v0.26): `obtained: true` (the result the
+    hypothesis states), or `"special_case"` (from v0.26 as amended on 2026-12-10: a result the hypothesis contains as
+    a special case, the hypothesis stating it under wider conditions), with a `ref` naming where, so that export can
+    relate the claim to it (claimset §3.7, `replicates` or `extends`): a captured source (a claim of an entry, or a
+    work), a claim of an entry by its versioned ID, or a DOI. A result the study's own exploration obtained is a basis
+    of kind exploration."""
+    if basis.get("obtained") not in OBTAINED:
+        raise LabError("L40", "hypothesis: basis.obtained is true (the result the hypothesis states was obtained "
+                              "before), \"special_case\" (a result it contains as a special case), or left out")
     if basis.get("kind") == "exploration":
         raise LabError("L40", "hypothesis: a result the study's own exploration obtained is a basis of kind "
                               "exploration, without --obtained; --obtained is for a result obtained before the "
@@ -1346,7 +1349,12 @@ def obtained(hypothesis):
     """Whether a hypothesis restates a result obtained before the record (§5.4, `basis.obtained`, from v0.26)."""
     b = hypothesis["body"].get("basis") if isinstance(hypothesis, dict) and isinstance(hypothesis.get("body"), dict) \
         else None
-    return isinstance(b, dict) and b.get("obtained") is True
+    return isinstance(b, dict) and any(b.get("obtained") is v for v in OBTAINED)
+
+
+#: The values of `basis.obtained` (§5.4): the result the hypothesis states was obtained before the record (true), or
+#: a result it contains as a special case ("special_case", from v0.26 as amended on 2026-12-10).
+OBTAINED = (True, "special_case")
 
 
 def runs_before_hypothesis(state):
