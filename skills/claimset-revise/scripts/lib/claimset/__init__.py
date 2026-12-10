@@ -5,7 +5,7 @@ A claimset of v0.47 or later says what it holds of the study in `study` and of i
 v0.46 or earlier has a single `paper` object. `study_of(doc)` and `entry_of(doc)` read either, and `ENTRY_FIELDS`
 names the entry's fields (spec §3.1)."""
 
-__version__ = "0.50.2"
+__version__ = "0.50.3"
 
 #: Version of the claimset specification this package implements.
 SPEC_VERSION = "0.50"

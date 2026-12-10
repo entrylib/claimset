@@ -380,6 +380,8 @@ ENTRY_CLAIM_RE = re.compile(rf"^{CLAIMSET_ID}(?:@v[1-9]\d*)?#C[1-9]\d*$")
 CITED_MARK_RE = re.compile(r"\[\[(\d{4}\.\d{6,}@v[1-9]\d*#D[1-9]\d*):[^\]]+\]\]")
 #: The ID of any marker a text may hold (§8 rules 5 and 14): a definition, a reference, a cited definition.
 MARK_ID = r"(?:[DB]\d+|\d{4}\.\d{6,}@v\d+#D\d+)"
+#: Why a planned test of the lab record gives no claim (§3.1.1, `exploration.not_claimed`, rule 99).
+NOT_CLAIMED_BECAUSE = ("reworded", "revised", "abandoned", "defective", "moved")
 CITED_FIELDS = {"cited_claims": ("target", "name", "statement"),
                 "cited_definitions": ("target", "term", "definition", "symbol", "short")}
 
@@ -496,6 +498,11 @@ def check_cited(r, doc, head, coll, claims, published=False):
                                                   f"it in cited_claims, with the version you read, and support the "
                                                   f"claim by what it adds (§3.15, §4). `claimset migrate` converts a "
                                                   f"file of v0.47")
+    nc = as_dict(as_dict(study_of(doc)).get("exploration")).get("not_claimed")
+    for i, x in enumerate(nc if isinstance(nc, list) else []):
+        if isinstance(x, dict) and x.get("because") == "moved" and isinstance(x.get("into"), str) \
+                and CITED_TARGET_RE.match(x["into"]):
+            name_claim(f"study.exploration.not_claimed[{i}].into", x["into"], "is not a cited claim")
     for where, text in marker_texts(head, coll):
         if isinstance(text, str):
             for m in CITED_MARK_RE.finditer(text):
@@ -1438,9 +1445,15 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                 if x.get("outcome") not in tkeys and not (because == "defective" and "outcome" not in x):
                     r.err("99", f"{w}.outcome", "must be supported, not_supported or inconclusive (absent only for "
                                                 "a void plan, because: defective)")
-                if because not in ("reworded", "revised", "abandoned", "defective"):
-                    r.err("99", f"{w}.because", "must be reworded, revised, abandoned or defective")
-                if "into" in x and not (isinstance(x["into"], str) and _h(x["into"]) in claims):
+                if because not in NOT_CLAIMED_BECAUSE:
+                    r.err("99", f"{w}.because", "must be reworded, revised, abandoned, defective or moved")
+                if because == "moved":          # stated in another entry (§3.1.1, as amended on 2026-12-10)
+                    if not (isinstance(x.get("into"), str) and CITED_TARGET_RE.match(x["into"])
+                            and "#C" in x["into"]):
+                        r.err("99", f"{w}.into", "a moved result names the claim of another entry that states it, "
+                                                 "by its versioned global ID (entrylib:2026.000013@v2#C3), listed in "
+                                                 "cited_claims")
+                elif "into" in x and not (isinstance(x["into"], str) and _h(x["into"]) in claims):
                     r.err("99", f"{w}.into", "must be the ID of a claim of this file")
                 if because == "reworded" and "into" not in x:
                     r.err("99", f"{w}.into", "a reworded verdict names the claim that states the final wording")
