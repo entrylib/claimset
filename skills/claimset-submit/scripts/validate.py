@@ -953,7 +953,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                                   "naming this reference, by its hash); give archive_uri if the page can be archived")
             else:
                 r.err("51", bw, "url targets require archive_uri")
-        if b.get("id_type") == "reference" and not converted:
+        if b.get("id_type") == "reference" and not converted and not unpublished(b.get("target")):
             r.warn("W14", f"{bw}.id_type", "a printed reference without identifier: give the cited work's identifier (doi, arxiv, …)")
     if coll["references"]:
         pointed = set()
@@ -4910,6 +4910,15 @@ def derived_planning(doc, c, deviated=None):
     return "exploratory"
 
 
+UNPUBLISHED_RE = re.compile(r"\bunpublished\b", re.IGNORECASE)
+
+
+def unpublished(target):
+    """Whether a printed reference is of an unpublished work, which has no identifier to give: its text says
+    "Unpublished" (§3.13, as amended on 2026-12-10)."""
+    return isinstance(target, str) and bool(UNPUBLISHED_RE.search(target))
+
+
 def claim_planning(doc, c):
     """A claim's planning (§3.3.3): derived from its record in a file of v0.48 or later, as written before."""
     return derived_planning(doc, c) if derives(doc) else as_dict(c).get("planning")
@@ -6247,7 +6256,7 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
                 r.err("68", f"{sw}.target", "a compact identifier prefix:local")
             if s.get("id_type") == "url" and not s.get("archive_uri"):
                 r.err("10", sw, "url citations require archive_uri")
-            if s.get("id_type") == "reference" and not converted:
+            if s.get("id_type") == "reference" and not converted and not unpublished(s.get("target")):
                 r.warn("W14", f"{sw}.id_type", "a printed reference without identifier: give the cited work's identifier (doi, arxiv, …)")
             if "self" in s and not isinstance(s.get("self"), bool):
                 r.err("10", f"{sw}.self", "must be true or false")

@@ -675,6 +675,12 @@ class TestRulesV015(Base):
         self.cite(self.d, "reference", "Kolassa, S. (2011). Combining exponential smoothing forecasts.")
         self.assertWarning(self.d, "W14")
 
+    def test_w14_not_for_unpublished_work(self):
+        """An unpublished work has no identifier to give (§3.13, as amended on 2026-12-10)."""
+        self.cite(self.d, "reference", "Svetunkov, I. (2026). The target of the MAPE. Unpublished.")
+        errors, warnings = self.rules(self.d)
+        self.assertNotIn("W14", warnings)
+
     def test_49_valid_corrections(self):
         d = converted_base()
         d["study"]["converted_from"]["corrections"] = [

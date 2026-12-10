@@ -6,6 +6,7 @@ results...) are left at neutral defaults or left out, and listed in a separate
 completion list: a claimset never contains instructions.
 """
 
+import copy
 import json
 import re
 import subprocess
@@ -836,6 +837,8 @@ class _Exporter:
                 bound = {k: ({("variable" if a == "quantity" else a): b for a, b in q.items()}
                              if isinstance(q, dict) else q) for k, q in (rule.get("quantities") or {}).items()}
                 claim, _ = self.claim_from(version, verdict, outcome, [r["id"] for r in runs], quantities=bound)
+                if rule.get("framework") == "formal":   # decided by a proof: a formal claim (errata 2026-12-10)
+                    claim["type"] = "formal"
                 devs = [(r, deviations[(root, r["id"])]) for r in runs if (root, r["id"]) in deviations]
                 claim["planned_at"] = pv["at"]
                 claim["planned_at_anchor"] = self.anchor_before(pv, runs[0])
@@ -2114,7 +2117,8 @@ def check(lab, doc, chosen=None):
     Both are read with the values a file of v0.48 derives (planning, a test's verdict, the exploration's counts)
     filled in, and each claim with its plan's test, estimate or exploration and time (`plans`, from v0.48), so a
     file of any version is compared with what the record gives, whatever its plans' IDs."""
-    fresh = _claimset.with_derived_values(export(lab, chosen)["draft"])
+    draft = export(lab, chosen)["draft"]
+    fresh = _claimset.with_derived_values(draft)
     doc = _claimset.with_derived_values(doc)
     out = []
 
@@ -2125,6 +2129,16 @@ def check(lab, doc, chosen=None):
             return ("estimate", c["estimate"].get("lab_plan"), None)
         return None
     mine = {key(c): c for c in doc.get("claims") or [] if isinstance(c, dict) and key(c)}
+    # a claim's type is the author's: the planning the record gives is derived with it (a formal claim has none,
+    # claimset v0.50 §3.3.3; errata 2026-12-10)
+    typed = {c["id"]: mine[key(c)]["type"] for c in fresh["claims"] if key(c) in mine
+             and isinstance(mine[key(c)].get("type"), str) and mine[key(c)]["type"] != c.get("type")}
+    if typed:
+        draft = copy.deepcopy(draft)
+        for c in draft["claims"]:
+            if c.get("id") in typed:
+                c["type"] = typed[c["id"]]
+        fresh = _claimset.with_derived_values(draft)
     designed_fields = _at_least(doc.get("schema_version"), "0.46")
     for c in fresh["claims"]:
         k = key(c)
