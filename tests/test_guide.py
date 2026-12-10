@@ -17,7 +17,7 @@ from claimset import SPEC_VERSION, __version__, agents, bundle  # noqa: E402
 from claimset.cli import main  # noqa: E402
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")
-RULES = (ROOT / "agents" / "RULES.md").read_text(encoding="utf-8").strip()
+RULES = (ROOT / "for-agents" / "RULES.md").read_text(encoding="utf-8").strip()
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -64,7 +64,7 @@ class TestReadme(unittest.TestCase):
     """The README is also the PyPI page."""
 
     def test_the_rules_are_the_guides(self):
-        self.assertIn(RULES, README, "copy agents/RULES.md into README.md, under 'If you are an AI agent'")
+        self.assertIn(RULES, README, "copy for-agents/RULES.md into README.md, under 'If you are an AI agent'")
 
     def test_links_work_on_pypi(self):
         relative = [u for u in LINK.findall(README) if not u.startswith(("https://", "http://"))]

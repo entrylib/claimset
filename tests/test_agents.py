@@ -253,5 +253,41 @@ class TestEnvironment(unittest.TestCase):
         self.assertEqual(agents.network_hint("rejected: non-fast-forward", {"CLAUDECODE": "1"}), "")
 
 
+class TestPlugins(unittest.TestCase):
+    """The repository is a Claude Code plugin and a Gemini CLI extension: its skills and EntryLib's MCP server."""
+
+    def manifest(self, path):
+        return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+    def test_the_manifests_are_written_from_one_place_with_the_package_version(self):
+        from claimset import __version__
+        for path, manifest in agents.plugins(__version__).items():
+            self.assertEqual(self.manifest(path), manifest, f"{path}: run `python3 tools/sync_skills.py`")
+        self.assertEqual(self.manifest(".claude-plugin/plugin.json")["version"], __version__)
+        self.assertEqual(self.manifest("gemini-extension.json")["version"], __version__)
+
+    def test_each_connects_entrylib_and_lists_what_it_installs(self):
+        claude = self.manifest(".claude-plugin/plugin.json")
+        self.assertEqual(claude["mcpServers"]["entrylib"], {"type": "http", "url": "https://entrylib.org/mcp"})
+        self.assertEqual(self.manifest("gemini-extension.json")["mcpServers"]["entrylib"],
+                         {"httpUrl": "https://entrylib.org/mcp"})
+        market = self.manifest(".claude-plugin/marketplace.json")
+        self.assertEqual([(p["name"], p["source"]) for p in market["plugins"]], [("claimset", "./")])
+        self.assertTrue((ROOT / ".claude-plugin" / "icon.png").is_file())
+
+    def test_the_plugin_loads_only_the_skills(self):
+        """Both harnesses load what sits in the plugin's folders by name: the skills, and no subagents, hooks or
+        commands of this repository's own (the guard is registered per project by `claimset init --guard`)."""
+        for name in ("agents", "hooks", "commands", "policies"):
+            self.assertFalse((ROOT / name).exists(), f"{name}/ at the root would be loaded by the plugin")
+        skills = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md"))
+        self.assertEqual(skills, ["claimset-from-paper", "claimset-lab", "claimset-review", "claimset-revise",
+                                  "claimset-submit"])
+
+    def test_gemini_reads_the_rules_not_the_repositorys_instructions(self):
+        context = self.manifest("gemini-extension.json")["contextFileName"]
+        self.assertEqual((ROOT / context).read_text(encoding="utf-8").strip(), agents.rules())
+
+
 if __name__ == "__main__":
     unittest.main()

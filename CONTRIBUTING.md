@@ -9,7 +9,8 @@ The rules for changing this repository, for people and agents alike, are in [`AG
 | `spec/` | The claimset, lab record and revision specifications, and the extensions (normative) |
 | `src/claimset/` | The `claimset` Python package and command-line tool |
 | `skills/` | The agent skills, each bundling the copies of the package and specifications it needs |
-| `agents/` | What `claimset guide` prints and `claimset init` writes for coding agents: one template for all of them |
+| `for-agents/` | What `claimset guide` prints and `claimset init` writes for coding agents: one template for all of them |
+| `.claude-plugin/`, `gemini-extension.json` | The repository as a Claude Code plugin and a Gemini CLI extension; written by `tools/sync_skills.py` from `claimset.agents.plugins` |
 | `docs/` | How to use the tools |
 | `examples/` | Valid example claimsets |
 | `tests/` | The test suite; `tests/compat/` holds files of every specification version from the baseline |
@@ -18,7 +19,7 @@ The rules for changing this repository, for people and agents alike, are in [`AG
 ## Working on it
 
 - The specifications in `spec/` are the source of truth; the validator implements them and the tests check both.
-- After changing the validator, a specification, an example or a template in `agents/`, run `python3 tools/sync_skills.py` to update the copies in the skills and the package.
+- After changing the validator, a specification, an example or a template in `for-agents/`, run `python3 tools/sync_skills.py` to update the copies in the skills and the package.
 - Run the tests with `python3 -m unittest discover -s tests`.
 
 ## Releasing

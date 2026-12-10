@@ -138,6 +138,58 @@ def detect_system(environ=None):
     return {"name": name} if name else None
 
 
+# ---------- plugins ----------
+
+#: EntryLib's MCP server, which a plugin connects: search, read, validate, score and submit.
+MCP_URL = "https://entrylib.org/mcp"
+REPOSITORY = "https://github.com/entrylib/claimset"
+PLUGIN_DESCRIPTION = ("Write research as a claimset, claims with their evidence: run a study with a lab record, "
+                      "convert a paper, revise or review an entry, and submit it to EntryLib.")
+
+
+def plugins(version):
+    """The repository as a plugin of the harnesses that install one from a git repository, {path: manifest}.
+
+    The repository's root is the plugin: its `skills/` are the skills, and each manifest adds EntryLib's MCP server.
+    The guard is left out: it protects one project's lab record, and `claimset init --guard` registers it there.
+    `tools/sync_skills.py` writes these files, and `tests/test_sync.py` fails if they drift from this function."""
+    author = {"name": "EntryLib", "url": "https://entrylib.org"}
+    return {
+        # Claude Code: the plugin, and the marketplace that lists it (`claude plugin marketplace add entrylib/claimset`).
+        ".claude-plugin/plugin.json": {
+            "name": "claimset",
+            "version": version,
+            "description": PLUGIN_DESCRIPTION,
+            "author": author,
+            "homepage": "https://entrylib.org",
+            "repository": REPOSITORY,
+            "license": "Apache-2.0",
+            "privacyPolicyUrl": "https://entrylib.org/privacy",
+            "keywords": ["research", "claims", "evidence", "reproducibility", "scholarly communication", "EntryLib"],
+            "mcpServers": {"entrylib": {"type": "http", "url": MCP_URL}},
+        },
+        ".claude-plugin/marketplace.json": {
+            "name": "entrylib",
+            "owner": author,
+            "description": "EntryLib's plugins: the claimset skills and EntryLib's MCP server.",
+            "plugins": [{"name": "claimset", "source": "./", "description": PLUGIN_DESCRIPTION}],
+        },
+        # Gemini CLI: an extension (`gemini extensions install https://github.com/entrylib/claimset`). Its context is
+        # the rules every agent follows, not the repository's own GEMINI.md, which is for working on this code.
+        "gemini-extension.json": {
+            "name": "claimset",
+            "version": version,
+            "description": PLUGIN_DESCRIPTION,
+            "contextFileName": "for-agents/RULES.md",
+            "mcpServers": {"entrylib": {"httpUrl": MCP_URL}},
+        },
+    }
+
+
+def plugin_text(manifest):
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+
+
 # ---------- skills and instructions ----------
 
 def skill_dirs(harnesses):
@@ -156,8 +208,8 @@ def skill_dirs(harnesses):
 
 
 def rules():
-    """The rules every agent follows (agents/RULES.md), as Markdown bullets: one text for the guide, the AGENTS.md
-    block and the README."""
+    """The rules every agent follows (for-agents/RULES.md), as Markdown bullets: one text for the guide, the
+    AGENTS.md block and the README."""
     return (DATA / "RULES.md").read_text(encoding="utf-8").strip()
 
 

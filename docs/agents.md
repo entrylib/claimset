@@ -15,13 +15,26 @@ claimset init --agent opencode --guard                        # also the lab rec
 claimset init --list                                          # the agents, and what each reads
 ```
 
-It does three things, from one template (`agents/` in the repository):
+It does three things, from one template (`for-agents/` in the repository):
 
 - **Skills**, installed in the fewest folders that reach every agent chosen: `.agents/skills/` for Codex, Gemini CLI, Qwen Code, opencode, Kilo Code, GitHub Copilot, Cursor, Windsurf, Amp, Goose, Factory, Crush, Zed and MiniMax Code; `.claude/skills/` for Claude Code; their own folders for Junie, Kiro and Deep Code. Aider has no skills: start it with `aider --read AGENTS.md`.
 - **Instructions**: one block in `AGENTS.md`, which `CLAUDE.md` and `GEMINI.md` import rather than copy. It names the skills by path, so an agent whose harness does not load skills reads them as files.
 - **The guard** (with `--guard`), registered in each agent's hook configuration: Claude Code, Codex, Gemini CLI, Qwen Code, opencode (a plugin), GitHub Copilot, Cursor and Cline. It refuses tool calls that would modify the lab record other than through `claimset lab`. Codex, Gemini CLI, Qwen Code and Copilot run a project's hooks only once you trust them. It restricts the agent, so the human decides whether to install it.
 
 Running `init` again updates what it wrote and leaves the rest of those files alone. Models from any provider work the same way: DeepSeek, MiniMax, Qwen or Kimi through opencode, Kilo Code, Crush or another harness.
+
+## Plugins: the skills in every project
+
+Claude Code and Gemini CLI install this repository as a plugin, for the person rather than for one project: its five skills, and EntryLib's MCP server (https://entrylib.org/mcp), which searches and reads entries and validates, scores and submits claimsets.
+
+```
+/plugin install claimset --marketplace entrylib/claimset                 # Claude Code 2.1.275 or later
+/plugin marketplace add entrylib/claimset                                # Claude Code, earlier versions: then
+/plugin install claimset@entrylib
+gemini extensions install https://github.com/entrylib/claimset          # Gemini CLI
+```
+
+The plugin follows `main`, so it matches the latest release, and each skill carries the tool it needs (`python3 <skill>/scripts/claimset` where `claimset` is not installed). It holds no guard: the guard protects one project's lab record, so `claimset init --guard` registers it in that project. Its manifests (`.claude-plugin/`, `gemini-extension.json`) are written by `tools/sync_skills.py` from `claimset.agents.plugins`; never edit them by hand. Gemini CLI reads `for-agents/RULES.md` as the extension's context; Claude Code reads no context from a plugin, and the skills carry the rules.
 
 ## Which model, which harness
 
