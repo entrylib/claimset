@@ -733,6 +733,30 @@ class _Exporter:
             direct = st.root(v["repeated_by"]) if isinstance(v.get("repeated_by"), str) else root
             through = "" if direct == root else f", through {st.label(direct)}, itself void"
             lid = f"L{len(self.limitations) + 1}"
+            made = st.counted_runs(void) if decided is None else []
+            if decided is None and made and not any(st.results_of.get(r["id"]) for r in made):
+                # made void before it was decided, and none of its runs wrote a result (§5.7.4, as amended on
+                # 2026-12-10): nothing about the outcome was seen before the repeat was planned
+                stopped = ", ".join(r["id"] for r in st.stopped_runs(void))
+                lim = {"id": lid, "category": "deviation",
+                       "statement": f"Lab plan {st.label(void)} was made void ({dc['id']}) before it was decided: its "
+                                    f"deciding run {stopped} failed without writing a result. {defects} This claim is "
+                                    f"from plan {st.label(root)}, which repeats it{through} with the same "
+                                    f"{'analysis, reworded (both texts are in the exploration summary), ' if v.get('analysis_reworded') else 'analysis '}"
+                                    f"and decision rule on the same data; no run of {st.label(void)} had written a "
+                                    f"result when {st.label(root)} was planned.",
+                       "affects": [claim["id"]], "impact": "could_bias_magnitude", "mitigation": "addressed"}
+                evidence = next((x.get("evidence") for x in claim.get("support") or [] if x.get("evidence")), None)
+                if evidence:
+                    lim["mitigation_evidence"] = evidence
+                else:
+                    self.todo(f"limitations.{lid}", f"give the evidence of {st.label(root)}'s runs as the mitigation "
+                                                    f"evidence of {lid}")
+                self.limitations.append(lim)
+                self.void_limitations[void] = lid
+                continue
+            if decided is None and made:
+                runs = ", ".join(r["id"] for r in made)
             lim = {"id": lid, "category": "deviation",
                    "statement": f"Lab plan {st.label(void)} was made void ({dc['id']}): a defect made its runs "
                                 f"({runs}) meaningless. {defects} This claim is from plan {st.label(root)}, which "

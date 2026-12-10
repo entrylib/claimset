@@ -745,10 +745,11 @@ def _repeat_of(args):
     if st.get(args.repeat_of) is None or st.get(args.repeat_of).get("type") != "plan":
         raise LabError("L12", f"plan --repeat-of: no plan '{args.repeat_of}'")
     decided = st.deciding_runs(args.repeat_of)
-    if decided is None:
+    if decided is None and not st.stopped_runs(args.repeat_of):
         raise LabError("L37", f"plan --repeat-of: {st.label(args.repeat_of)} is not decided; a repeat is planned "
-                              f"after the runs whose defect it repeats")
-    pv = decided[0]
+                              f"after the runs whose defect it repeats, or as soon as one of them failed without "
+                              f"writing a result")
+    pv = decided[0] if decided else st.plan_rule_version(args.repeat_of)
     return {f: pv["body"].get(f) for f in REPEAT_COPIED if pv["body"].get(f) not in (None, [], {})}
 
 
@@ -828,6 +829,11 @@ def cmd_plan(args):
     code = _write(args, "plan", body)
     for w in warnings:
         print(f"claimset: warning: {w}", file=sys.stderr)
+    if code == 0 and getattr(args, "supersedes", None) and not getattr(args, "draft", None):
+        from .core import deciding_note             # a correction gives no new deciding runs (§5.7.2)
+        note = deciding_note(_view(args), args.supersedes, correcting=True)
+        if note:
+            print(f"claimset: notice: {note}", file=sys.stderr)
     return code
 
 
@@ -1722,8 +1728,11 @@ def add_parser(subparsers):
     p.add_argument("--affects", nargs="+", default=[], metavar="ID")
 
     p = cmd("void", cmd_void, "make a decided plan void: a defect in its code made its runs meaningless, and a later "
-                              "plan repeats it on the same data, with the same analysis and rule (a person's word)")
-    p.add_argument("plan", help="the decided plan whose runs the defect made meaningless")
+                              "plan repeats it on the same data, with the same analysis and rule (a person's word); "
+                              "a plan one of whose deciding runs failed without writing a result is made void before "
+                              "it is decided")
+    p.add_argument("plan", help="the plan whose runs the defect made meaningless: decided, or with a deciding run that "
+                                "failed without writing a result")
     p.add_argument("--repeated-by", dest="repeated_by", required=True, metavar="PLAN",
                    help="the decided plan that repeats it: written after its runs, same hypotheses or estimands, data, "
                         "analysis and rule")

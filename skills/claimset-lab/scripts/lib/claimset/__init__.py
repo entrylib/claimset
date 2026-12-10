@@ -11,7 +11,7 @@ __version__ = "0.50.1"
 SPEC_VERSION = "0.50"
 
 #: Version of the lab record specification this package implements.
-LAB_SPEC_VERSION = "0.26"
+LAB_SPEC_VERSION = "0.27"
 
 #: Version of the revision specification (reviews, responses, revised versions and scores) this package implements.
 REVISION_SPEC_VERSION = "0.8"

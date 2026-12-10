@@ -143,6 +143,9 @@ def build(events):
                       # its deciding runs were made, whether they succeeded or failed (§5.7.2, L16): it is not run
                       # again; void, a later plan stands for it (§9, *Void plans*)
                       "decided": st.deciding_runs(p["id"]) is not None,
+                      # its deciding runs that failed without writing a result: it is repeated and made void
+                      # (§5.7.4, as amended on 2026-12-10)
+                      "stopped": [r["id"] for r in st.stopped_runs(p["id"])],
                       "void": p["id"] in voids})
     results = [e for e in st.result_events() if not is_withheld(e)]
 

@@ -31,7 +31,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-submit/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-submit/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-submit/references/extensions/review-v0.2.md"),
-        ("spec/lab-record-v0.26.md", "skills/claimset-submit/references/lab-record-v0.26.md"),
+        ("spec/lab-record-v0.27.md", "skills/claimset-submit/references/lab-record-v0.27.md"),
         ("examples/submission-native.json", "skills/claimset-submit/examples/submission-native.json"),
         ("examples/published-native.json", "skills/claimset-submit/examples/published-native.json"),
         ("examples/submission-from-lab.json", "skills/claimset-submit/examples/submission-from-lab.json"),
@@ -42,7 +42,7 @@ COPIES = {
     ],
     "claimset-lab": [
         ("src/claimset", "skills/claimset-lab/scripts/lib/claimset"),   # the whole package
-        ("spec/lab-record-v0.26.md", "skills/claimset-lab/references/lab-record-v0.26.md"),
+        ("spec/lab-record-v0.27.md", "skills/claimset-lab/references/lab-record-v0.27.md"),
         ("spec/extensions/README.md", "skills/claimset-lab/references/extensions/README.md"),
         ("spec/extensions/linguistics-v0.1.md", "skills/claimset-lab/references/extensions/linguistics-v0.1.md"),
         ("spec/extensions/qualitative-v0.1.md", "skills/claimset-lab/references/extensions/qualitative-v0.1.md"),
@@ -62,7 +62,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-revise/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-revise/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-revise/references/extensions/review-v0.2.md"),
-        ("spec/lab-record-v0.26.md", "skills/claimset-revise/references/lab-record-v0.26.md"),
+        ("spec/lab-record-v0.27.md", "skills/claimset-revise/references/lab-record-v0.27.md"),
     ],
     "claimset-review": [
         ("src/claimset", "skills/claimset-review/scripts/lib/claimset"),   # the whole package
@@ -75,7 +75,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-review/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-review/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-review/references/extensions/review-v0.2.md"),
-        ("spec/lab-record-v0.26.md", "skills/claimset-review/references/lab-record-v0.26.md"),
+        ("spec/lab-record-v0.27.md", "skills/claimset-review/references/lab-record-v0.27.md"),
     ],
     # The package carries the specs, examples and skill texts, so that an installed package can print its
     # spec and install skills that match it (`claimset spec`, `claimset skill install`). No .py files here:
@@ -88,7 +88,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "src/claimset/data/spec/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "src/claimset/data/spec/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "src/claimset/data/spec/extensions/review-v0.2.md"),
-        ("spec/lab-record-v0.26.md", "src/claimset/data/spec/lab-record-v0.26.md"),
+        ("spec/lab-record-v0.27.md", "src/claimset/data/spec/lab-record-v0.27.md"),
         ("spec/claimset-revision-v0.8.md", "src/claimset/data/spec/claimset-revision-v0.8.md"),
         ("examples/submission-native.json", "src/claimset/data/examples/submission-native.json"),
         ("examples/published-native.json", "src/claimset/data/examples/published-native.json"),

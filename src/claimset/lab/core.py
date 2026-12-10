@@ -152,6 +152,9 @@ STAGES_VERSION = (0, 25)
 #: Lab record v0.26: a hypothesis whose result was obtained before the record (`basis.obtained`) is tested only by
 #: a re-derivation or on new data (L44).
 OBTAINED_VERSION = (0, 26)
+#: Lab record v0.27: no confirmatory run is made under a plan one of whose deciding runs failed without writing a
+#: result (L45); it is repeated and made void instead (L37).
+STOPPED_VERSION = (0, 27)
 #: The two kinds of the event that names a claimset drawn from the record (§5.17).
 CLAIMSET_EVENTS = ("claimset", "paper")
 
@@ -404,6 +407,12 @@ class State:
         return self.spec_version is not None and self.spec_version >= OBTAINED_VERSION
 
     @property
+    def v027(self):
+        """Whether the record was begun under v0.27 or later: no confirmatory run is made under a plan one of whose
+        deciding runs failed without writing a result (L45)."""
+        return self.spec_version is not None and self.spec_version >= STOPPED_VERSION
+
+    @property
     def v025(self):
         """Whether the record was begun under v0.25 or later: questions have stages and hypotheses tested in
         confirmation give their basis (L38-L41)."""
@@ -441,6 +450,26 @@ class State:
         if not isinstance(n, int) or n < 1 or len(runs) < n:
             return None
         return pv, runs[:n]
+
+    def counted_runs(self, plan_id):
+        """The confirmatory runs made so far under a plan that count among its deciding runs: the first `runs` of
+        them, across its versions (§5.7.2). [] for a plan of another kind, or withheld."""
+        pv = self.plan_rule_version(plan_id)
+        if pv is None or pv["body"].get("kind") not in PLANNED_KINDS:
+            return []
+        n = pv["body"].get("runs", 1)
+        return self.plan_runs.get(self.root(plan_id), [])[:n if isinstance(n, int) and n > 0 else 1]
+
+    def failed_without_results(self, run):
+        """Whether a run failed (exit status `failed` or `crashed`) and recorded no result (§5.7.2, as amended on
+        2026-12-10): it tells no one anything about the outcome."""
+        b = run.get("body") if isinstance(run, dict) and not is_withheld(run) else None
+        return isinstance(b, dict) and b.get("exit_status") in ("failed", "crashed") \
+            and not self.results_of.get(run["id"])
+
+    def stopped_runs(self, plan_id):
+        """The deciding runs made so far under a plan that failed without writing a result (§5.7.2)."""
+        return [r for r in self.counted_runs(plan_id) if self.failed_without_results(r)]
 
     def same_hypothesis(self, a, b):
         """Whether two hypothesis IDs are versions of one hypothesis."""
@@ -1408,6 +1437,22 @@ def _check_confirmatory_run(state, plan_id, plan):
     if state.owner is not None and not state.root(plan_id).startswith(state.owner + "."):
         raise LabError("L16", f"run: a confirmatory run in the agent log of {state.owner} is made under a plan "
                               f"written in that log; {plan_id} is not")
+    voids = void_decisions(state)
+    if state.root(plan_id) in voids:
+        raise LabError("L16", f"run: plan {plan_id} is void ({voids[state.root(plan_id)]['id']}); its repeat "
+                              f"{voids[state.root(plan_id)]['body']['void'].get('repeated_by')} is run instead")
+    stopped = state.stopped_runs(plan_id)
+    if stopped and state.v027 and not state.deciding_runs(plan_id):
+        names = ", ".join(r["id"] for r in stopped)
+        raise LabError("L45", f"run: deciding run {names} of plan {plan_id} failed without writing a result, so the "
+                              f"plan could be decided only with that result missing. Repeat it instead: record what "
+                              f"went wrong (claimset lab deviate --plan {plan_id} --run {stopped[0]['id']} --text … --reason …), plan "
+                              f"the repeat (claimset lab plan --repeat-of {plan_id} …), make its runs, and make "
+                              f"{plan_id} void on the supervisor's word (claimset lab void {plan_id} --repeated-by PL… "
+                              f"--defect DV… --why …)",
+                       ask=f"A planned run of {plan_id} failed before it wrote any result, so nothing about the "
+                           f"outcome was seen. Shall I record the defect, fix it and repeat the plan, and make "
+                           f"{plan_id} void once the repeat is done? I need your word for the void.")
     d = state.deciding_runs(plan_id)
     if d:
         raise LabError("L16", f"run: plan {plan_id} already has its deciding runs "
@@ -1922,10 +1967,17 @@ def check_void(state, body, by):
                               f"after its runs (the record keeps one attempt per plan)")
     readable = {}
     hidden = any(isinstance(e, dict) and is_withheld(e) and e.get("type") in ("plan", "run") for e in state.events)
+    early = False
     for root in (p, r):
         decided = state.deciding_runs(root)
         if decided is not None:
             readable[root] = decided
+            continue
+        if root == p and state.stopped_runs(p):
+            # a plan one of whose deciding runs failed without writing a result is made void before it is decided
+            # (§5.7.4, as amended on 2026-12-10): nothing about its outcome was seen
+            readable[p] = (state.plan_rule_version(p), state.counted_runs(p))
+            early = True
             continue
         if hidden:                              # a withheld plan or run: whether it is decided cannot be checked (§8)
             continue
@@ -1934,8 +1986,12 @@ def check_void(state, body, by):
         if kind not in PLANNED_KINDS:
             raise LabError("L37", f"decision: {state.label(root)} is a plan of kind {kind}; only a confirmatory or "
                                   f"estimation plan, decided by its runs, is made void or repeats one")
+        if root == r:
+            raise LabError("L37", f"decision: {state.label(r)}, the repeat, is not decided; a plan is made void once "
+                                  f"its repeat has made its deciding runs")
         raise LabError("L37", f"decision: {state.label(root)} is not decided; a plan is made void, and repeated, "
-                              f"once its deciding runs have been made")
+                              f"once its deciding runs have been made, or as soon as one of them failed without "
+                              f"writing a result")
     if p in readable and r in readable:
         pv, runs = readable[p]
         rv, _ = readable[r]
@@ -1991,6 +2047,13 @@ def check_void(state, body, by):
         if state.pos[d] >= state.pos.get(r, len(state.events)):
             raise LabError("L37", f"decision: {d} was written after {state.label(r)}; the defects are recorded before "
                                   f"the repeat is planned")
+    if early:
+        stopped = {x["id"] for x in state.stopped_runs(p)}
+        named = {(state.get(d) or {}).get("body", {}).get("run") for d in defects if not is_withheld(state.get(d))}
+        if not named & stopped:
+            raise LabError("L37", f"decision: {state.label(p)} is not decided, and is made void before it is only "
+                                  f"for a deciding run that failed without writing a result "
+                                  f"({', '.join(sorted(stopped))}): name the deviation that records that run's defect")
     _persons_word(state, body, by, "L37", "decision", "void decisions", ask=ASK_VOID)
 
 
@@ -3393,3 +3456,37 @@ def verify(lab, check_files=True, remote=False):
         rep["warnings"] += r.get("warnings", [])
     rep["ok"] = not rep["errors"]
     return rep
+
+
+def deciding_note(state, plan_id, correcting=False):
+    """What a plan's deciding runs are so far (§5.7.2, as amended on 2026-12-10): said before each confirmatory run,
+    and when a plan that already has confirmatory runs is corrected. "" for a plan of another kind or without runs
+    yet when `correcting`."""
+    pv = state.plan_rule_version(plan_id)
+    if pv is None or pv["body"].get("kind") not in PLANNED_KINDS:
+        return ""
+    n = pv["body"].get("runs", 1)
+    runs = state.counted_runs(plan_id)
+    if correcting and not runs:
+        return ""
+    label = state.label(state.root(plan_id))
+
+    def shown(r):
+        b = r["body"]
+        results = "no results" if not state.results_of.get(r["id"]) else "results"
+        return f"{r['id']} ({b.get('exit_status')}, {results})"
+
+    made = f"{len(runs)} of its {n} deciding runs" + (f": {', '.join(shown(r) for r in runs)}" if runs else "")
+    if correcting:
+        out = (f"{label} has {made}. A correction gives it no new deciding runs, and the version that decides it is "
+               f"{state.label(pv['id'])}, the one its first deciding run named: this correction changes neither "
+               f"(§5.7.2).")
+    else:
+        k = len(runs) + 1
+        out = (f"this is deciding run {k} of {n} of {label}" + (", the last" if k == n else "")
+               + (f"; counted so far: {', '.join(shown(r) for r in runs)}" if runs else "") + ".")
+    stopped = state.stopped_runs(plan_id)
+    if stopped:
+        out += (f" {', '.join(r['id'] for r in stopped)} failed without writing a result: repeat the plan "
+                f"(plan --repeat-of {label}) and make it void, rather than spend further runs on it (§5.7.4).")
+    return out

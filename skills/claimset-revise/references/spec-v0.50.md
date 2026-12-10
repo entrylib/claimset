@@ -1,6 +1,6 @@
 # Claimset — Specification v0.50 (draft)
 
-Status: working draft · Date: 2026-12-09, amended 2026-12-10 · Supersedes v0.49 (`spec/claimset-v0.49.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.26.md`), revision specification (`spec/claimset-revision-v0.8.md`), extensions (`spec/extensions/`)
+Status: working draft · Date: 2026-12-09, amended 2026-12-10 · Supersedes v0.49 (`spec/claimset-v0.49.md`); the baseline is v0.39 (`spec/claimset-v0.39.md`) · Companions: lab record specification (`spec/lab-record-v0.27.md`), revision specification (`spec/claimset-revision-v0.8.md`), extensions (`spec/extensions/`)
 
 Claimset is an open format for reporting a study as claims, each with its evidence, written for LLM readers. A claimset published on a registry is an entry; EntryLib (entrylib.org) is one such registry, which complements journals: a journal publishes a paper, the registry makes a claimset an accountable entry.
 

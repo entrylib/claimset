@@ -130,6 +130,17 @@ def steps(events, actor=None, anchored=True, drafts=None):
                         f'claimset lab approve {shown} {by} --on-behalf-of {human} --words "<their reply>" '
                         f'--given-at <when> --channel conversation'))
     for p in s["plans"]:
+        if p["kind"] != "exploratory" and p.get("stopped") and not p.get("decided") and not p.get("void"):
+            run = p["stopped"][0]
+            out.append((f"deciding run {run} of {p['id']} failed without writing a result, so the plan could be "
+                        f"decided only with that result missing: do not spend more runs on it. Record what went wrong, "
+                        f"fix it, repeat the plan, make the repeat's runs, and make {p['id']} void on {human}'s word "
+                        f"(lab record §5.7.4)",
+                        f'claimset lab deviate --plan {p["id"]} --run {run} --text "<what went wrong>" --reason "<why>" {by}; then: claimset '
+                        f'lab plan --repeat-of {p["id"]} --design "<the design>" {by}; after its runs: claimset lab '
+                        f'void {p["id"]} --repeated-by <the repeat> --defect <the deviation> --why "…" {by} '
+                        f'--on-behalf-of {human} --words "<their reply>"'))
+            continue
         if p["kind"] != "exploratory" and not p["awaiting_approval"] and not p["done"] and not p.get("decided") \
                 and not p.get("void"):
             out.append((f"run the test {p['id']} plans, exactly as planned, with the code committed "
