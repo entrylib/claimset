@@ -1,6 +1,7 @@
 """Current state of a lab record, for whoever picks up the work (spec §2, principle 8)."""
 
-from .core import State, final_statuses, is_withheld, plan_approved, question_stage, void_decisions
+from .core import (State, final_statuses, is_withheld, plan_approved, question_stage,
+                   spent_holdouts, void_decisions)
 
 OPEN_STATUSES = ("proposed", "testing")
 
@@ -118,6 +119,17 @@ def build(events):
         return rows[-last:] if last else rows
 
     runs = [e for e in st.events if e["type"] == "run" and not is_withheld(e)]
+    spent_now = spent_holdouts(st)
+    spent = []
+    for q in [e for e in st.events if e["type"] == "question" and e["id"] not in st.superseded_by
+              and not is_withheld(e)]:
+        for d in q["body"].get("holdout") or []:
+            if isinstance(d, dict) and d.get("hash") in spent_now:
+                spent.append({"path": d.get("path"), "hash": d["hash"], "question": st.label(st.root(q["id"])),
+                              "plans": [st.label(p) for p in spent_now[d["hash"]]],
+                              "explored_by": [r["id"] for r in runs if r["body"].get("label") == "exploratory"
+                                              and d["hash"] in {x.get("hash") for x in r["body"].get("data") or []
+                                                                if isinstance(x, dict)}]})
     approvals = {e["body"].get("target") for e in st.events
                  if e["type"] == "approval" and not is_withheld(e)}
     plans = []
@@ -171,6 +183,7 @@ def build(events):
         "artefacts": items("artefact"),
         "plans": plans,
         "pending_plans": [p["id"] for p in plans if not p["done"]],
+        "spent_holdouts": spent,
         "runs": {"total": len(runs),
                  "confirmatory": sum(r["body"].get("label") == "confirmatory" for r in runs),
                  "exploratory": sum(r["body"].get("label") == "exploratory" for r in runs),
@@ -224,6 +237,10 @@ def render(s):
             what = (f"estimates {', '.join(p['estimands'])} for {p['question']}" if p["kind"] == "estimation"
                     else f"tests {', '.join(p['hypotheses']) or '-'}")
             out.append(f"  {p.get('label') or p['id']} [{p['kind']}] {what} ({flags})")
+    for x in s.get("spent_holdouts") or []:
+        out.append(f"Spent hold-out: {x['path']} of {x['question']}, the test set of {', '.join(x['plans'])}"
+                   + (f"; explored by {', '.join(x['explored_by'])} (exploration on a spent hold-out)"
+                      if x["explored_by"] else "; exploratory runs may read it, confirmatory runs too until one does"))
     r = s["runs"]
     if r["total"]:
         out.append(f"Runs: {r['total']} ({r['confirmatory']} confirmatory, {r['exploratory']} exploratory, "

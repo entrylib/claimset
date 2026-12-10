@@ -183,6 +183,11 @@ def run_command(lab, by, argv, plan=None, exploratory=False, parameters=None, se
         note = deciding_note(st, plan)
         if note:
             print(f"claimset: {note}", file=sys.stderr)
+    elif label == "exploratory" and echo:          # exploration on a spent hold-out (§5.3)
+        from .core import spent_note
+        note = spent_note(st, data_entries)
+        if note:
+            print(f"claimset: {note}", file=sys.stderr)
 
     runs_dir = lab.root / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)

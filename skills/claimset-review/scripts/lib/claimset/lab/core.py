@@ -1061,6 +1061,55 @@ def held_out(state):
     return out
 
 
+def spent_holdouts(state):
+    """{hash: [plan roots]} of the files a question holds out that are **spent** (§5.3, as amended on 2026-12-10):
+    some confirmatory or estimation plan that declares the file (`data`, `holdout`) or whose confirmatory runs read
+    it is decided, and every such plan is decided or void. The plans listed are the decided ones, in log order."""
+    held = held_out(state)
+    if not held:
+        return {}
+    users = {}
+    for e in state.events:
+        if not isinstance(e, dict) or is_withheld(e) or not isinstance(e.get("body"), dict):
+            continue
+        b = e["body"]
+        if e.get("type") == "plan" and b.get("kind") in PLANNED_KINDS:
+            for f in ("holdout", "data"):
+                for d in b.get(f) or []:
+                    if isinstance(d, dict) and d.get("hash") in held:
+                        users.setdefault(d["hash"], set()).add(state.root(e["id"]))
+        elif e.get("type") == "run" and b.get("label") == "confirmatory" and isinstance(b.get("plan"), str) \
+                and state.get(b["plan"]) is not None:
+            for d in b.get("data") or []:
+                if isinstance(d, dict) and d.get("hash") in held:
+                    users.setdefault(d["hash"], set()).add(state.root(b["plan"]))
+    voids = void_decisions(state)
+    out = {}
+    for h, roots in users.items():
+        decided = [r for r in roots if state.deciding_runs(r)]
+        if decided and all(r in voids or state.deciding_runs(r) for r in roots):
+            out[h] = sorted(decided, key=lambda r: state.pos.get(r, 0))
+    return out
+
+
+def spent_note(state, data):
+    """What the tool says before an exploratory run that reads a spent hold-out (§5.3, as amended on 2026-12-10): ""
+    when it reads none."""
+    held, spent, seen = held_out(state), spent_holdouts(state), exploratory_inputs(state)
+    out = []
+    for d in data or []:
+        h = d.get("hash") if isinstance(d, dict) else None
+        if h in held and h in spent:
+            plans = ", ".join(state.label(r) for r in spent[h])
+            text = (f"exploration on a spent hold-out: {d.get('path')} was held out of {state.label(held[h])} and "
+                    f"was the test set of {plans}, now decided.")
+            if h not in seen:
+                text += (f" From this run on, no confirmatory run reads it (L41): not a new test, and not a repeat of "
+                         f"{plans} if a defect is found in it later.")
+            out.append(text)
+    return " ".join(out)
+
+
 def _check_files(body, field, etype):
     """A list of {path, hash}, non-empty."""
     v = body.get(field)
@@ -1091,8 +1140,11 @@ def check_question(state, body, by, eid):
                                   f"stage`), and never back")
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
+        kept = set()                            # a correction keeps what its question already held out
+        if isinstance(sup, str) and state.get(sup) is not None and not is_withheld(state.get(sup)):
+            kept = {d.get("hash") for d in state.get(sup)["body"].get("holdout") or [] if isinstance(d, dict)}
         for d in _check_files(body, "holdout", "question"):
-            if d["hash"] in read:
+            if d["hash"] in read and d["hash"] not in kept:
                 raise LabError("L41", f"question: {d['path']} was read by exploratory run {read[d['hash']]}; data "
                                       f"the exploration has seen cannot be held out of it")
 
@@ -1554,8 +1606,17 @@ def plan_flags(state, plan_version, runs, lab=None, notes=None):
     sealed = {d.get("hash") for d in b.get("holdout") or [] if isinstance(d, dict)}
     deciding = {r["id"] for r in runs}
     if sealed:
+        # only runs made before the test's last deciding run could have informed it (errata 2026-12-10); the runs of
+        # a plan made void and repeated by this one are named by the void's limitation instead (§5.7.5)
+        last = max((state.pos.get(r["id"], 0) for r in runs), default=None)
+        voids = void_decisions(state)
+        root = state.root(plan_version["id"])
+        repeated = {v for v in voids if v != root and root in _repeat_chain(state, v, voids)}
+        deciding |= {r["id"] for v in repeated for r in state.plan_runs.get(v, [])}
         for e in state.events:
             body = e.get("body") if isinstance(e, dict) and isinstance(e.get("body"), dict) else {}
+            if last is not None and state.pos.get(e.get("id"), 0) >= last:
+                break
             if e.get("type") == "run" and e.get("id") not in deciding and not is_withheld(e) and \
                     sealed & {d.get("hash") for d in body.get("data") or [] if isinstance(d, dict)}:
                 flags.append("holdout_used_elsewhere")
@@ -1889,6 +1950,18 @@ def void_decisions(state, skip=None):
         v = e["body"].get("void")
         if isinstance(v, dict) and isinstance(v.get("plan"), str) and state.get(v["plan"]) is not None:
             out.setdefault(state.root(v["plan"]), e)
+    return out
+
+
+def _repeat_chain(state, plan_id, voids):
+    """The roots of the plans that repeat `plan_id`, in order, through repeats that are void themselves."""
+    out, cur = [], state.root(plan_id)
+    while cur in voids:
+        nxt = voids[cur]["body"]["void"].get("repeated_by")
+        if not isinstance(nxt, str) or state.get(nxt) is None or state.root(nxt) in out:
+            break
+        cur = state.root(nxt)
+        out.append(cur)
     return out
 
 
@@ -2570,11 +2643,24 @@ def check_run(state, body, by, eid):
         if res["path"] not in {o.get("path") for o in body.get("outputs") or [] if isinstance(o, dict)}:
             raise LabError("L36", f"run: its results file {res['path']} is not among its outputs")
     if label == "exploratory" and state.v025:
-        held = held_out(state)
+        held, spent = held_out(state), None
         for d in body.get("data") or []:
             if d["hash"] in held:
-                raise LabError("L41", f"run: {d['path']} is held out of the exploration of {held[d['hash']]}; an "
-                                      f"exploratory run does not read it. Run on the data the exploration may see")
+                spent = spent_holdouts(state) if spent is None else spent
+                if d["hash"] not in spent:
+                    raise LabError("L41", f"run: {d['path']} is held out of the exploration of {held[d['hash']]}; "
+                                          f"an exploratory run does not read it until it is spent, once every plan "
+                                          f"that reads it is decided (§5.3). Run on the data the exploration may see")
+    elif label == "confirmatory" and state.v025:
+        held, seen = held_out(state), None
+        for d in body.get("data") or []:
+            if d["hash"] in held:
+                seen = exploratory_inputs(state) if seen is None else seen
+                if d["hash"] in seen:
+                    raise LabError("L41", f"run: {d['path']} was held out of the exploration of {held[d['hash']]}, "
+                                          f"and exploratory run {seen[d['hash']]} has read it since it was spent; "
+                                          f"no confirmatory run reads it again, a repeat included (§5.3). Test on "
+                                          f"data the exploration has not seen")
     plan_id = body.get("plan")
     if plan_id is not None:
         _ref(state, plan_id, "run", "plan", {"plan"})

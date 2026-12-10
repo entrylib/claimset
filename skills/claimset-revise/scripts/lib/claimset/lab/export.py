@@ -21,7 +21,8 @@ from . import tables as _tables
 from . import record as _record
 from .core import (FLAGS, OBTAINED, RENAMED_KINDS, SETUP_ROLES, TERM_ID_RE, TERM_MARK_RE, LabError, State, agent_base,
                    bind_estimands, estimand_matches, file_hash, final_statuses, is_table_estimand, is_withheld,
-                   final_repeat, plan_flags, question_stage, searched, stage_moves, verify, void_decisions)
+                   final_repeat, held_out, plan_flags, question_stage, searched, spent_holdouts, stage_moves, verify,
+                   void_decisions)
 
 FINAL = {"supported", "not_supported", "inconclusive", "revised", "abandoned"}
 OUTCOMES = ("supported", "not_supported", "inconclusive")
@@ -864,6 +865,7 @@ class _Exporter:
             else:                                       # claimset v0.46 §3.3.3
                 self.planning_change(claim, h)
                 self.designed_exploration(claim, cited_runs)
+            self.spent_holdout_limitation(claim, cited_runs)
             self.claims.append(claim)
         if self.withheld_deviations:
             self.todo("limitations", f"deviations {', '.join(self.withheld_deviations)} are withheld, so no "
@@ -887,6 +889,42 @@ class _Exporter:
             "from": "confirmatory",
             "reason": f"{st.label(pv['id'])} was planned to test it, but decided nothing: {why}. The claim rests on "
                       f"exploratory runs."}
+
+    def spent_holdout_limitation(self, claim, cited_runs):
+        """An exploratory claim whose runs read a spent hold-out (§5.3, as amended on 2026-12-10) says so: its data
+        were the test set of decided plans, and it was found on them, not on data of its own (§9)."""
+        st = self.st
+        held, spent = held_out(st), spent_holdouts(st)
+        hits = {}
+        for rid in cited_runs:
+            r = st.get(rid)
+            if r is None or is_withheld(r) or r["body"].get("label") != "exploratory":
+                continue
+            for d in r["body"].get("data") or []:
+                if isinstance(d, dict) and d.get("hash") in spent:
+                    hits.setdefault(d["hash"], (d.get("path"), []))[1].append(rid)
+        for h, (path, runs) in hits.items():
+            q = st.latest(held[h])                      # the file as the question names it
+            path = next((d.get("path") for d in (q["body"].get("holdout") or [] if not is_withheld(q) else [])
+                         if isinstance(d, dict) and d.get("hash") == h), path)
+            plans = spent[h]
+            tested = []
+            for p in plans:
+                pv = st.plan_rule_version(p)
+                tested += [st.label(x) for x in (pv["body"].get("hypotheses") or []) if isinstance(x, str)] \
+                    if pv is not None and not is_withheld(pv) else []
+            lid = f"L{len(self.limitations) + 1}"
+            self.limitations.append({
+                "id": lid, "category": "other",
+                "statement": f"Exploration on a spent hold-out: lab run{'s' if len(runs) > 1 else ''} "
+                             f"{', '.join(dict.fromkeys(runs))} read {path}, which question {st.label(held[h])} held "
+                             f"out of its exploration and which was the test set of plan "
+                             f"{', '.join(st.label(p) for p in plans)}"
+                             + (f" (hypotheses {', '.join(dict.fromkeys(tested))})" if tested else "")
+                             + ", decided before these runs. This claim was found on data already used to test "
+                               "those hypotheses, which makes it comparable with their results, but it was not "
+                               "found on data of its own: it confirms nothing, and a test of it needs new data.",
+                "affects": [claim["id"]], "impact": "reduces_transferability", "mitigation": "none"})
 
     def designed_exploration(self, claim, cited_runs):
         """An exploratory claim whose runs all belong to one plan of kind exploratory, recorded before them, names
