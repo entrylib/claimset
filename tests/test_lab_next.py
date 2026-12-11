@@ -45,6 +45,10 @@ class TestSteps(unittest.TestCase):
         pl = self.add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
                                "decision": DECISION, "requires_approval": True})
         step, command = nextstep.steps(self.lab.read())[0]
+        self.assertIn(f"rehearse {pl} before its deciding run", step)                  # §5.7.2, *Rehearsals*
+        self.assertIn(f"claimset lab run --plan {pl} --rehearse", command)
+        self.add("run", run_body(plan=pl, label="exploratory"))                        # a rehearsal
+        step, command = nextstep.steps(self.lab.read())[0]
         self.assertIn(f"show {pl} to AC2", step)
         self.assertIn("--on-behalf-of AC2", command)
         self.add("approval", {"target": pl, "on_behalf_of": "AC2", "words": "Approved.",

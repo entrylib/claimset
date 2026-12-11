@@ -63,6 +63,33 @@ class StageCase(LabCase):
         return self.add("plan", body)
 
 
+class TestLiteratureMayWait(StageCase):
+    """The search of the wider literature is asked for before exploring, and may wait until the question moves to
+    confirmation (lab record §10, as amended on 2026-12-10): the tool asks again then."""
+
+    def steps(self):
+        return [s for s, _ in nextstep.steps(self.lab.read())]
+
+    def test_it_may_wait_and_is_asked_again_before_confirmation(self):
+        first = next(s for s in self.steps() if s.startswith(f"before exploring {self.e}"))
+        self.assertIn(f"or whether it waits until {self.e} moves to confirmation", first)
+        rn, _ = self.run_()                                         # they chose to wait: exploring begins
+        self.assertFalse(any(s.startswith("before exploring") for s in self.steps()))
+        self.add("hypothesis", {"statement": "X helps.", "question": self.e, "prompted_by": [rn],
+                                "basis": {"kind": "exploration"}})
+        move = next(s for s in self.steps() if "came out of the exploration of " + self.e in s)
+        self.assertIn("The search of the wider literature waited: ask now how it is searched", move)
+
+    def test_a_recorded_protocol_is_not_asked_for_again(self):
+        self.add("extension", {"name": "review", "version": "0.2"})
+        self.add("protocol", {"question": self.e, "sources": ["EntryLib (by the tool)"], "include": ["X"]})
+        rn, _ = self.run_()
+        self.add("hypothesis", {"statement": "X helps.", "question": self.e, "prompted_by": [rn],
+                                "basis": {"kind": "exploration"}})
+        move = next(s for s in self.steps() if "came out of the exploration of " + self.e in s)
+        self.assertNotIn("wider literature", move)
+
+
 class TestL38Stages(StageCase):
     def test_a_question_gives_its_stage(self):
         self.assertRefused("L38", "question", {"text": "Q?"})

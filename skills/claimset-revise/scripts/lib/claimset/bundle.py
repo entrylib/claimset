@@ -41,8 +41,23 @@ def _package_modules():
     return [f.relative_to(PACKAGE) for f in sorted(PACKAGE.rglob("*.py")) if "__pycache__" not in f.parts]
 
 
+def parts(name):
+    """The parts of a skill beyond its first page: the names of the Markdown files kept beside its SKILL.md
+    (claimset-lab: confirmation, sources, collaboration), each read when the work reaches it."""
+    if name not in SKILLS:
+        raise ValueError(f"unknown skill '{name}': the skills are {', '.join(SKILLS)}")
+    return [f.stem for f in sorted((DATA / "skills" / name).glob("*.md")) if f.name != "SKILL.md"]
+
+
 def files(name):
     """{path inside the skill: source file} for one skill, as this package would install it."""
+    out = _files(name)
+    for part in parts(name):
+        out[f"{part}.md"] = DATA / "skills" / name / f"{part}.md"
+    return out
+
+
+def _files(name):
     spec, lab, rev = spec_path(), spec_path(lab=True), spec_path(revision=True)
     rev_name = f"references/{rev.name.replace('claimset-revision-v', 'revision-v')}"
     if name == "claimset-submit":
@@ -187,16 +202,27 @@ def cmd_skill(args):
 
 
 def guide(name=None):
-    """What `claimset guide` prints: where to start and the rules, or one skill's instructions."""
+    """What `claimset guide` prints: where to start and the rules, one skill's instructions (its first page), or one
+    part of a skill ('claimset-lab/confirmation')."""
     from .agents import rules
     if name is None:
         text = (DATA / "agents" / "GUIDE.md").read_text(encoding="utf-8")
         return text.replace("{version}", __version__).replace("{spec}", SPEC_VERSION).replace("{rules}", rules())
+    name, _, part = name.partition("/")
     if name not in SKILLS:
         raise ValueError(f"unknown skill '{name}': the skills are {', '.join(SKILLS)}")
+    names = parts(name)
+    if part:
+        if part not in names:
+            raise ValueError(f"the {name} skill has no part '{part}'"
+                             + (f": its parts are {', '.join(names)}" if names else ": it is one page"))
+        return (f"<!-- A part of the {name} skill of claimset {__version__}; its first page is `claimset guide "
+                f"{name}`. -->\n\n" + (DATA / "skills" / name / f"{part}.md").read_text(encoding="utf-8"))
+    beside = (f" Its other parts are printed by `claimset guide {name}/PART`: {', '.join(names)}." if names else "")
     note = (f"<!-- The {name} skill of claimset {__version__}. It names files kept beside it (references/, scripts/, "
             f"examples/): `claimset init`, or `claimset skill install {name} --dir DIR`, writes them. Without them, "
-            f"`claimset spec` (--lab, --revision) prints the specifications and `claimset validate` checks a file. -->\n\n")
+            f"`claimset spec` (--lab, --revision) prints the specifications and `claimset validate` checks a file."
+            f"{beside} -->\n\n")
     return note + (DATA / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 
 
@@ -333,7 +359,8 @@ def argparse_copy(args, **changes):
 def add_parsers(sub):
     g = sub.add_parser("guide", help="start here: what to do, by situation, and the rules; or one skill's "
                                      "instructions (claimset guide claimset-submit)")
-    g.add_argument("skill", nargs="?", help=f"print this skill's instructions: {', '.join(SKILLS)}; or "
+    g.add_argument("skill", nargs="?", help=f"print this skill's instructions: {', '.join(SKILLS)}; one part of a "
+                   f"skill, SKILL/PART (claimset-lab/confirmation); or "
                    f"study-planning, study-planning/GUIDE or study-planning/GUIDE#ENTRY: EntryLib's good practice "
                    f"for planning a study, the list, one guide or one entry")
     g.set_defaults(func=cmd_guide)

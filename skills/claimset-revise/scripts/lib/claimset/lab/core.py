@@ -2621,6 +2621,58 @@ def missing_diagnostics(state, plan_version, runs):
     return out
 
 
+def rehearsal(state, plan_id, run):
+    """What a rehearsal of a plan found (§5.7.2, *Rehearsals*, as amended on 2026-12-10): an exploratory run under a
+    confirmatory or estimation plan, checked as if it were each of the plan's deciding runs. Returns (problems, values):
+    the problems a deciding run like it would meet (a failed command, a quantity or an estimand that binds no result or
+    several, a missing diagnostic or exclusion count, a rule that cannot be evaluated), and the value each quantity
+    or estimand binds. Never the verdict: a rehearsal checks that the test can be decided, not how it comes out."""
+    pv = state.plan_rule_version(plan_id)
+    problems, values = [], {}
+    if pv is None or pv["body"].get("kind") not in PLANNED_KINDS:
+        return problems, values
+    b = run["body"]
+    if b.get("exit_status") != "success":
+        problems.append(f"the command ended {b.get('exit_status')} (exit code {b.get('exit_code')}): a deciding run "
+                        f"that ends so leaves its results missing")
+    rows = [r["body"] for r in state.results_of.get(run["id"], []) if not is_withheld(r)]
+    if not rows:
+        problems.append("the run wrote no results (results.json, §5.10.1)")
+    body = pv["body"]
+    n = body.get("runs") if isinstance(body.get("runs"), int) and body.get("runs") > 0 else 1
+    if body.get("kind") == "estimation":
+        for name, hits in estimand_matches(state, pv, [run]).items():
+            q = (body.get("estimands") or {}).get(name)
+            if not hits:
+                problems.append(f"estimand '{name}' matches no result")
+            elif len(hits) == 1 or is_table_estimand(q, hits):
+                v = [_claimset.read_field(h["body"], (q or {}).get("field") or "value") for h in hits]
+                values[name] = v[0] if len(v) == 1 else f"{len(v)} values"
+    else:
+        rule = body.get("decision") if isinstance(body.get("decision"), dict) else {}
+        hyps = [h for h in body.get("hypotheses") or [] if isinstance(h, str)]
+        rules = ([(h, _decision.effective(rule, h, state.same_hypothesis)) for h in hyps]
+                 if _decision.per_hypothesis(rule) else [(None, rule)])
+        for h, eff in rules:
+            if not _decision.computed(eff):
+                continue                            # a judged rule: nothing to compute
+            got = _decision.verdict(eff, [rows] * n)     # the rehearsal stands for each deciding run
+            values.update(got["values"])
+            problems += [f"{h}: {x}" if h else x for x in got["problems"]]
+    problems += [f"diagnostic '{d}' is not reported" for _, d in missing_diagnostics(state, pv, [run])]
+    problems += [f"exclusion '{x}' is not counted (a result whose variable names it or says excluded)"
+                 for x in uncounted_exclusions(state, pv, [run])]
+    return list(dict.fromkeys(problems)), values
+
+
+def rehearsed(state, plan_id):
+    """The exploratory runs under a plan: its rehearsals (§5.7.2)."""
+    root = state.root(plan_id)
+    return [e for e in state.events if e.get("type") == "run" and not is_withheld(e)
+            and e["body"].get("label") == "exploratory" and isinstance(e["body"].get("plan"), str)
+            and state.get(e["body"]["plan"]) is not None and state.root(e["body"]["plan"]) == root]
+
+
 def first_run_notice(state, run):
     """The notice for the first run of a record made before any confirmatory or estimation plan (§5.7.6), or None."""
     if not isinstance(run, dict) or run.get("type") != "run" or run["body"].get("label") != "exploratory":

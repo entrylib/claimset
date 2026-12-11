@@ -1,0 +1,27 @@
+{
+  "name": "claimset",
+  "version": "0.50.5",
+  "description": "Write research as a claimset, claims with their evidence: run a study with a lab record, convert a paper, revise or review an entry, and submit it to EntryLib.",
+  "author": {
+    "name": "EntryLib",
+    "url": "https://entrylib.org"
+  },
+  "homepage": "https://entrylib.org",
+  "repository": "https://github.com/entrylib/claimset",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://entrylib.org/privacy",
+  "keywords": [
+    "research",
+    "claims",
+    "evidence",
+    "reproducibility",
+    "scholarly communication",
+    "EntryLib"
+  ],
+  "mcpServers": {
+    "entrylib": {
+      "type": "http",
+      "url": "https://entrylib.org/mcp"
+    }
+  }
+}

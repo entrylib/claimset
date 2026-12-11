@@ -43,6 +43,32 @@ class TestSpec(unittest.TestCase):
         self.assertIn("claimset skill install", msg)
 
 
+class TestSkillParts(unittest.TestCase):
+    def test_guide_prints_a_part(self):
+        code, out = run(["guide", "claimset-lab/confirmation"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("# Keeping a lab record: confirmation and finishing", out)
+        self.assertIn("## Rehearse the plan", out)
+
+    def test_the_first_page_names_the_parts(self):
+        out = bundle.guide("claimset-lab")
+        self.assertIn("claimset guide claimset-lab/PART`: collaboration, confirmation, sources", out.split("\n")[0])
+        self.assertNotIn("PART", bundle.guide("claimset-submit").split("\n")[0])
+
+    def test_an_unknown_part_is_refused_with_the_parts(self):
+        with self.assertRaisesRegex(ValueError, "its parts are collaboration, confirmation, sources"):
+            bundle.guide("claimset-lab/plans")
+        with self.assertRaisesRegex(ValueError, "it is one page"):
+            bundle.guide("claimset-submit/plans")
+        with self.assertRaisesRegex(ValueError, "unknown skill"):
+            bundle.guide("claimset-labs/confirmation")
+
+    def test_the_parts_are_installed_with_the_skill(self):
+        files = bundle.files("claimset-lab")
+        for part in ("confirmation", "sources", "collaboration"):
+            self.assertIn(f"{part}.md", files)
+
+
 class TestSkills(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

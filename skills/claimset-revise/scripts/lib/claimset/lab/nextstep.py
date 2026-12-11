@@ -64,15 +64,18 @@ def steps(events, actor=None, anchored=True, drafts=None):
     ran = bool(s["runs"]["total"])
     stage = {q["id"]: q.get("stage") for q in s["questions"]}
     protocol = any(isinstance(e, dict) and e.get("type") == "protocol" for e in list(events) + drafted)
+    searched = protocol                         # a protocol recorded, as against one asked for below
     for q in s["questions"]:
         if q["id"] not in asked and q.get("stage") == "exploration":
             if not ran and not protocol:    # who searches the wider literature, asked once (lab record §5.3)
                 protocol = True
                 out.append((f"before exploring {q['id']}, ask {human} how the wider literature on it is searched: by "
                             f"you (the tool searches EntryLib's published claims itself; you search the engines "
-                            f"you can reach), by them (they search and give you what they find), or both. Record "
-                            f"the answer as the review protocol, each source with who searches it, then each search "
-                            f"as it is run, and capture each work read (claimset lab capture, screen, extract)",
+                            f"you can reach), by them (they search and give you what they find), or both; or whether "
+                            f"it waits until {q['id']} moves to confirmation (then begin exploring: the tool asks "
+                            f"again then). Record the answer as the review protocol, each source with who searches "
+                            f"it, then each search as it is run, and capture each work read (claimset lab capture, "
+                            f"screen, extract)",
                             f'claimset lab protocol --question {q["id"]} --source "EntryLib (by the tool)" '
                             f'--source "<engine> (by {you}|by {human})" --include "<what a work must meet>" {by}; '
                             f'then, for each search: claimset lab search --in "<engine>" --query "<as run>" '
@@ -107,7 +110,8 @@ def steps(events, actor=None, anchored=True, drafts=None):
         out.append((f"{', '.join(hs)} came out of the exploration of {q}. Ask {human} whether {q} moves to "
                     f"confirmation, for a planned test on data the exploration did not see; or record "
                     f"{', '.join(hs)} as exploration (a status, with the runs that suggest it), and the study may end "
-                    f"there",
+                    f"there" + ("" if searched else f". The search of the wider literature waited: ask now how it is "
+                                                   f"searched, before the test is planned (claimset lab protocol)"),
                     f'claimset lab stage {q} {by} --on-behalf-of {human} --words "<their reply>" --summary "<what '
                     f'the exploration found>"'))
     loose = [h for h in loose if h not in {x for hs in exploring.values() for x in hs}]
@@ -122,6 +126,14 @@ def steps(events, actor=None, anchored=True, drafts=None):
                     f'claimset lab plan --kind confirmatory --hypotheses {" ".join(loose)} --draft {dname} --design "…" '
                     f'--analysis "…" --framework … --quantity NAME=… --supported "…" --not-supported "…" '
                     f'--choice "measure|…|supervisor" --requires-approval {by}'))
+    for p in s["plans"]:                        # rehearsed before its deciding run (§5.7.2, *Rehearsals*)
+        if p["kind"] in ("confirmatory", "estimation") and not p["runs"] and not p.get("rehearsals") \
+                and not p.get("void"):
+            out.append((f"rehearse {p['id']} before its deciding run: run its command as planned on data the "
+                        f"exploration may read (never the hold-out); the tool checks that every quantity binds one "
+                        f"result, the diagnostics and exclusions are reported and the rule can be evaluated, and "
+                        f"never says the verdict",
+                        f"claimset lab run --plan {p['id']} --rehearse --data <exploration data> {by} -- <the command>"))
     for p in s["plans"]:
         if p["awaiting_approval"]:
             shown = p.get("label") or p["id"]           # the revision shown is the revision approved (§4.3)

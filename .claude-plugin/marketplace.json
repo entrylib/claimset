@@ -1,0 +1,15 @@
+{
+  "name": "entrylib",
+  "owner": {
+    "name": "EntryLib",
+    "url": "https://entrylib.org"
+  },
+  "description": "EntryLib's plugins: the claimset skills and EntryLib's MCP server.",
+  "plugins": [
+    {
+      "name": "claimset",
+      "source": "./",
+      "description": "Write research as a claimset, claims with their evidence: run a study with a lab record, convert a paper, revise or review an entry, and submit it to EntryLib."
+    }
+  ]
+}

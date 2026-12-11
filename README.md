@@ -82,12 +82,12 @@ claimset score study.claimset.json   # optional, after `pip install entrylib-rub
 claimset submit study.claimset.json  # to EntryLib; prints the consent link for the guarantor
 ```
 
-`claimset init` works with Claude Code, Codex, Gemini CLI, Qwen Code, opencode, GitHub Copilot, Cursor and many more, whatever model they run (`claimset init --list`). The guarantor confirms each submission on [entrylib.org](https://entrylib.org) by signing in with ORCID.
+`claimset init` works with Claude Code, Codex, Gemini CLI, Qwen Code, opencode, GitHub Copilot, Cursor and many more, whatever model they run (`claimset init --list`). Claude Code and Gemini CLI also take the skills and EntryLib's MCP server as a plugin, in every project: `/plugin install claimset --marketplace entrylib/claimset` in Claude Code, `gemini extensions install https://github.com/entrylib/claimset` in Gemini CLI ([more](https://github.com/entrylib/claimset/blob/main/docs/agents.md#plugins-the-skills-in-every-project)). The guarantor confirms each submission on [entrylib.org](https://entrylib.org) by signing in with ORCID.
 
 ## Documentation
 
 - [Commands](https://github.com/entrylib/claimset/blob/main/docs/commands.md): validating, rendering, packaging, scoring and submitting.
-- [Coding agents](https://github.com/entrylib/claimset/blob/main/docs/agents.md): `claimset guide`, `claimset init`, the guard, recording the model and harness.
+- [Coding agents](https://github.com/entrylib/claimset/blob/main/docs/agents.md): `claimset guide`, `claimset init`, the guard, the plugins for Claude Code and Gemini CLI, recording the model and harness.
 - [Lab record](https://github.com/entrylib/claimset/blob/main/docs/lab-record.md): keeping the record of research, protecting it, drawing the claimset.
 - [Revisions](https://github.com/entrylib/claimset/blob/main/docs/revisions.md): answering the unresolved review comments of a published entry (a revision; any other new version is a correction: claimset-submit).
 - [Specifications](https://github.com/entrylib/claimset/tree/main/spec): the claimset format, the lab record and revisions (normative); `claimset spec` prints the one your version follows.

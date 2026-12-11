@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the canonical spec, package and examples into the bundled skills.
+"""Copy the canonical spec, package and examples into the bundled skills, and write the plugin manifests.
 
 Skills must be self-contained when installed, so they carry copies of files
 whose source of truth lives elsewhere in this repository. Run this script after
@@ -9,6 +9,8 @@ changing any of the sources; tests/test_sync.py fails if the copies drift.
     python3 tools/sync_skills.py --check  # report differences, exit 1 if any
 """
 import filecmp
+import importlib.util
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -96,13 +98,16 @@ COPIES = {
         ("skills/claimset-submit/SKILL.md", "src/claimset/data/skills/claimset-submit/SKILL.md"),
         ("skills/claimset-from-paper/SKILL.md", "src/claimset/data/skills/claimset-from-paper/SKILL.md"),
         ("skills/claimset-lab/SKILL.md", "src/claimset/data/skills/claimset-lab/SKILL.md"),
+        ("skills/claimset-lab/confirmation.md", "src/claimset/data/skills/claimset-lab/confirmation.md"),
+        ("skills/claimset-lab/sources.md", "src/claimset/data/skills/claimset-lab/sources.md"),
+        ("skills/claimset-lab/collaboration.md", "src/claimset/data/skills/claimset-lab/collaboration.md"),
         ("skills/claimset-revise/SKILL.md", "src/claimset/data/skills/claimset-revise/SKILL.md"),
         ("skills/claimset-review/SKILL.md", "src/claimset/data/skills/claimset-review/SKILL.md"),
         ("skills/claimset-lab/scripts/claimset", "src/claimset/data/skills/claimset-lab/claimset"),
-        ("agents/AGENTS.md", "src/claimset/data/agents/AGENTS.md"),
-        ("agents/opencode-guard.js", "src/claimset/data/agents/opencode-guard.js"),
-        ("agents/GUIDE.md", "src/claimset/data/agents/GUIDE.md"),
-        ("agents/RULES.md", "src/claimset/data/agents/RULES.md"),
+        ("for-agents/AGENTS.md", "src/claimset/data/agents/AGENTS.md"),
+        ("for-agents/opencode-guard.js", "src/claimset/data/agents/opencode-guard.js"),
+        ("for-agents/GUIDE.md", "src/claimset/data/agents/GUIDE.md"),
+        ("for-agents/RULES.md", "src/claimset/data/agents/RULES.md"),
     ],
 }
 
@@ -148,11 +153,24 @@ def stale():
     return out
 
 
+def plugin_files():
+    """{path: text} of the plugin manifests, written from `claimset.agents.plugins` with the package's version."""
+    spec = importlib.util.spec_from_file_location("_agents", ROOT / "src" / "claimset" / "agents.py")
+    agents = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agents)
+    init = (ROOT / "src" / "claimset" / "__init__.py").read_text(encoding="utf-8")
+    version = re.search(r'^__version__ = "([^"]+)"', init, re.M).group(1)
+    return {ROOT / path: agents.plugin_text(m) for path, m in agents.plugins(version).items()}
+
+
 def differences():
     out = []
     for src, dst in pairs():
         if not dst.exists() or not filecmp.cmp(src, dst, shallow=False):
             out.append((src, dst))
+    for dst, text in plugin_files().items():
+        if not dst.exists() or dst.read_text(encoding="utf-8") != text:
+            out.append((ROOT / "src" / "claimset" / "agents.py", dst))
     return out + [(None, f) for f in stale()]
 
 
@@ -167,6 +185,10 @@ def main(argv):
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         print(f"copied {src.relative_to(ROOT)} -> {dst.relative_to(ROOT)}")
+    for dst, text in plugin_files().items():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(text, encoding="utf-8")
+        print(f"wrote {dst.relative_to(ROOT)} (claimset.agents.plugins)")
     for f in stale():
         f.unlink()
         print(f"removed {f.relative_to(ROOT)} (its source is gone)")
