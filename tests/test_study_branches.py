@@ -156,6 +156,45 @@ class TestRuns(StudyRepo):
         self.assertIn("[L20]", err)
 
 
+
+def _sha256_supported():
+    with tempfile.TemporaryDirectory() as tmp:
+        return subprocess.run(["git", "init", "-q", "--object-format=sha256", tmp], capture_output=True).returncode == 0
+
+
+class Sha256(StudyRepo):
+    """A repository in Git's SHA-256 object format (git 2.29 and later), whose hashes have 64 hexadecimal digits: the
+    record is set up, committed, pushed, anchored and verified there as in a SHA-1 repository. Setting up a study
+    failed there until 0.50.6, which wrote out the empty tree's SHA-1 hash instead of asking git for it."""
+
+    def setUp(self):
+        if not _sha256_supported():
+            self.skipTest("this git cannot make SHA-256 repositories")
+        self.old_hash = os.environ.get("GIT_DEFAULT_HASH")
+        os.environ["GIT_DEFAULT_HASH"] = "sha256"           # every repository the test makes, the remote too
+        super().setUp()
+        self.assertEqual(git("rev-parse", "--show-object-format", cwd=self.top), "sha256")
+
+    def tearDown(self):
+        super().tearDown()
+        if self.old_hash is None:
+            os.environ.pop("GIT_DEFAULT_HASH", None)
+        else:
+            os.environ["GIT_DEFAULT_HASH"] = self.old_hash
+
+
+class TestSetupSha256(Sha256, TestSetup):
+    pass
+
+
+class TestRunsSha256(Sha256, TestRuns):
+    def test_the_run_pins_its_code_commit(self):
+        super().test_the_run_pins_its_code_commit()
+        lab = Lab(self.top / "claimset" / "alpha" / "lab")
+        run = [e for e in lab.read() if e["type"] == "run"][0]
+        self.assertEqual(len(run["body"]["code_version"]), 64)
+
+
 class TestKeptApart(StudyRepo):
     def test_a_lab_in_the_code_checkout_is_not_written(self):
         lab = Lab.create(self.top / "claimset" / "gamma" / "lab", "G")

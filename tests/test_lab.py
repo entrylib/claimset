@@ -609,7 +609,7 @@ class TestRunCommand(PlanRunCase):
         subprocess.run(git + ["add", "exp.py"], cwd=repo, check=True)
         subprocess.run(git + ["commit", "-qm", "init"], cwd=repo, check=True)
         body = self.execute()["run"]["body"]
-        self.assertEqual(len(body["code_version"]), 40)
+        self.assertIn(len(body["code_version"]), (40, 64))      # SHA-1, or SHA-256 (GIT_DEFAULT_HASH)
         self.assertFalse(body["dirty"])
         self.script.write_text(SCRIPT + "\n# edit\n")
         self.assertTrue(self.execute()["run"]["body"]["dirty"])

@@ -353,7 +353,7 @@ def check_covers(r, exp):
 
 GIT_HOSTS = re.compile(r"^https?://(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|"
                        r"gitlab\.[\w.-]+|git\.[\w.-]+)/", re.I)
-FULL_COMMIT = re.compile(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])")
+FULL_COMMIT = re.compile(r"(?<![0-9a-f])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9a-f])")   # SHA-256 or SHA-1 (erratum of 2026-12-11)
 
 
 def process_warnings(r, doc, claims, coll, by_id, converted):
