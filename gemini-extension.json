@@ -1,6 +1,6 @@
 {
   "name": "claimset",
-  "version": "0.50.5",
+  "version": "0.50.6",
   "description": "Write research as a claimset, claims with their evidence: run a study with a lab record, convert a paper, revise or review an entry, and submit it to EntryLib.",
   "contextFileName": "for-agents/RULES.md",
   "mcpServers": {

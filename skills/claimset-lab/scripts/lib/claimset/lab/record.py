@@ -23,7 +23,6 @@ from .core import Lab, LabError, header_hash, NAME_RE
 
 PREFIX = "claimset/"
 FOLDER = "claimset"
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 IGNORE_LINE = "/claimset/"
 ANCHORS = "anchors.jsonl"
 PENDING = "claimset-anchors-pending.jsonl"
@@ -37,6 +36,12 @@ def git(args, cwd, check=True, env=None, input=None):
     if check and out.returncode != 0:
         raise LabError("record", f"git {' '.join(args)} failed: {out.stderr.strip() or out.stdout.strip()}")
     return out
+
+
+def empty_tree(top):
+    """The empty tree's object ID in this repository, written if it is missing: its hash depends on the repository's
+    object format (SHA-1 or SHA-256), so it is asked of git, never written out."""
+    return git(["mktree"], cwd=top, input="").stdout.strip()
 
 
 def _ident():
@@ -468,7 +473,7 @@ def setup(study, title=None, repository=None, remote="origin", adopt=False, by=N
 
     if not title:
         raise LabError("record", f"study '{study}' is new: give its working title with --title")
-    root = git(["commit-tree", EMPTY_TREE, "-m", f"claimset: study {study}"], cwd=top, env=_ident()).stdout.strip()
+    root = git(["commit-tree", empty_tree(top), "-m", f"claimset: study {study}"], cwd=top, env=_ident()).stdout.strip()
     git(["branch", branch, root], cwd=top)
     git(["worktree", "add", "-q", str(path), branch], cwd=top)
     lab = Lab.create(path / "lab", title, repository, study=study, continues=continues,

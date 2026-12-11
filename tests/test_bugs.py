@@ -5,7 +5,7 @@ recommendation alone is not a sign of more than one claim (warning 22, erratum o
 list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
 2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08);
 the qualitative extension reports definitions and a count's codes of the wrong type by their rules (qualitative 0.1
-erratum of 2026-12-08)."""
+erratum of 2026-12-08); warning 21 takes a SHA-256 commit hash for a full one (erratum of 2026-12-11)."""
 
 import os
 import copy
@@ -297,6 +297,30 @@ class TestSubfieldInTheSkillsCopy(unittest.TestCase):
                 out = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertNotIn("Traceback", out.stderr, v)
             self.assertIn("Statistics and Probability", out.stdout + out.stderr, v)
+
+
+class TestSha256CommitLinks(unittest.TestCase):
+    """Warning 21 took only 40 hexadecimal digits, a SHA-1 hash, for a full commit hash: a link to a repository in
+    Git's SHA-256 object format, whose hashes have 64, was warned as naming a branch (erratum of 2026-12-11)."""
+
+    SHA1 = "72c889476f3488f384c13122a7185458553a9231"
+    SHA256 = "19abc78052fc17713ac40f1ad7f9db1cb71dec6ba6ad018b8f98f10abea130f0"
+
+    def w21(self, v, ref):
+        d = load(v)
+        a = next(a for a in d["artefacts"] if (a.get("availability") or {}).get("level") == "public")
+        a["uri"] = f"https://github.com/org/repo/tree/{ref}/R"
+        return [w for w in validate(d).warnings if w["rule"] == "W21"]
+
+    def test_a_full_hash_of_either_length_is_a_commit_in_every_version(self):
+        for v in VERSIONS:
+            self.assertEqual(self.w21(v, self.SHA256), [], v)
+            self.assertEqual(self.w21(v, self.SHA1), [], v)
+
+    def test_a_branch_or_a_short_hash_is_still_warned(self):
+        for v in VERSIONS:
+            for ref in ("main", self.SHA256[:12], self.SHA256[:50], self.SHA256 + "0"):
+                self.assertEqual(len(self.w21(v, ref)), 1, (v, ref))
 
 
 LAB_VERSIONS = sorted((p.stem.split("-v")[1] for p in (ROOT / "spec").glob("lab-record-v*.md")),
