@@ -139,7 +139,7 @@ ENUM = {
     "autonomy": {"autonomous", "human_supervised", "human_assisted", "unknown"},
     "contribution_record": {"complete", "partial", "unknown"},
     "claim_type": {"descriptive", "associational", "causal", "mechanistic", "predictive", "interpretive", "formal",
-                   "methodological"},
+                   "methodological", "prescriptive"},
     "role": {"principal", "supporting", "secondary"},
     "novelty": {"no_prior_found", "replication", "extension", "refutation", "synthesis", "not_applicable"},
     "provenance": {"author_stated", "extracted", "inferred"},
@@ -969,6 +969,10 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             c = as_dict(c)
             pointed |= {_h(as_dict(s).get("reference")) for s in as_list(c.get("support"))}
             pointed |= {_h(as_dict(x).get("reference")) for x in as_list(c.get("relations"))}
+            # a work an extension names in a claim's block (review: contested_by, review.4) is cited (erratum of
+            # 2026-12-19)
+            pointed |= {_h(as_dict(x).get("reference")) for blk in as_dict(c.get("ext")).values()
+                        for v in as_dict(blk).values() for x in as_list(v)}
             if isinstance(as_dict(c.get("test")).get("registration"), str):
                 pointed.add(c["test"]["registration"])
         for p in plans_of(doc).values():             # a plan's registration (§3.3.3, from v0.48)
@@ -2219,8 +2223,8 @@ def check_plan(r, c, w, by_id):
 def _unplanned_kind(c):
     """Whether a claim of a file of the current version is of a kind that has no planning (§3.3.3, from v0.50): formal,
     or interpretive with no test and no estimate. Its tag comes from its proof or argument and its checks."""
-    return c.get("type") == "formal" or (c.get("type") == "interpretive" and c.get("test") is None
-                                         and c.get("estimate") is None)
+    return c.get("type") in ("formal", "prescriptive") or (c.get("type") == "interpretive" and c.get("test") is None
+                                                           and c.get("estimate") is None)
 
 
 def check_planning_v046(r, c, w, by_id):
@@ -3905,6 +3909,7 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     # ----- what a reader finds their way by: names, summaries, symbols, the results of a relation
     #       (rules 101 to 104, warnings 52 and 53; §3.2, §3.3, §3.7) -----
     check_reading(r, claims, coll["definitions"], by_id)
+    check_choices(r, claims)
     # ----- an evidence object's name (rule 130; §3.4, from v0.50 as amended on 2026-12-10) -----
     check_evidence_names(r, coll.get("evidence") or [])
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
@@ -4565,6 +4570,42 @@ def check_evidence_names(r, evidence):
                 named[key] = e.get("id")
 
 
+#: Fields a prescriptive claim does not have (§3.3.1, rule 135, from v0.51): a choice is made, not tested.
+NOT_PRESCRIPTIVE = ("test", "estimate", "hypothesis", "plan", "rules")
+
+
+def check_choices(r, claims):
+    """Rules 134 and 135 (from v0.51; this validator checks files of v0.51 only): a claim's `alternatives`, the
+    options considered and not chosen, each `{option, reason}`; a prescriptive claim has no test, estimate,
+    hypothesis, plan or rules."""
+    for cid, c in claims.items():
+        w = f"claims:{cid}"
+        if "alternatives" in c:
+            alts = c["alternatives"]
+            if not isinstance(alts, list) or not alts:
+                r.err("134", f"{w}.alternatives", "a non-empty list of {option, reason}: the options considered and "
+                                                  "not chosen, and why (§3.3)")
+                alts = []
+            seen = set()
+            for i, a in enumerate(alts):
+                aw = f"{w}.alternatives[{i}]"
+                if not isinstance(a, dict) or set(a) != {"option", "reason"} or not all(
+                        isinstance(a.get(k), str) and a[k].strip() for k in ("option", "reason")):
+                    r.err("134", aw, "{option, reason}: the alternative, and why it was not chosen, both non-empty "
+                                     "text and nothing else")
+                    continue
+                key = " ".join(a["option"].split()).casefold()
+                if key in seen:
+                    r.err("134", f"{aw}.option", "this option is given twice")
+                seen.add(key)
+        if c.get("type") == "prescriptive":
+            for f in NOT_PRESCRIPTIVE:
+                if f in c:
+                    r.err("135", f"{w}.{f}", "a prescriptive claim states a choice, which is made, not tested: it has "
+                                             "no test, estimate, hypothesis, plan or rules (§3.3.1). A test of whether "
+                                             "the choice works is a claim of its own")
+
+
 def check_reading(r, claims, definitions, by_id):
     """What a reader finds their way by (v0.44 as amended on 2026-11-17). Rule 101: a claim's `name` is a non-empty
     string on one line of at most 100 characters, and no two claims share one. Rule 102: a claim's `summary` is a
@@ -5096,13 +5137,14 @@ def _version_at_least(doc, version):
 
 def has_no_planning(doc, c):
     """Whether a claim has no planning (§3.3.3): an assumption; and in a file of v0.50 or later a formal claim, and an
-    interpretive claim with no test and no estimate (it is argued, and its checks say how far it was confirmed)."""
+    interpretive claim with no test and no estimate (it is argued, and its checks say how far it was confirmed); in a
+    file of v0.51 a prescriptive claim (a choice is made, not tested)."""
     c = as_dict(c)
     if is_assumption(c):
         return True
     if not _version_at_least(doc, UNPLANNED_KINDS_FROM):
         return False
-    if c.get("type") == "formal":
+    if c.get("type") in ("formal", "prescriptive"):        # prescriptive: from v0.51, a choice is not tested
         return True
     return c.get("type") == "interpretive" and claim_test(doc, c) is None and claim_estimate(doc, c) is None
 
@@ -7054,8 +7096,9 @@ def review_extracts(doc, c):
 
 
 def review_contested_by(doc, c):
-    """The works that state the opposite of a claim or qualify it (review extension), [{reference, note}]: the
-    claim's `ext.review.contested_by`, in review 0.1 and 0.2 alike."""
+    """The works that state the opposite of a claim or qualify it (review extension), [{reference, note, locator,
+    extracts}]: the claim's `ext.review.contested_by`, in review 0.1, 0.2 and 0.3 alike (`locator` and `extracts`
+    from 0.3)."""
     return _reader("review", "contested_by")(doc, c)
 
 

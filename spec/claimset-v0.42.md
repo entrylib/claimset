@@ -4,6 +4,12 @@ Status: working draft · Date: 2026-11-12 · Supersedes v0.41 (`spec/claimset-v0
 
 Claimset is the name of both the open format and the platform.
 
+## Errata
+
+Bugs are corrected in the text of a version and in the validator; a correction never refuses a file that was accepted.
+
+- 2026-12-19. Rule 51 took a reference that only an extension's block on a claim names (a work the review extension lists in a claim's `contested_by`, which its rule review.4 requires to be a reference of the file) for one listed but never cited, and refused the file: a claim could name a work that contests it only if the work was cited somewhere else too. A reference named in an extension's block on a claim is now cited, and the text of rule 51 says so. No file is refused that was accepted.
+
 ## Changes since v0.41
 
 Not every planned analysis tests a hypothesis. A study can fix in advance what it will estimate (an effect size, an accuracy, a share), how and on what data, and then report the value, with no rule that would call it supported or not. In a pilot, agents that had planned such estimates could record them only as hypotheses with an invented threshold, or as exploratory results (entrylib:2026.000005). And a plan that required its runs to check the method (convergence, residuals, coverage) had no way to show that a run left a check out.
@@ -1610,7 +1616,7 @@ The file records identifier type and venue facts for cited works only. Trust in 
 
 ### 10.11 Rules added in v0.16 (errors: file rejected)
 
-51. `references`: each entry has an `id` (`B1`, `B2`, …) unique in the file, a `target` and an `id_type` from the list for cited support, and `archive_uri` when `id_type` is `url`, unless an artefact that names the entry in `reference` holds a captured copy of the page (its `version` is the copy's `sha256:` hash; warning 32). Every `reference` in a support entry or relation, and every definition `source` that looks like a reference ID, resolves to an entry; every entry is pointed to at least once (by a support entry, relation, definition or artefact; artefacts since v0.18).
+51. `references`: each entry has an `id` (`B1`, `B2`, …) unique in the file, a `target` and an `id_type` from the list for cited support, and `archive_uri` when `id_type` is `url`, unless an artefact that names the entry in `reference` holds a captured copy of the page (its `version` is the copy's `sha256:` hash; warning 32). Every `reference` in a support entry or relation, and every definition `source` that looks like a reference ID, resolves to an entry; every entry is pointed to at least once (by a support entry, relation, definition or artefact, or by an extension's block on a claim, such as an entry of the review extension's `contested_by`; artefacts since v0.18, extension blocks by the erratum of 2026-12-19).
 52. Each entry of `converted_from.corrections` whose `field` names a claim field corresponds to that field's provenance being `inferred` (through `field_provenance`, or the claim's `provenance`).
 
 ### 10.12 Rules added in v0.17 (errors: file rejected)

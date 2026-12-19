@@ -33,6 +33,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-submit/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-submit/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-submit/references/extensions/review-v0.2.md"),
+        ("spec/extensions/review-v0.3.md", "skills/claimset-submit/references/extensions/review-v0.3.md"),
         ("spec/lab-record-v0.27.md", "skills/claimset-submit/references/lab-record-v0.27.md"),
         ("examples/submission-native.json", "skills/claimset-submit/examples/submission-native.json"),
         ("examples/published-native.json", "skills/claimset-submit/examples/published-native.json"),
@@ -51,6 +52,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-lab/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-lab/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-lab/references/extensions/review-v0.2.md"),
+        ("spec/extensions/review-v0.3.md", "skills/claimset-lab/references/extensions/review-v0.3.md"),
         ("spec/claimset-revision-v0.8.md", "skills/claimset-lab/references/revision-v0.8.md"),
     ],
     "claimset-revise": [
@@ -64,6 +66,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-revise/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-revise/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-revise/references/extensions/review-v0.2.md"),
+        ("spec/extensions/review-v0.3.md", "skills/claimset-revise/references/extensions/review-v0.3.md"),
         ("spec/lab-record-v0.27.md", "skills/claimset-revise/references/lab-record-v0.27.md"),
     ],
     "claimset-review": [
@@ -77,6 +80,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "skills/claimset-review/references/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "skills/claimset-review/references/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "skills/claimset-review/references/extensions/review-v0.2.md"),
+        ("spec/extensions/review-v0.3.md", "skills/claimset-review/references/extensions/review-v0.3.md"),
         ("spec/lab-record-v0.27.md", "skills/claimset-review/references/lab-record-v0.27.md"),
     ],
     # The package carries the specs, examples and skill texts, so that an installed package can print its
@@ -90,6 +94,7 @@ COPIES = {
         ("spec/extensions/qualitative-v0.2.md", "src/claimset/data/spec/extensions/qualitative-v0.2.md"),
         ("spec/extensions/review-v0.1.md", "src/claimset/data/spec/extensions/review-v0.1.md"),
         ("spec/extensions/review-v0.2.md", "src/claimset/data/spec/extensions/review-v0.2.md"),
+        ("spec/extensions/review-v0.3.md", "src/claimset/data/spec/extensions/review-v0.3.md"),
         ("spec/lab-record-v0.27.md", "src/claimset/data/spec/lab-record-v0.27.md"),
         ("spec/claimset-revision-v0.8.md", "src/claimset/data/spec/claimset-revision-v0.8.md"),
         ("examples/submission-native.json", "src/claimset/data/examples/submission-native.json"),

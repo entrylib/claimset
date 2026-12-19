@@ -1381,23 +1381,25 @@ def derive_origin(state, etype, body):
     return body
 
 
-def check_basis(state, basis, origin):
-    """What a hypothesis rests on (§5.4, L40): {kind, ref, text, obtained}."""
+def check_basis(state, basis, origin, what="hypothesis"):
+    """What a hypothesis rests on (§5.4, L40): {kind, ref, text, obtained}; a decision's design choice (§5.11, L47)
+    rests on the same, `what` naming it in messages."""
+    rule = "L40" if what == "hypothesis" else "L47"
     if not isinstance(basis, dict) or not basis or set(basis) - {"kind", "ref", "text", "obtained"}:
-        raise LabError("L40", "hypothesis: basis is {kind, ref, text, obtained}: what the hypothesis rests on")
+        raise LabError(rule, f"{what}: basis is {{kind, ref, text, obtained}}: what the {what} rests on")
     if basis.get("kind") not in ENUM["basis"]:
-        raise LabError("L40", f"hypothesis: basis.kind is one of {', '.join(sorted(ENUM['basis']))}, not "
-                              f"{basis.get('kind')!r}")
+        raise LabError(rule, f"{what}: basis.kind is one of {', '.join(sorted(ENUM['basis']))}, not "
+                             f"{basis.get('kind')!r}")
     for f in ("ref", "text"):
         if f in basis and (not isinstance(basis[f], str) or not basis[f].strip()):
-            raise LabError("L40", f"hypothesis: basis.{f} must be non-empty text")
+            raise LabError(rule, f"{what}: basis.{f} must be non-empty text")
     if basis["kind"] == "other" and "text" not in basis:
-        raise LabError("L40", "hypothesis: a basis of kind other says in words what the hypothesis rests on "
-                              "(--basis-text)")
+        raise LabError(rule, f"{what}: a basis of kind other says in words what the {what} rests on "
+                             f"(--basis-text)")
     ref = basis.get("ref")
     if is_record_id(state, ref) and state.get(ref) is None:
-        raise LabError("L40", f"hypothesis: basis.ref names {ref}, which is not an earlier event of the record")
-    check_entry_id(state, ref, "hypothesis: basis.ref")
+        raise LabError(rule, f"{what}: basis.ref names {ref}, which is not an earlier event of the record")
+    check_entry_id(state, ref, f"{what}: basis.ref")
     if "obtained" in basis:
         check_obtained(state, basis)
 
@@ -1936,6 +1938,51 @@ def check_decision(state, body, by, eid):
         check_void(state, body, by)
     if body.get("moved") is not None:
         check_moved(state, body, by)
+    check_choice(state, body)
+
+
+#: The fields of a decision that states a design choice (§5.11, as amended on 2026-12-19; L47).
+CHOICE_FIELDS = ("statement", "alternatives", "basis", "premises")
+
+
+def check_choice(state, body):
+    """Rule L47: a decision that states a design choice, which export reports as a prescriptive claim (§5.11, as
+    amended on 2026-12-19): its statement, what it rests on (`basis`, a hypothesis's), the options not chosen and
+    the sources and hypotheses it rests on. Checked only when one of these fields is given."""
+    given = [f for f in CHOICE_FIELDS if body.get(f) is not None]
+    if not given:
+        return
+    s = body.get("statement")
+    if not isinstance(s, str) or not s.strip():
+        raise LabError("L47", f"decision: {', '.join(given)} belong to a design choice, which states the choice "
+                              f"(--statement \"…\"), as the claim reporting it will state it")
+    if body.get("void") is not None or body.get("moved") is not None:
+        raise LabError("L47", "decision: a design choice is a decision of its own, not one that makes a plan void or "
+                              "moves results")
+    basis = body.get("basis")
+    if basis is None:
+        raise LabError("L47", "decision: a design choice says what it rests on (--basis literature --basis-ref SR3, "
+                              "--basis theory --basis-ref H2, …): published work, a claim of an entry, a proof, the "
+                              "supervisor, the brief")
+    if isinstance(basis, dict) and "obtained" in basis:
+        raise LabError("L47", "decision: a choice states what is done, not a result obtained before: no "
+                              "basis.obtained")
+    check_basis(state, basis, None, what="decision")
+    if basis.get("kind") == "exploration":
+        raise LabError("L47", "decision: a choice the study's own runs suggested is reported by the claims of those "
+                              "runs; name them in --prompted-by and give the basis the choice rests on otherwise, or "
+                              "state what the runs showed as a hypothesis")
+    alts = body.get("alternatives")
+    if alts is not None:
+        if not isinstance(alts, list) or not alts or any(
+                not isinstance(a, dict) or set(a) != {"option", "reason"}
+                or not all(isinstance(a.get(k), str) and a[k].strip() for k in ("option", "reason")) for a in alts):
+            raise LabError("L47", "decision: alternatives is a non-empty list of {option, reason}: each option "
+                                  "considered and not chosen, and why (--alternative \"option|reason\")")
+        keys = [" ".join(a["option"].split()).casefold() for a in alts]
+        if len(set(keys)) != len(keys):
+            raise LabError("L47", "decision: an option is given twice in alternatives")
+    _refs(state, body.get("premises"), "decision", "premises", {"source", "hypothesis"})
 
 
 def moved_hypotheses(state, skip=None):

@@ -104,7 +104,7 @@ def check_event(state, etype, body, by, eid):
             raise LabError("review.L3", "screening: 'title' is non-empty text")
     elif etype == "extract":
         work = _work(body, "extract")
-        _refs(state, _req(body, "for", "extract"), "extract", "for", {"hypothesis"})
+        _bears_on(state, body)
         latest = latest_screenings(state).get(work_key(work), {})
         if not any(s["body"].get("decision") == "include" for s in latest.values()) or \
                 any(s["body"].get("decision") == "exclude" for s in latest.values()):
@@ -128,6 +128,29 @@ def check_event(state, etype, body, by, eid):
                 raise LabError("review.L4", f"extract: {sid} has no text to quote from (capture it with --text)")
         if body.get("locator") is not None and not (isinstance(body["locator"], str) and body["locator"].strip()):
             raise LabError("review.L4", "extract: 'locator' is non-empty text")
+
+
+def _bears_on(state, body):
+    """An extract's `for` and `against` (review.L4): hypotheses, and decisions that state a choice (lab record
+    §5.11), at least one, none in both."""
+    if body.get("for") is None and body.get("against") is None:
+        raise LabError("review.L4", "extract: name what the passage bears on: the hypotheses or decisions it supports "
+                                    "(--for) or opposes (--against)")
+    named = {}
+    for field in ("for", "against"):
+        ids = body.get(field)
+        if ids is None:
+            continue
+        _refs(state, ids, "extract", field, {"hypothesis", "decision"})
+        for i in ids:
+            e = state.get(i)
+            root = state.root(i) if e is not None else i
+            if e is not None and e["type"] == "decision" and state.latest(root)["body"].get("statement") is None:
+                raise LabError("review.L4", f"extract: {i} is a decision that states no choice (--statement); a "
+                                            f"passage bears on hypotheses and on decisions that state one")
+            if root in named and named[root] != field:
+                raise LabError("review.L4", f"extract: {i} is in both 'for' and 'against'")
+            named[root] = field
 
 
 def has_text(body):
@@ -241,6 +264,32 @@ def verify(lab, events):
 RECOMMENDS = re.compile(r"\b(should|must|use|avoid|prefer|recommend\w*)\b", re.I)
 
 
+def _passage(exp, b, x, rid=None):
+    """An extract as export writes it: the passage quoted from the captured copy (`exact` and its selector, with the
+    copy's artefact) or as read (`text`), and its lab event; with `rid`, also the reference and locator, which
+    `claimset migrate` moves to the cited support entry it quotes (§1.2, review.6)."""
+    ex = {"reference": rid, "locator": b.get("locator") if rid else None, "lab_event": x["id"]}
+    if b.get("quote"):
+        ex.update({k: b["quote"][k] for k in SELECTOR_KEYS if b["quote"].get(k) is not None})
+        ex["artefact"] = exp.mapping_back(b["source"])
+    else:
+        ex["text"] = b["text"]
+    return {k: v for k, v in ex.items() if v is not None}
+
+
+def _contest(exp, claim, rid, b, x):
+    """An extract `against` a claim (from 0.3): an entry of the claim's `contested_by` for the work, at the
+    extract's locator, holding the passage; one entry per work and locator."""
+    entries = exp.ext_block(claim, NAME).setdefault("contested_by", [])
+    entry = next((e for e in entries if e.get("reference") == rid and e.get("locator") == b.get("locator")), None)
+    if entry is None:
+        entry = {"reference": rid}
+        if b.get("locator"):
+            entry["locator"] = b["locator"]
+        entries.append(entry)
+    entry.setdefault("extracts", []).append(_passage(exp, b, x))
+
+
 def export(exp):
     """What export makes of the review's events (§2.7): the study's protocol, searches, flow and flags; a reference
     for each included work, with how it was read; and, on the claim of each hypothesis an extract bears on, a cited
@@ -280,10 +329,18 @@ def export(exp):
         h = (c.get("hypothesis") or {}).get("lab_event")
         if h:
             by_hyp[st.root(h)] = c
+    for cid, ev in getattr(exp, "choices", {}).items():      # design choices: decisions with a statement
+        c = next((c for c in exp.claims if c.get("id") == cid), None)
+        if c is not None:
+            by_hyp[st.root(ev)] = c
     for x in current(st, "extract"):
         b = x["body"]
         rid = refs.get(work_key(b["work"])) or exp.reference_for(b["work"])
-        for h in b["for"]:
+        for h in b.get("against") or []:
+            claim = by_hyp.get(st.root(h))
+            if claim is not None:
+                _contest(exp, claim, rid, b, x)
+        for h in b.get("for") or []:
             claim = by_hyp.get(st.root(h))
             if claim is None:
                 continue
@@ -293,14 +350,8 @@ def export(exp):
             if not any(s.get("kind") == "cited" and s.get("reference") == rid and s.get("locator") == b.get("locator")
                        for s in claim["support"]):
                 claim["support"].append(support)
-            ex = {"reference": rid, "locator": b.get("locator"), "lab_event": x["id"]}
-            if b.get("quote"):
-                ex.update({k: b["quote"][k] for k in SELECTOR_KEYS if b["quote"].get(k) is not None})
-                ex["artefact"] = exp.mapping_back(b["source"])
-            else:
-                ex["text"] = b["text"]
             cb = exp.ext_block(claim, NAME)
-            cb.setdefault("extracts", []).append({k: v for k, v in ex.items() if v is not None})
+            cb.setdefault("extracts", []).append(_passage(exp, b, x, rid))
             cb.setdefault("kind", "recommendation" if RECOMMENDS.search(claim.get("statement") or "") else "summary")
             exp.done_support(claim)
             if hasattr(exp, "mark_synthesis") and not any(

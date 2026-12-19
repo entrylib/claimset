@@ -17,8 +17,8 @@ from . import render
 from .subfields import SUBFIELDS
 from .validate import (ENTRY_FIELDS, column_parts, claim_estimate, claim_exploration, claim_limitations, claim_novelty, claim_plan,
                        claim_planning, claim_roles, claim_test, claim_verification, corrections, entry_of,
-                       exploration_counts, figure_shows, observation_unit, study_of, test_verdict,
-                       with_derived_values)
+                       exploration_counts, figure_shows, observation_unit, review_contested_by, study_of,
+                       test_verdict, with_derived_values)
 
 
 def verifiability(doc):
@@ -46,4 +46,6 @@ FORMAT = SimpleNamespace(
     claim_exploration=claim_exploration, with_derived_values=with_derived_values,
     # the columns of a table that hold parts of its observations (an interval's bounds, n, an uncertainty; spec
     # §3.4, from v0.51), and their headers' words as the reading view writes them
-    column_parts=column_parts, part=render.part)
+    column_parts=column_parts, part=render.part,
+    # the works that oppose a claim, with the passages they quote (the review extension's contested_by; review 0.3)
+    contested_by=review_contested_by)

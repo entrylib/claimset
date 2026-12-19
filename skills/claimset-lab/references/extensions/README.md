@@ -24,7 +24,7 @@ The claimset core holds what research in every field shares: claims, their evide
 | Extension | For | Use it when | What you record | Specification |
 |---|---|---|---|---|
 | `qualitative` 0.2 | Research that codes material against a codebook | you assign codes to passages of sources and report themes or counts of coded material | the codes with their criteria, each coding of a passage, and the counts a planned test uses | [qualitative-v0.2.md](qualitative-v0.2.md) |
-| `review` 0.2 | Literature reviews, narrative or systematic | your claims state what other works establish | the protocol, the searches and screening counts, how far each work was read, and the passages each claim rests on | [review-v0.2.md](review-v0.2.md) |
+| `review` 0.3 | Literature reviews, narrative or systematic, and the background a study's claims rest on | your claims state what other works establish, or choose what other works argue for | the protocol, the searches and screening counts, how far each work was read, the passages each claim rests on, and the passages of works that oppose it | [review-v0.3.md](review-v0.3.md) |
 | `linguistics` 0.1 | Linguistic examples | your evidence quotes examples that need a gloss | the interlinear gloss of each example, its segmentation into morphemes, and its acceptability judgement | [linguistics-v0.1.md](linguistics-v0.1.md) |
 
 `candidates.md` surveys the extensions the format may need next (trials, surveys, wet-lab work and others). None of them exists until it is registered below.
@@ -44,6 +44,7 @@ A version of an extension may be **retired for new files** from a version of the
 | `qualitative` | 0.2 (`qualitative-v0.2.md`) | The same; a count is written once, on its plan, and its quantity is derived | claimset: definitions (codes), claims (test flags), plans (counts); lab record: as 0.1 | from v0.49; lab record from v0.20 | |
 | `review` | 0.1 (`review-v0.1.md`) | Literature reviews: the protocol, searches and screening flow; how far each cited work was read; the passages claims rest on; works that disagree | claimset: study (`paper` before claimset v0.47), references, claims; lab record: the event types `protocol`, `search`, `screening` and `extract` | from v0.42; lab record from v0.22 | from v0.49 |
 | `review` | 0.2 (`review-v0.2.md`) | The same, each fact written once: extracts on the support entries they quote, the copy read named by its artefact, `identified` derived from the searches | claimset: study, references, claims, `cited` support entries; lab record: as 0.1 | from v0.49; lab record from v0.22 | |
+| `review` | 0.3 (`review-v0.3.md`) | The same; a work that contests a claim is quoted as one that supports it (`contested_by` with `locator` and `extracts`); in the lab record an extract may oppose a hypothesis or a decision (`against`) | claimset: as 0.2; lab record: as 0.2, with the extract's `against` | from v0.49; lab record from v0.22 | |
 
 `candidates.md` surveys the extensions the format may need, by kind of work, and the needs found to belong in the core instead (informative).
 

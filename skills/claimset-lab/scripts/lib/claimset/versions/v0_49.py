@@ -962,6 +962,10 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
             c = as_dict(c)
             pointed |= {_h(as_dict(s).get("reference")) for s in as_list(c.get("support"))}
             pointed |= {_h(as_dict(x).get("reference")) for x in as_list(c.get("relations"))}
+            # a work an extension names in a claim's block (review: contested_by, review.4) is cited (erratum of
+            # 2026-12-19)
+            pointed |= {_h(as_dict(x).get("reference")) for blk in as_dict(c.get("ext")).values()
+                        for v in as_dict(blk).values() for x in as_list(v)}
             if isinstance(as_dict(c.get("test")).get("registration"), str):
                 pointed.add(c["test"]["registration"])
         for p in plans_of(doc).values():             # a plan's registration (§3.3.3, from v0.48)

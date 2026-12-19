@@ -326,7 +326,7 @@ class TestCore(unittest.TestCase):
             self.assertEqual(rules(r), ["129"], name)
             message = next(e["message"] for e in r.errors if e["rule"] == "129")
             self.assertIn("claimset migrate", message)
-            self.assertIn("0.2", message)
+            self.assertIn(ext.current(name, "0.49"), message)             # the version to declare now
             self.assertEqual(rules(validate(v048(d))), [], name)      # a file of v0.48 keeps it
         self.assertEqual(rules(validate(reviewed())), [])
 
@@ -334,7 +334,8 @@ class TestCore(unittest.TestCase):
         self.assertEqual(ext.retired("review", "0.1", "0.49"), "0.49")
         self.assertIsNone(ext.retired("review", "0.1", "0.48"))
         self.assertIsNone(ext.retired("review", "0.2", "0.49"))
-        self.assertEqual(ext.current("review", "0.49"), "0.2")
+        self.assertEqual(ext.current("review", "0.49"), "0.3")          # 0.3 too (review 0.3, review.7)
+        self.assertIsNone(ext.retired("review", "0.2", "0.51"))         # 0.2 stays valid
         self.assertEqual(ext.current("linguistics", "0.49"), "0.1")
         self.assertEqual(ext.current("review", "0.48"), "0.1")          # 0.2 is for claimsets of v0.49 and later
 

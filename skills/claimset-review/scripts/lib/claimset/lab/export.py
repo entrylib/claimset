@@ -1308,6 +1308,102 @@ class _Exporter:
                 self.mapping.get(c["id"], "").startswith("AS") for c in self.claims):
             self.todo("claims[].assumptions", "link each claim to the assumption claims it relies on")
 
+    def export_choices(self):
+        """Design choices (§5.11 as amended on 2026-12-19, rule L47; claimset v0.51 §3.3.1): each decision that states
+        a choice is a `prescriptive` claim, with the options not chosen; what it rests on is linked once the
+        artefacts and the extensions' references are drafted (`link_choices`)."""
+        st = self.st
+        self.choices = {}                   # claim ID -> the decision it reports
+        for d in self.roots:
+            if d["type"] != "decision":
+                continue
+            cur = st.latest(d["id"])
+            if is_withheld(cur) or not isinstance(cur["body"].get("statement"), str):
+                continue
+            b = cur["body"]
+            cid = f"C{len(self.claims) + 1}"
+            self.mapping[cid] = cur["id"]
+            self.choices[cid] = cur["id"]
+            claim = {"id": cid, "statement": b["statement"], "type": "prescriptive", "support": [],
+                     "provenance": "author_stated"}
+            if b.get("alternatives"):
+                claim["alternatives"] = [{"option": a["option"], "reason": a["reason"]} for a in b["alternatives"]]
+            self.claims.append(claim)
+            self.todo(f"claims.{cid}", f"{cid} reports the design choice of {cur['id']}: confirm its type "
+                                       f"(prescriptive), list it in study.contributions if it is a principal claim, "
+                                       f"give its scope, and its novelty: synthesis when the works it cites make the "
+                                       f"same choice, otherwise search EntryLib for a claim stating it (claimset "
+                                       f"search \"<the claim's words>\") and label it")
+        if self.chosen and self.choices:
+            self.todo("claims[] (design choices)", "design choices are exported from the whole record; remove those "
+                                                   "this claimset does not report")
+
+    def link_choices(self):
+        """What each design choice rests on (§9): its basis's `ref` and its premises. A claim of an entry is cited
+        (cited_claims) and depended on; a hypothesis's claim is depended on; a captured work or a DOI is a `cited`
+        support entry. With claims to depend on, the support is also an argument from them, the decision's reason
+        its warrant."""
+        st = self.st
+        by_root = {st.root(c["hypothesis"]["lab_event"]): c["id"] for c in self.claims if c.get("hypothesis")}
+        for c in self.claims:
+            ev = self.choices.get(c["id"])
+            if ev is None:
+                continue
+            b = st.latest(ev)["body"]
+            refs = [b["basis"].get("ref")] if isinstance(b.get("basis"), dict) else []
+            refs = [r.strip() for r in refs + list(b.get("premises") or []) if isinstance(r, str) and r.strip()]
+            deps, works = [], []
+            for ref in dict.fromkeys(refs):
+                item = self.cited_of(ref)
+                e = st.get(ref)
+                if item is not None and "#C" in item["target"]:
+                    deps.append(self.cite(item))
+                elif _claimset.cited_label(ref) and "#C" in ref:
+                    deps.append(self.cite({"target": ref}))
+                    self.todo(f"cited_claims.{ref}", f"{ref} is cited by its ID alone: copy its name and statement "
+                                                     f"into cited_claims (claimset search --cite {ref})")
+                elif e is not None and e["type"] == "hypothesis":
+                    root = st.root(ref)
+                    if root in by_root:
+                        deps.append(by_root[root])
+                    elif self.moved_to.get(root):
+                        deps.append(self.moved_to[root])
+                    else:
+                        self.todo(f"claims.{c['id']}.depends_on", f"{ev} rests on {ref}, which has no claim (no final "
+                                                                  f"status); give it one or drop it")
+                elif e is not None and e["type"] == "source":
+                    art = next((a for a in self.artefacts if self.mapping.get(a["id"]) and
+                                st.root(self.mapping[a["id"]]) == st.root(ref)), None)
+                    rid = art and (art.get("reference") or self.reference_of(art, ref))
+                    if rid:
+                        works.append(rid)
+                elif re.match(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+$", ref, re.I):
+                    works.append(self.reference_for({"target": re.sub(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)", "",
+                                                                      ref, flags=re.I), "id_type": "doi"}))
+                else:
+                    self.todo(f"claims.{c['id']}.support", f"{ev} rests on {ref}: cite it (a reference, with a cited "
+                                                           f"support entry)")
+            for rid in dict.fromkeys(works):
+                if not any(s.get("kind") == "cited" and s.get("reference") == rid for s in c["support"]):
+                    c["support"].append({"kind": "cited", "reference": rid})
+            if deps:
+                c["depends_on"] = list(dict.fromkeys(list(c.get("depends_on") or []) + deps))
+                wid = f"W{len(self.warrants) + 1}"
+                local = [d for d in deps if d not in self.cited_claims]
+                warrant = {"id": wid, "reasoning": "deductive", "text": b.get("text") or ""}
+                if local:
+                    warrant["premises"] = local
+                self.warrants.append(warrant)
+                c["support"].append({"kind": "argument", "warrant": wid})
+                self.todo(f"warrants.{wid}", f"check the reasoning of {wid} ({c['id']} from {', '.join(deps)}): "
+                                             f"exported as deductive, with the reason of {ev} as its text")
+            if c["support"]:
+                self.done_support(c)
+            else:
+                self.todo(f"claims.{c['id']}.support", f"{ev} names no work, claim or proof it rests on (basis "
+                                                       f"{(b.get('basis') or {}).get('kind')}): give {c['id']} its "
+                                                       f"support (cited, expert_judgement, argument)")
+
     def export_artefacts(self):
         st = self.st
         for a in self.roots:
@@ -1730,6 +1826,7 @@ class _Exporter:
         self.export_estimates()
         self.export_checks()
         self.export_assumptions()
+        self.export_choices()
         self.link_premises()
         self.ask_background()
         definitions = self.export_terms()
@@ -1749,6 +1846,7 @@ class _Exporter:
         for _name, impl, _mod in self.st.declared():       # the lab parts of extensions (§2.1)
             if impl is not None and hasattr(impl, "export"):
                 impl.export(self)
+        self.link_choices()
         self.synthesis_from_premises()
         draft = {"schema_version": SPEC_VERSION, "study": study, "contributors": self.contributors,
                  "models": self.models, "definitions": definitions, "claims": self.claims, "evidence": self.evidence,
