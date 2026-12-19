@@ -90,10 +90,16 @@ def select_claimset(lab, name=None):
     return None
 
 
+def _column_order(ref):
+    """A column reference, E<n>.T<m>.c<k>, in the order of its table and column."""
+    e, tb, c = ref.split(".")
+    return int(e[1:]), int(tb[1:]), int(c[1:])
+
+
 #: Stands for the artefact of the results CSV until the artefacts are numbered
 RESULTS_CSV = "__results_csv__"
 #: A table of more rows than this is held in a file (claimset §3.4, *Tables held in a file*; lab record §9).
-TABLE_ROWS_INLINE = 20
+TABLE_ROWS_INLINE = 10
 
 
 def suggested_by_exploration(body):
@@ -168,6 +174,7 @@ class _Exporter:
                 self.bases[a] = agent_base(self.events, agent)
         self.completion, self.mapping = [], {}
         self.contributors, self.models, self.claims, self.evidence = [], [], [], []
+        self.cell_columns = {}                  # result event ID: its column, E<n>.T<m>.c<k> (claimset §4, v0.51)
         self.warrants = []
         self.limitations, self.artefacts, self.references = [], [], []
         # the claims and definitions of entries the study rests on (§5.20; claimset §3.15): target -> entry
@@ -342,7 +349,9 @@ class _Exporter:
                 if keep is None or res["id"] in keep or any(
                         _tables.binds(q, res["body"]) for q in (quantities or {}).values()):
                     events.append(res)
-        tables, results, refs = _tables.tabulate(events, eid, RESULTS_CSV if events else None)
+        cols = {}
+        tables, results, refs = _tables.tabulate(events, eid, RESULTS_CSV if events else None, columns=cols)
+        self.cell_columns.update(cols)          # each result's column, cited beside its row (claimset §4, v0.51)
         whole = [f"{eid}.{t['id']}" for t in tables] + [f"{eid}.{x['id']}" for x in results]
         visible = [r for r in runs if not is_withheld(r)]
         plans = []
@@ -482,8 +491,9 @@ class _Exporter:
             # the rows of the results the status names, and of those the test reads, so a reader can check its rule
             read = [res["id"] for r in cited_runs for res in self.results_of.get(r, [])
                     if any(_tables.binds(q, res["body"]) for q in (quantities or {}).values())]
-            cited = list(dict.fromkeys(refs[x] for x in list(cited_results) + (read if cited_results else [])
-                                       if x in refs))
+            named = list(cited_results) + (read if cited_results else [])
+            cited = list(dict.fromkeys([refs[x] for x in named if x in refs]
+                                       + sorted({self.cell_columns[x] for x in named if x in self.cell_columns}, key=_column_order)))
             if cited or whole:
                 support["results"] = cited or whole
             claim["support"].append(support)
@@ -1144,7 +1154,8 @@ class _Exporter:
             eid, refs, whole = self.make_evidence(run_ids, quantities=estimands)
             read = [res["id"] for res, _v in bound.values() if res is not None] + [
                 r["id"] for hits in tables.values() for r in hits]
-            cited = list(dict.fromkeys(refs[x] for x in read if x in refs))
+            cited = list(dict.fromkeys([refs[x] for x in read if x in refs]
+                                       + sorted({self.cell_columns[x] for x in read if x in self.cell_columns}, key=_column_order)))
             support = {"kind": "empirical_quant", "evidence": eid}
             if cited or whole:
                 support["results"] = cited or whole
@@ -1939,58 +1950,24 @@ class _Exporter:
                         del tb["artefact"]
 
     def tables_to_files(self):
-        """A table of more than TABLE_ROWS_INLINE rows, none of whose cells a test's quantity binds, is held in a file
-        (claimset §3.4, *Tables held in a file*): its rows go to files/<name>.<evidence>.<table>.csv, an artefact of
-        kind data, and the table gives rows_file and n_rows in place of rows (§9)."""
-        import csv
-        import hashlib
-        import io
-        evidence = {ev["id"]: ev for ev in self.evidence}
-        bound = set()                                    # (evidence, table) holding a cell a test's quantity binds
-        for c in self.claims:
-            quantities = list(((c.get("test") or {}).get("quantities") or {}).values()) + [
-                q for q in ((c.get("estimate") or {}).get("estimands") or {}).values()
-                if isinstance(q, dict) and q.get("table") is not True]
-            for s in c.get("support") or []:
-                ev = evidence.get(s.get("evidence"))
-                if not ev or not quantities:
-                    continue
-                for where, var, conds, _value, _unit in _claimset.observations(ev):
-                    if where.startswith("tables[") and any(
-                            isinstance(q, dict) and q.get("variable") == var and all(
-                                k in conds and conds[k] == v for k, v in (q.get("conditions") or {}).items())
-                            for q in quantities):
-                        bound.add((ev["id"], int(where[len("tables["):where.index("]")])))
+        """A table of more than TABLE_ROWS_INLINE rows is held in a file (claimset §3.4, *Tables held in a file*;
+        from v0.51 also one a test's quantity binds): its rows go to files/<name>.<evidence>.<table>.csv, an artefact
+        of kind data, and the table gives rows_file and n_rows in place of rows (§9). A table with a cell a CSV field
+        cannot hold (an excerpt, a limit, a range) keeps its rows."""
         stem = self.results_path[:-len(".results.csv")] if self.results_path.endswith(".results.csv") \
             else self.results_path.rsplit(".", 1)[0]
         for ev in self.evidence:
-            for i, tb in enumerate(ev.get("tables") or []):
-                rows = tb.get("rows") or []
-                if len(rows) <= TABLE_ROWS_INLINE or (ev["id"], i) in bound or any(
-                        isinstance(x, (dict, list)) for row in rows for x in (row.get("label") or [])
-                        + (row.get("values") or [])):
-                    continue                             # small, bound by a test, or a cell a CSV field cannot hold
-                labels, cols = tb.get("row_labels") or [], tb.get("columns") or []
-                out = io.StringIO()
-                w = csv.writer(out, lineterminator="\n")
-                w.writerow([str(x) for x in labels] + [_tables.column_name(c) for c in cols])
-                for row in rows:
-                    w.writerow([_tables.csv_field(x) for x in (row.get("label") or []) + (row.get("values") or [])])
-                text = out.getvalue()
+            for tb in ev.get("tables") or []:
+                if not _tables.to_file(tb, TABLE_ROWS_INLINE):
+                    continue
                 path = f"{stem}.{ev['id']}.{tb['id']}.csv"
-                self.files[path] = text
                 aid = f"A{len(self.artefacts) + 1}"
-                self.artefacts.append({
-                    "id": aid, "kind": "data", "uri": path,
-                    "version": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                    "availability": {"level": "public"},
-                    "description": f"The {len(rows)} rows of table {ev['id']}.{tb['id']}: {tb.get('description', '')}",
-                    "columns": [{"name": str(x), "dimension": str(x)} for x in labels]
-                               + [{"name": _tables.column_name(c),
-                                   "variable": c if isinstance(c, str) else c.get("variable")} for c in cols]})
+                text, artefact = _tables.table_file(tb, ev["id"], path)
+                self.files[path] = text
+                self.artefacts.append(dict({"id": aid}, **artefact))
                 self.mapping[aid] = path
-                tb.pop("rows")
-                tb["rows_file"], tb["n_rows"] = aid, len(rows)
+                n = len(tb.pop("rows"))
+                tb["rows_file"], tb["n_rows"] = aid, n
                 ev["artefacts"] = list(dict.fromkeys((ev.get("artefacts") or []) + [aid]))
 
     def round_values(self):

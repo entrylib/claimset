@@ -161,7 +161,11 @@ class TestValidatorChecks(unittest.TestCase):
     def test_w18_needs_identical_results(self):
         d = fixture_claimset()
         e2 = next(e for e in d["evidence"] if e["id"] == "E2")
-        e2["results"][0]["value"] = e2["results"][0]["value"] + 1
+        if e2.get("results"):
+            e2["results"][0]["value"] = e2["results"][0]["value"] + 1
+        else:                                       # its results are a table from v0.51 (§3.4, rule 131)
+            row = e2["tables"][0]["rows"][0]
+            row["values"][0] = row["values"][0] + 1
         self.assertEqual(warned(validate(d), "W18"), {})
 
     def test_w19_new_claim_resting_on_consensus_only(self):

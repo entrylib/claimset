@@ -85,7 +85,17 @@ class TestRule82(unittest.TestCase):
                                        "columns": ["mean MASE", {"variable": "mean MASE",
                                                                  "conditions": {"uncertainty": "sd"}}],
                                        "rows": [{"id": "r1", "label": ["M"], "values": [0.91, 0.12]}]}]
+        self.assertEqual(rules(validate(d)), ["133"])         # from v0.51 a column with field holds it
+        d["evidence"][0]["tables"][0]["columns"][1] = {"variable": "mean MASE", "field": "uncertainty.sd"}
         self.assertEqual(validate(d).errors, [])
+        d["evidence"][0]["tables"][0]["columns"][1]["field"] = "uncertainty.standard deviation"
+        self.assertEqual(rules(validate(d)), ["133"])
+        d = json.loads((ROOT / "tests" / "compat" / "0.50" / "submission-native.json").read_text(encoding="utf-8"))
+        d["evidence"][0]["tables"] = [{"id": "T1", "description": "Mean MASE by method", "row_labels": ["method"],
+                                       "columns": ["mean MASE", {"variable": "mean MASE",
+                                                                 "conditions": {"uncertainty": "sd"}}],
+                                       "rows": [{"id": "r1", "label": ["M"], "values": [0.91, 0.12]}]}]
+        self.assertEqual(validate(d).errors, [])               # before v0.51, the condition uncertainty
         d["evidence"][0]["tables"][0]["columns"][1]["conditions"]["uncertainty"] = "standard deviation"
         self.assertEqual(rules(validate(d)), ["82"])
 

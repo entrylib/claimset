@@ -56,6 +56,12 @@ Only what is mechanical is changed:
   derives is kept and listed;
 - v0.50: nothing to convert: a claim's planning and verification are derived (a formal claim, and an interpretive
   claim with no test or estimate, has no planning; an argued interpretation has a verification);
+- v0.51 (`tables_v051`): a column holding the uncertainty of another column's values, which named it by the
+  condition `uncertainty`, gives `field` instead, and so does a quantity that bound it; an evidence object with more
+  than five result entries a table can hold records them as tables (`claimset.lab.tables.tabulate`), its intervals,
+  `n` and uncertainties in columns with `field`, and every citation of a result moved names its row and column; a
+  table of more than ten rows is held in a CSV file (`files`, when the caller gives a place to write it; otherwise
+  it is listed);
 - `schema_version` is set to the current version.
 From v0.33 a claim inherits the assumptions of the methods studied only for its own subject (§3.2): the
 assumptions a claim inherited under v0.32 and no longer does are listed, to be added to its own `assumptions`
@@ -106,8 +112,10 @@ def split_paper(doc, done):
     return out
 
 
-def migrate(doc):
-    """(migrated copy, list of changes made, list of things left to do)."""
+def migrate(doc, files=None, stem="claimset"):
+    """(migrated copy, list of changes made, list of things left to do). `files`: a dict that is given the files
+    the migration writes, {path relative to the claimset's folder: text} (a long table's rows, v0.51), named after
+    `stem`; without it, such tables are listed to move."""
     import copy
     out = copy.deepcopy(doc)
     done, todo = [], []
@@ -314,7 +322,149 @@ def migrate(doc):
     plans_once(out, done, todo)
     review_v0_2(out, done, todo)
     qualitative_v0_2(out, done, todo)
+    tables_v051(out, done, todo, files, stem)
     return out, done, todo
+
+
+def _quantities(out):
+    """Every test quantity and estimand of the file: on its claims and on its plans (v0.48)."""
+    holders = [as_dict(c) for c in as_list(out.get("claims"))] + [as_dict(p) for p in as_list(out.get("plans"))]
+    for h in holders:
+        for part, key in (("test", "quantities"), ("estimate", "estimands")):
+            qs = as_dict(as_dict(h.get(part)).get(key))
+            for q in qs.values():
+                if isinstance(q, dict):
+                    yield q
+
+
+def _rewrite_refs(out, moved):
+    """Each citation of a moved observation, `moved` {old reference: [new references]}, in support entries,
+    relations and figures' `shows`, replaced by where it went."""
+    def fix(refs):
+        new = []
+        for x in refs:
+            for y in moved.get(x, [x]):
+                if y not in new:
+                    new.append(y)
+        return new
+    n = 0
+    for c in as_list(out.get("claims")):
+        for key in ("support", "relations"):
+            for s in as_list(as_dict(c).get(key)):
+                if isinstance(s, dict) and isinstance(s.get("results"), list) and any(x in moved for x in s["results"]):
+                    s["results"] = fix(s["results"])
+                    n += 1
+    for a in as_list(out.get("artefacts")):
+        if isinstance(a, dict) and isinstance(a.get("shows"), list) and any(x in moved for x in a["shows"]):
+            a["shows"] = fix(a["shows"])
+            n += 1
+    return n
+
+
+def _next_artefact_id(out):
+    taken = {as_dict(a).get("id") for a in as_list(out.get("artefacts"))}
+    k = 1
+    while f"A{k}" in taken:
+        k += 1
+    return f"A{k}"
+
+
+def tables_v051(out, done, todo, files=None, stem="claimset"):
+    """v0.51 (§3.4): uncertainty columns give `field`; more than five result entries a table can hold become
+    tables; a table of more than ten rows goes to a CSV file."""
+    from .lab import tables as _tables
+    from .validate import ENUM, MAX_INLINE_ROWS, MAX_RESULT_ENTRIES, table_can_hold
+    # 1. A column of uncertainties: condition `uncertainty` -> field uncertainty.<kind>
+    for e in as_list(out.get("evidence")):
+        for tb in as_list(as_dict(e).get("tables")):
+            if not isinstance(tb, dict) or not isinstance(tb.get("columns"), list):
+                continue
+            plain = {json.dumps([c if isinstance(c, str) else c.get("variable"),
+                                 as_dict(as_dict(c).get("conditions")), as_dict(c).get("statistic")],
+                                sort_keys=True, default=str)
+                     for c in tb["columns"] if "uncertainty" not in as_dict(as_dict(c).get("conditions"))}
+            for i, c in enumerate(tb["columns"]):
+                kind = as_dict(as_dict(c).get("conditions")).get("uncertainty")
+                if kind is None:
+                    continue
+                conds = {k: v for k, v in c["conditions"].items() if k != "uncertainty"}
+                key = json.dumps([c.get("variable"), conds, c.get("statistic")], sort_keys=True, default=str)
+                where = f"evidence:{e.get('id')}.tables:{tb.get('id')}.columns[{i}]"
+                if kind not in ENUM["uncertainty_kind"] or key not in plain:
+                    todo.append(f"{where}: a column of uncertainties ({kind}) with no column of the values they "
+                                f"belong to; from v0.51 it gives field uncertainty.<kind> beside that column (§3.4, "
+                                f"rule 133)")
+                    continue
+                new = {k: v for k, v in c.items() if k != "conditions"}
+                if conds:
+                    new["conditions"] = conds
+                new["field"] = f"uncertainty.{kind}"
+                tb["columns"][i] = {k: new[k] for k in ("variable", "conditions", "statistic", "approximate", "field")
+                                    if k in new}
+                done.append(f"{where}: the condition uncertainty {kind} -> field uncertainty.{kind}")
+    for q in _quantities(out):
+        kind = as_dict(q.get("conditions")).get("uncertainty")
+        if kind in ENUM["uncertainty_kind"] and q.get("field", "value") == "value":
+            q["conditions"] = {k: v for k, v in q["conditions"].items() if k != "uncertainty"}
+            if not q["conditions"]:
+                del q["conditions"]
+            q["field"] = f"uncertainty.{kind}"
+            done.append(f"a quantity of {q.get('variable')} reads field uncertainty.{kind} (was its condition)")
+    # 2. More than five result entries a table can hold -> tables
+    for e in as_list(out.get("evidence")):
+        if not isinstance(e, dict) or e.get("profile") == "formal":
+            continue
+        results = [x for x in as_list(e.get("results")) if isinstance(x, dict)]
+        if sum(1 for x in results if table_can_hold(x)) <= MAX_RESULT_ENTRIES:
+            continue
+        eid = e.get("id")
+        events = [{"id": x.get("id"), "seq": i, "body": x} for i, x in enumerate(results)]
+        cols = {}
+        own = [t for t in as_list(e.get("tables")) if isinstance(t, dict)]
+        tables, entries, refs = _tables.tabulate(events, eid, columns=cols, first=len(own) + 1)
+        if not tables:
+            todo.append(f"evidence:{eid}.results: more than {MAX_RESULT_ENTRIES} result entries a table can hold, "
+                        f"which could not be made into tables (two record the same observation?): record them as "
+                        f"tables (§3.4, rule 131)")
+            continue
+        e["tables"] = own + tables
+        if entries:
+            e["results"] = entries
+        else:
+            e.pop("results", None)
+        moved = {f"{eid}.{rid}": [ref] + ([cols[rid]] if rid in cols else []) for rid, ref in refs.items()
+                 if isinstance(rid, str)}
+        moved = {k: v for k, v in moved.items() if v != [k]}
+        _rewrite_refs(out, moved)
+        done.append(f"evidence:{eid}: {len(results) - len(entries)} result entries -> table(s) "
+                    f"{', '.join(t['id'] for t in tables)}; their citations name the rows and columns")
+        todo.append(f"evidence:{eid}.tables {', '.join(t['id'] for t in tables)}: give each a self-contained "
+                    f"description (made from its columns: {'; '.join(t['description'] for t in tables)}), and check "
+                    f"that each claim citing them cites the rows and columns it rests on (§3.4)")
+        if any(x.get("artefact") for x in results if table_can_hold(x)):
+            todo.append(f"evidence:{eid}: results moved into tables named the artefact of their full data; name it "
+                        f"in each table's artefact")
+    # 3. A table of more than ten rows -> a CSV file
+    for e in as_list(out.get("evidence")):
+        for tb in as_list(as_dict(e).get("tables")):
+            if not isinstance(tb, dict) or not _tables.to_file(tb, MAX_INLINE_ROWS):
+                continue
+            where = f"evidence:{e.get('id')}.tables:{tb.get('id')}"
+            if files is None:
+                todo.append(f"{where}: {len(tb['rows'])} rows: hold them in a CSV file of the package (rows_file "
+                            f"and n_rows; §3.4, rule 132); `claimset migrate FILE` writes it")
+                continue
+            path = f"files/{stem}.{e.get('id')}.{tb.get('id')}.csv"
+            text, artefact = _tables.table_file(tb, e.get("id"), path)
+            if isinstance(study_of(out).get("licence"), str):
+                artefact["licence"] = study_of(out)["licence"]      # the study's values, under its licence
+            aid = _next_artefact_id(out)
+            out.setdefault("artefacts", []).append(dict({"id": aid}, **artefact))
+            files[path] = text
+            n = len(tb.pop("rows"))
+            tb["rows_file"], tb["n_rows"] = aid, n
+            e["artefacts"] = list(dict.fromkeys(as_list(e.get("artefacts")) + [aid]))
+            done.append(f"{where}: its {n} rows -> {path} (artefact {aid})")
 
 
 def _declare(out, name, version, done):
@@ -1014,11 +1164,12 @@ def registration_target(uri):
 CITES_RULE = re.compile(r"\b(?:rule|warning) \d+\b")
 
 
-def _validation(doc):
-    """The report of a submission (or of a correction or revision, when it names the claimset it changes)."""
+def _validation(doc, files_root=None):
+    """The report of a submission (or of a correction or revision, when it names the claimset it changes);
+    `files_root`: the folder its tables held in files are read from."""
     from .validate import validate
     entry = entry_of(doc)
-    return validate(doc, revision=bool(entry.get("id")) and not entry.get("correction_reason"))
+    return validate(doc, revision=bool(entry.get("id")) and not entry.get("correction_reason"), files_root=files_root)
 
 
 def _key(finding):
@@ -1032,14 +1183,15 @@ def _key(finding):
     return finding.get("rule"), where
 
 
-def report(original, migrated, todo=()):
+def report(original, migrated, todo=(), files_root=None):
     """What the migration asks of the file, comparing it under the version it declared with the migrated file under
     the current version (spec §2.6): {"from", "to", "must_change": the errors the current version raises that the
     file did not have, "should_change": the new warnings, "to_decide": the to-do items no rule checks (what needs
     the writer's or the guarantor's judgement), "already": {"errors", "warnings"} the file had before, which the
     migration did not cause, "errors": whether the migrated file has errors}. A file of a version before the
-    baseline has no rules to compare with: everything the current version reports is new."""
-    before, after = _validation(original), _validation(migrated)
+    baseline has no rules to compare with: everything the current version reports is new. `files_root`: the folder
+    of both files, from which tables held in files are read (§3.4)."""
+    before, after = _validation(original, files_root), _validation(migrated, files_root)
     old = {_key(f) for f in before.errors + before.warnings if f.get("rule") != "79"}
     return {
         "from": original.get("schema_version"), "to": migrated.get("schema_version"),

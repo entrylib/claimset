@@ -57,16 +57,26 @@ class TestReport(unittest.TestCase):
 
     def test_a_warning_new_since_the_files_version_should_change(self):
         d = load("0.39", "submission-native.json")
-        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i,
+        # ranges: a table cannot hold them (v0.51), so they stay result entries, which share a variable
+        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": {"min": 0.1 * i, "max": 1},
                                         "conditions": {"series": i}} for i in range(9)]
         next(c for c in d["claims"] if c["id"] == "C2")["planning"] = "exploratory"   # rule 110 from v0.46
         rep = self.migrated(d)
         self.assertIn("W40", rules(rep["should_change"]))                     # tables are the standard form from v0.40
         self.assertEqual(rep["must_change"], [])
 
+    def test_results_a_table_can_hold_become_a_table(self):
+        d = load("0.39", "submission-native.json")
+        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i,
+                                        "conditions": {"series": i}} for i in range(9)]
+        next(c for c in d["claims"] if c["id"] == "C2")["planning"] = "exploratory"   # rule 110 from v0.46
+        rep = self.migrated(d)
+        self.assertEqual(rep["must_change"], [])                              # rule 131 (v0.51) is met
+        self.assertNotIn("W40", rules(rep["should_change"]))
+
     def test_what_the_file_already_had_is_listed_apart(self):
         d = load("0.40", "submission-native.json")
-        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i,
+        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": {"min": 0.1 * i, "max": 1},
                                         "conditions": {"series": i}} for i in range(9)]
         rep = self.migrated(d)
         self.assertIn("W40", rules(rep["already"]["warnings"]))               # a v0.40 warning, not the migration's

@@ -238,11 +238,14 @@ def _cmd_migrate(args):
               f"correction, or a revision when it answers unresolved review comments (`claimset revision start`; "
               f"spec §9).", file=sys.stderr)
         return 1
-    out, done, todo = _migrate.migrate(doc)
-    rep = _migrate.report(doc, out, todo)
-    with open(args.output or args.file, "w", encoding="utf-8") as fh:
+    target = Path(args.output or args.file)
+    written = {}
+    out, done, todo = _migrate.migrate(doc, files=written, stem=_stem(target))
+    with open(target, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
+    _write_files(target, written)
+    rep = _migrate.report(doc, out, todo, files_root=target.resolve().parent)
     if args.json:
         print(json.dumps(dict(rep, changed=done), indent=1, ensure_ascii=False))
         return 1 if rep["errors"] else 0
@@ -354,15 +357,35 @@ def _cmd_correct(args):
     return 1 if failed else 0
 
 
+def _stem(path):
+    """The name a claimset's files are named after: its file name without .claimset.json or .json."""
+    name = Path(path).name
+    for end in (".claimset.json", ".json"):
+        if name.endswith(end):
+            return name[:-len(end)] or "claimset"
+    return name or "claimset"
+
+
+def _write_files(claimset_path, files):
+    """Write the files a migration made ({path relative to the claimset's folder: text}) beside the claimset."""
+    root = Path(claimset_path).resolve().parent
+    for rel, text in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        print(f"wrote {p}")
+
+
 def write_new_version(out, based_on, output, no_fetch=False, kind="correction"):
     """Write the start of a new version (`start_correction`'s result) to `output`: migrated to the current
     specification, with the files of tables named by their path in the package and fetched (unless `no_fetch`).
     `kind` names it in the messages: "correction" or "revision". Returns the IDs of the artefacts whose files
     could not be fetched."""
-    done = []
+    done, written = [], {}
     if out.get("schema_version") != _validate.SCHEMA_VERSION:
-        out, done, _todo = _migrate.migrate(out)
+        out, done, _todo = _migrate.migrate(out, files=written, stem=_stem(output))
     files = table_files_to_package(out)
+    _write_files(output, written)
     with open(output, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
