@@ -125,6 +125,7 @@ class TestDrafts(LabCase):
         self.assertEqual(len(self.lab.read()), before)
 
     def test_next_leads_through_the_draft(self):
+        self.lab.append("note", {"text": "Brief requirements: none beyond the question."}, by=self.agent)
         steps = nextstep.steps(self.lab.read(), self.agent)
         self.assertIn(f"state what you expect for {self.q}", steps[0][0])
         self.assertIn("--draft plan", steps[0][1])

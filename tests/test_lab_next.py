@@ -4,6 +4,7 @@ which smaller models stopped with work undone and recorded a run as the human (e
 
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
@@ -37,6 +38,8 @@ class TestSteps(unittest.TestCase):
         self.add("actor", {"kind": "human", "name": "R", "words": "I am R.", "given_at": "2026-11-12T10:00:00Z"})
         self.assertIn("agree the research question with the supervisor", first(self.lab.read()))
         q = self.add("question", {"text": "Does X help?"})
+        self.assertIn("requirement of the brief", first(self.lab.read()))            # the path's step 2
+        self.add("note", {"text": "Brief requirements: none beyond the question."})
         self.assertIn(f"state what you expect for {q}", first(self.lab.read()))
         h = self.add("hypothesis", {"statement": "X helps.", "question": q, "origin": "a_priori"})
         step, command = nextstep.steps(self.lab.read())[0]
@@ -63,7 +66,7 @@ class TestSteps(unittest.TestCase):
         self.assertIn(f"--plan {pl} --evidence {rn}", command)
         self.add("status", {"target": h, "to": "supported", "rationale": "the rule", "evidence": [rn], "plan": pl})
         self.assertEqual(nextstep.steps(self.lab.read()), [])
-        self.assertIn("export the claimset", nextstep.line(self.lab.read()))
+        self.assertIn("claimset lab export", nextstep.line(self.lab.read()))
 
     def test_a_plan_naming_a_corrected_hypothesis_plans_it(self):
         """A plan that names the correction of a hypothesis plans that hypothesis: it is not listed as unplanned."""
@@ -78,6 +81,45 @@ class TestSteps(unittest.TestCase):
         steps = [step for step, _ in nextstep.steps(self.lab.read())]
         self.assertFalse(any("agree the design" in step for step in steps), steps)
         self.assertTrue(any(f"show {pl} to AC2" in step for step in steps), steps)
+
+    def test_the_person_is_asked_the_question_then_the_kind_of_study_first(self):
+        """The first thing asked of the person who supervises is the research question, then the kind of study, each
+        kind in a few words; the question is drafted with the stage its kind gives (lab record v0.25 stages)."""
+        lab = Lab.create(Path(self.tmp.name) / "staged", "Study", clock=ticking_clock())
+        lab.append("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M", "version": "1"}]},
+                   by="AC1")
+        what, command = nextstep.steps(lab.read())[0]
+        ask = what.index("what the research question is")
+        kind = what.index("what kind of study it is")
+        self.assertLess(ask, kind)
+        self.assertLess(kind, what.index("their name and ORCID iD"))
+        for k in ("exploratory (", "confirmatory (", "both (", "something else"):
+            self.assertIn(k, what)
+        self.assertIn("claimset lab actor --kind human", command)
+        lab.append("actor", {"kind": "human", "name": "R", "words": "I am R.", "given_at": "2026-11-12T10:00:00Z"},
+                   by="AC1")
+        what, command = nextstep.steps(lab.read())[0]
+        self.assertIn("draft the research question as AC2 gave it", what)
+        self.assertIn("both: --stage exploration, with the data set aside for the test named by --holdout", what)
+        self.assertIn("--stage", command)
+        self.assertIn("--draft", command)
+
+    def test_the_brief_step_is_met_by_a_note_and_gone_once_runs_exist(self):
+        self.add("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M", "version": "1"}]})
+        self.add("actor", {"kind": "human", "name": "R", "words": "I am R.", "given_at": "2026-11-12T10:00:00Z"})
+        self.add("question", {"text": "Does X help?"})
+        self.assertTrue(any("requirement of the brief" in w for w, _ in nextstep.steps(self.lab.read())))
+        self.add("note", {"text": "Something else."})
+        self.assertTrue(any("requirement of the brief" in w for w, _ in nextstep.steps(self.lab.read())))
+        self.add("note", {"text": "brief: MASE on the M4 monthly series."})
+        self.assertFalse(any("requirement of the brief" in w for w, _ in nextstep.steps(self.lab.read())))
+
+    def test_each_step_is_short_and_names_where_the_skill_says_more(self):
+        """Steps are short instructions, not the skill retold: each at most 520 characters."""
+        self.add("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M", "version": "1"}]})
+        for what, _ in nextstep.steps(self.lab.read()):
+            self.assertLessEqual(len(what), 520, what)
+            self.assertIn("claimset-lab", what)
 
     def test_anchoring_when_set_up(self):
         self.assertIn(("anchor the record, so its time is attested", "claimset lab anchor"),
@@ -99,6 +141,9 @@ class TestCommandLine(TestCli):
         self.start()
         code, out, _ = self.run_cli("lab", "question", "Does X help?", "--by", "AC1")
         self.assertEqual((code, out), (0, "Q1"))                 # in exploration, the default (lab record v0.25)
+        self.assertTrue(self.hint.startswith("claimset: next: before any code, list in a note every requirement of "
+                                             "the brief"), self.hint)
+        self.run_cli("lab", "note", "Brief requirements: compare X with Y on MASE.", "--by", "AC1")
         # first, who searches the wider literature: the person, the agent or both (lab record §5.3, review protocol)
         self.assertTrue(self.hint.startswith("claimset: next: before exploring Q1, ask AC2 how the wider literature"),
                         self.hint)

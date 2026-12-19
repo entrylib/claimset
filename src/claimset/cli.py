@@ -57,6 +57,7 @@ def _cmd_setup(args):
             print(f"{args.study}: {what} at {lab.root.parent} (branch {record.PREFIX}{args.study})")
             for n in notes:
                 print(f"  {n}")
+            _print_next(lab, args.by or __import__("os").environ.get("CLAIMSET_ACTOR"))
         elif not args.ci:
             done = record.attach_all(remote=args.remote or "origin")
             for study, what in done:
@@ -76,7 +77,8 @@ def _cmd_studies(args):
         print(json.dumps(rows, indent=2))
         return 0
     if not rows:
-        print("no studies in this repository")
+        print("no studies in this repository. To start one: claimset setup --study NAME --title \"…\"; it then says "
+              "what to do next, and so does claimset lab next at every step")
         return 0
     for r in rows:
         if not r.get("attached"):
@@ -91,9 +93,21 @@ def _cmd_studies(args):
         elif r.get("unpushed"):
             state.append(f"{r['unpushed']} commits not pushed")
         print(f"{r['study']}: " + ", ".join(state))
+        if r.get("next"):
+            print(f"  next: {r['next']}")
     print("Record every run with `claimset lab run`, choices with `claimset lab decide`; implementation work "
-          "belongs to the study too.")
+          "belongs to the study too. Run `claimset lab next` (with --study NAME when there are several) before each "
+          "step and follow it: it names every step of the lab skill's path, in order.")
     return 0
+
+
+def _print_next(lab, actor=None):
+    """The next step of a study just set up, as every writing command of the lab gives it."""
+    from .lab.cli import next_line
+    try:
+        print(f"claimset: next: {next_line(lab, actor)}", file=sys.stderr)
+    except Exception:  # noqa: BLE001 - a hint, never a reason for the setup to look failed
+        pass
 
 
 def _cmd_tag(args):

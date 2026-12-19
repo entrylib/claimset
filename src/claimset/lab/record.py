@@ -586,6 +586,11 @@ def studies(cwd=None):
                             unpushed=unpushed(lab), on_branch=bool(config(lab)), desk=desk(lab))
             except LabError:
                 info["unreadable"] = True
+            try:
+                from .cli import next_line
+                info["next"] = next_line(lab, os.environ.get("CLAIMSET_ACTOR"))
+            except Exception:  # noqa: BLE001 - the next step is a hint; a study listed without it is still listed
+                pass
         out.append(info)
     return out
 
