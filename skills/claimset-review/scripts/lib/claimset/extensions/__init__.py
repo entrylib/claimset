@@ -27,7 +27,7 @@ import importlib
 KNOWN = {
     "linguistics": {"0.1": "linguistics_v0_1"},
     "qualitative": {"0.1": "qualitative_v0_1", "0.2": "qualitative_v0_2"},
-    "review": {"0.1": "review_v0_1", "0.2": "review_v0_2"},
+    "review": {"0.1": "review_v0_1", "0.2": "review_v0_2", "0.3": "review_v0_3"},
 }
 
 #: Versions retired for new files: name -> {version: the first claimset version whose files may not declare it}.

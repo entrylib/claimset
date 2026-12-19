@@ -407,6 +407,9 @@ def _claim(c, inherited=()):
         lines.append("  in plain words: " + " ".join(c["summary"].split()))
     if c.get("scope"):
         lines.append(f"  scope: {_scope(c['scope'])}")
+    alts = [a for a in c.get("alternatives") or [] if isinstance(a, dict)] if isinstance(c.get("alternatives"), list) else []
+    if alts:                            # the options a choice was made over, and why not them (§3.3, from v0.51)
+        lines.append("  chosen over: " + "; ".join(f"{_s(a.get('option'))} ({_s(a.get('reason'))})" for a in alts))
     for rel in c.get("relations") or []:
         if not isinstance(rel, dict):
             continue

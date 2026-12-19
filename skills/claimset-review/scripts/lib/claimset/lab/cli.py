@@ -465,8 +465,8 @@ def cmd_extract(args):
     from . import sources as _sources
     from .review import parse_work
     st = _extension(args, "review")
-    body = {"work": parse_work(args.work), "for": args.for_, "locator": args.locator, "source": args.source,
-            "text": args.text}
+    body = {"work": parse_work(args.work), "for": args.for_, "against": args.against, "locator": args.locator,
+            "source": args.source, "text": args.text}
     if args.quote is not None:
         lab = _lab(args)
         src = st.latest(args.source) if args.source and st.get(args.source) else None
@@ -588,9 +588,26 @@ def cmd_quote(args):
     return 0
 
 
+def _alternative(v):
+    option, sep, reason = v.partition("|")
+    if not sep or not option.strip() or not reason.strip():
+        raise argparse.ArgumentTypeError(f"'{v}': give OPTION|REASON, the option not chosen and why, e.g. "
+                                         f"\"squared error|it is minimised by the mean, not the median\"")
+    return {"option": option.strip(), "reason": reason.strip()}
+
+
 def cmd_decide(args):
-    return _write(args, "decision", {"text": args.text, "prompted_by": args.prompted_by,
-                                     "affects": args.affects})
+    body = {"text": args.text, "prompted_by": args.prompted_by, "affects": args.affects}
+    if args.basis_ref or args.basis_text:
+        if not args.basis:
+            raise LabError("schema", "decide: --basis-ref and --basis-text go with --basis (its kind)")
+    if args.basis:
+        body["basis"] = _clean({"kind": args.basis, "ref": args.basis_ref, "text": args.basis_text})
+    for k in ("statement", "alternatives", "premises"):
+        v = getattr(args, k)
+        if v:
+            body[k] = list(v) if isinstance(v, list) else v
+    return _write(args, "decision", body)
 
 
 def cmd_void(args):
@@ -1784,10 +1801,15 @@ def add_parser(subparsers):
     p.add_argument("--from", dest="from_", nargs="+", metavar="SE", help="the searches that found it")
     p.add_argument("--title", help="the work as cited")
 
-    p = cmd("extract", cmd_extract, "record a passage of an included work that hypotheses rest on (review "
-                                    "extension): quoted from its captured copy, with where it is")
+    p = cmd("extract", cmd_extract, "record a passage of an included work that supports or opposes hypotheses or "
+                                    "design choices (review extension): quoted from its captured copy, with where "
+                                    "it is")
     p.add_argument("work", help="the work, as screened (doi:10.…, a URL, …)")
-    p.add_argument("--for", dest="for_", required=True, nargs="+", metavar="H", help="the hypotheses it bears on")
+    p.add_argument("--for", dest="for_", nargs="+", metavar="ID",
+                   help="the hypotheses and design choices (decisions with --statement) it supports")
+    p.add_argument("--against", nargs="+", metavar="ID",
+                   help="the hypotheses and design choices it opposes: export lists the work, with the passage, as "
+                        "contesting their claims (review extension 0.3)")
     p.add_argument("--locator", help="where in the work, in the version read (Section 5; Theorem 3.1)")
     p.add_argument("--source", metavar="SR", help="the captured copy the quote is from")
     p.add_argument("--quote", help="the passage, as it appears in the captured copy's text")
@@ -1798,10 +1820,26 @@ def add_parser(subparsers):
     p.add_argument("source", help="source ID (SR1)")
     p.add_argument("words", help="the excerpt, as it appears in the source")
 
-    p = cmd("decide", cmd_decide, "record a decision and its reason")
+    p = cmd("decide", cmd_decide, "record a decision and its reason; with --statement, a design choice the study "
+                                  "does not test, which export reports as a prescriptive claim")
     p.add_argument("text", help="the decision and why it was taken")
     p.add_argument("--prompted-by", nargs="+", default=[], metavar="ID")
     p.add_argument("--affects", nargs="+", default=[], metavar="ID")
+    p.add_argument("--statement", metavar="TEXT",
+                   help="a design choice, as its claim will state it (\"Method M is fitted by minimising absolute "
+                        "error\"): what is chosen, supported by references rather than tested by the study (lab "
+                        "record §5.11, L47). A choice the study tests is a hypothesis")
+    p.add_argument("--alternative", dest="alternatives", action="append", type=_alternative, metavar="OPTION|REASON",
+                   help="with --statement: an option considered and not chosen, and why (repeatable)")
+    p.add_argument("--basis", choices=sorted(_claimset.ENUM["basis"] - {"exploration"}),
+                   help="with --statement (required): what the choice rests on: literature (a work or a claim of an "
+                        "entry: --basis-ref SR4, a DOI, entrylib:…@v…#C…), theory (a proof: --basis-ref H2), "
+                        "supervisor, brief, review, or other (say it with --basis-text)")
+    p.add_argument("--basis-ref", dest="basis_ref", metavar="REF",
+                   help="where: a captured source (SR4), a hypothesis (H2), a DOI, a published claim")
+    p.add_argument("--basis-text", dest="basis_text", metavar="TEXT", help="what it rests on, in words")
+    p.add_argument("--premise", dest="premises", nargs="+", metavar="ID",
+                   help="with --statement: further sources (SR…) and hypotheses (H…) the choice rests on")
 
     p = cmd("moved", cmd_moved, "list formal results as moved to another study, whose entry states them: the "
                               "claimset cites that entry's claims instead of stating them again (a person's word)")

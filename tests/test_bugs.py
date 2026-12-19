@@ -5,7 +5,8 @@ recommendation alone is not a sign of more than one claim (warning 22, erratum o
 list is reported by its rule (warning 24); the skills' copy of a frozen validator finds the subfields (erratum of
 2026-12-08); lab export gives a deviation's limitation the category `deviation` (lab record erratum of 2026-12-08);
 the qualitative extension reports definitions and a count's codes of the wrong type by their rules (qualitative 0.1
-erratum of 2026-12-08); warning 21 takes a SHA-256 commit hash for a full one (erratum of 2026-12-11)."""
+erratum of 2026-12-08); warning 21 takes a SHA-256 commit hash for a full one (erratum of 2026-12-11); a reference
+that only a review block's contested_by names is cited (rule 51, erratum of 2026-12-19)."""
 
 import os
 import copy
@@ -321,6 +322,28 @@ class TestSha256CommitLinks(unittest.TestCase):
         for v in VERSIONS:
             for ref in ("main", self.SHA256[:12], self.SHA256[:50], self.SHA256 + "0"):
                 self.assertEqual(len(self.w21(v, ref)), 1, (v, ref))
+
+
+class TestContestedByCites(unittest.TestCase):
+    """Rule 51 refused a reference named only in a claim's review block (`contested_by`, which review.4 requires to
+    name a reference of the file) as never cited (erratum of 2026-12-19), in every version that may declare the review
+    extension (claimset v0.42 and later)."""
+
+    def contested(self, v, reference="B77"):
+        d = load(v)
+        d["extensions"] = dict(d.get("extensions") or {},
+                               review="0.1" if tuple(map(int, v.split("."))) < (0, 49) else "0.2")
+        d.setdefault("references", []).append({"id": "B77", "target": "10.1/contra", "id_type": "doi"})
+        c = next(c for c in d["claims"] if all(s.get("kind") != "assumption" for s in c["support"]))
+        c["ext"] = {"review": {"kind": "summary", "contested_by": [{"reference": reference, "note": "Says otherwise."}]}}
+        return rules(validate(d))
+
+    def test_every_version_with_the_extension(self):
+        for v in VERSIONS:
+            if tuple(map(int, v.split("."))) < (0, 42):
+                continue
+            self.assertNotIn("51", self.contested(v), v)
+            self.assertIn("51", self.contested(v, reference=None), v)      # listed, and named by nothing
 
 
 LAB_VERSIONS = sorted((p.stem.split("-v")[1] for p in (ROOT / "spec").glob("lab-record-v*.md")),

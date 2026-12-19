@@ -14,7 +14,7 @@ At the end the record is exported to a claimset (a claimset for LLM readers) wit
 
 **This skill is in parts.** This page is what every study needs: setting up, the rules, and exploring (runs, results, notes, questions and their stages). Read each other part when you reach it:
 - `confirmation.md`: a question in confirmation: agreeing a test or an estimate with the person who supervises, planning it, rehearsing it, its deciding run and its verdict; then finishing and exporting the record. Read it before you draft a hypothesis to test or a plan, and before a question moves to confirmation.
-- `sources.md`: outside material (pages, papers, claims EntryLib publishes, data the study collects itself), literature reviews, and coding sources and counting codes.
+- `sources.md`: outside material (pages, papers, claims EntryLib publishes, data the study collects itself), literature reviews, design choices resting on the literature, and coding sources and counting codes.
 - `collaboration.md`: several agents at once, another person adding to the record, independent checks, answering a review, and moving a record kept in an older place.
 
 The parts are files beside this one. Where they are not, `claimset guide claimset-lab/confirmation` prints a part, and so does EntryLib's `guide` tool (name `claimset-lab/confirmation`).
@@ -117,6 +117,7 @@ Record events as the work happens, not afterwards from memory.
 | A planned test has run | `claimset lab verdict PL1`, then `claimset lab status H1 supported --plan PL1 --evidence RN2.1 RN2.2 --why "Rule of PL1: p = 0.003 < alpha and d > 0." --by AC1` |
 | Exploratory evidence bears on a hypothesis | `claimset lab status H4 inconclusive --evidence RN3.7 --why "…" --by AC1` |
 | You make a choice that shapes the work | `claimset lab decide "Dropped weekly series: too few observations per series." --affects H2 --by AC1` |
+| The question is how to design a method, and a choice rests on published work or a proof, not on a test | `claimset lab decide "why" --statement "M is fitted by minimising absolute error." --basis literature --basis-ref SR3 --alternative "squared error\|its minimiser is the mean" --by AC1` (`sources.md`, *Design choices*) |
 | You read outside material the study relies on (a forum thread, an issue, a web page, a transcript) | Save it, then `claimset lab capture thread.html --uri https://… --retrieved-at 2026-11-05T11:00:00Z --venue musescore.org`; `claimset lab quote SR1 "the words"` before quoting it (`sources.md`) |
 | You code a source (assign it, or a passage of it, to a theme) | Record the code once: `claimset lab term "arrange for ensemble" --kind concept --definition "…" --include "…" --exclude "…"`; then `claimset lab code SR1 --codes TM4 --excerpt "the words" --unit post --pass 1` |
 | You observe something worth keeping | `claimset lab note "Errors grow sharply after horizon 6." --refers-to RN3 --by AC1` |

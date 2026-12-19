@@ -273,7 +273,7 @@ class TestLab(LabCase):
                                    "rationale": "Gneiting (2011, Section 5)."}, by=self.agent)
         out = export(self.lab)
         d = out["draft"]
-        self.assertEqual(d["extensions"].get("review"), "0.2")       # claimset v0.49: written in review 0.2
+        self.assertEqual(d["extensions"].get("review"), "0.3")       # claimset v0.51: written in review 0.3
         ref = next(r for r in d["references"] if r["target"] == "10.1198/jasa.2011.r10138")
         self.assertEqual(ref["ext"]["review"]["read"], "full_text")
         self.assertEqual(ref["ext"]["review"]["version"], "preprint")
