@@ -1487,22 +1487,31 @@ def _not_a_person(lab, by):
 
 def _drafts(lab, args):
     """[(name, drafted events with the IDs the record would give them now)] for `next` (lab record §3.6)."""
+    return _drafts_of(lab, _actor(args, required=False))
+
+
+def _drafts_of(lab, actor):
     out = []
     for name in _draft.names(lab):
         try:
-            out.append((name, _draft.simulate(lab, _draft.load(lab, name), _actor(args, required=False))[2]))
+            out.append((name, _draft.simulate(lab, _draft.load(lab, name), actor)[2]))
         except LabError:
             continue
     return out
 
 
+def next_line(lab, actor=None):
+    """The next step of the record at `lab`, in one line: after a writing command, after `claimset setup`, and for
+    each study `claimset studies` lists at the start of a session (claimset lab next gives them all)."""
+    from . import nextstep
+    events = lab.view(actor, lab.read()).events
+    return nextstep.line(events, actor, _anchored(lab, events), _drafts_of(lab, actor))
+
+
 def _print_next(lab, args):
     """After a writing command, the next step in one line (claimset lab next gives them all)."""
-    from . import nextstep
     try:
-        events = lab.view(_actor(args, required=False), lab.read()).events
-        print(f"claimset: next: {nextstep.line(events, _actor(args, required=False), _anchored(lab, events), _drafts(lab, args))}",
-              file=sys.stderr)
+        print(f"claimset: next: {next_line(lab, _actor(args, required=False))}", file=sys.stderr)
     except Exception:  # noqa: BLE001 - a hint, never a reason for a written event to look failed
         pass
 

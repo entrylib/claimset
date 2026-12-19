@@ -457,6 +457,23 @@ def patch(previous, revision, response):
     return out
 
 
+#: From this claimset version the operations of `entry.changes` carry no `value` (claimset §3.1, from v0.51).
+CHANGES_WITHOUT_VALUES = (0, 51)
+
+
+def recorded_changes(ops, revision):
+    """The operations as `entry.changes` records them in `revision` (claimset §3.1): from v0.51 without their
+    `value`, since the values are the two versions' own, both published; before, as computed. `ops`: operations, or
+    (operation, field) pairs as raw_patch and patch give them."""
+    v = _validate.schema_version_tuple(_as_dict(revision).get("schema_version"))
+    strip = v is None or v >= CHANGES_WITHOUT_VALUES
+    out = []
+    for op in ops:
+        op = op[0] if isinstance(op, tuple) else op
+        out.append({k: x for k, x in op.items() if not (strip and k == "value")})
+    return out
+
+
 def _entry_paths(entry):
     """The field paths a response entry answers with: its changes, and the limitation it adds."""
     out = [str(p) for p in _as_list(entry.get("changes"))]

@@ -113,6 +113,19 @@ class TestSetup(StudyRepo):
         self.assertEqual(self.cli("lab", "question", "Q?", "--stage", "confirmation", "--study", "beta")[0], 0)
         self.assertEqual([e["id"] for e in self.remote_log("beta")][-1], "Q1")
 
+    def test_setup_and_studies_say_what_to_do_next(self):
+        """`claimset setup` ends with the new study's next step, and `claimset studies`, which agents' harnesses run at
+        the start of a session, gives each study's: the agent is led by the record, not by the skill alone."""
+        code, out, _ = self.cli("studies")
+        self.assertIn("claimset setup --study NAME", out)
+        code, out, err = self.cli("setup", "--study", "alpha", "--title", "Study alpha")
+        self.assertEqual(code, 0, err)
+        self.assertIn("claimset: next: register yourself as the agent", err)
+        code, out, _ = self.cli("studies")
+        self.assertIn("alpha: ", out)
+        self.assertIn("  next: register yourself as the agent", out)
+        self.assertIn("Run `claimset lab next`", out)
+
     def test_ci_workflow(self):
         code, out, _ = self.cli("setup", "--ci")
         self.assertEqual(code, 0)

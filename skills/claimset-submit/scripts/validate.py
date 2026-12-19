@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.50"
+SCHEMA_VERSION = "0.51"
 #: The first specification version accepted (spec §2.6), set when the platform launches. Files of every version from
 #: it to SCHEMA_VERSION are then valid for good, each checked by its own version's rules (a frozen validator in
 #: claimset.versions). None until then: only SCHEMA_VERSION is accepted, and earlier files are migrated.
@@ -623,8 +623,8 @@ def process_warnings(r, doc, claims, coll, by_id, converted):
         if not isinstance(e, dict):
             continue
         code = as_dict(e.get("execution")).get("code_version")
-        results = sorted(json.dumps([as_dict(x).get("variable"), as_dict(x).get("value"), as_dict(x).get("conditions")],
-                                    sort_keys=True) for x in as_list(e.get("results")))
+        results = sorted(json.dumps([var, value, cond], sort_keys=True, default=str)     # results and table cells
+                         for _w, var, cond, value, _u in observations(e))
         if not code or not results:
             continue
         key = (code, tuple(results))
@@ -772,6 +772,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                   f"to the current one (`claimset migrate`), read the current specification (`claimset spec`) "
                   f"and update the skills (`claimset skill install`)" if isinstance(got, str) and got else ""))
 
+    check_file_size(r, doc)
     doc, problems = load_table_files(doc, files_root)
     for where, msg in problems:
         r.err("106", where, msg)
@@ -1223,6 +1224,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                 if rs.get("artefact"):
                     ref("38", f"{rw}.artefact", rs["artefact"], "artefacts")
             check_tables(r, w, e, ref)
+            check_v051_tables(r, w, e)
         else:
             if e.get("results"):
                 r.err("66", w, "formal evidence has no results: its claims are proved, not observed")
@@ -2446,11 +2448,9 @@ def check_estimate_bindings(r, claims, evidence_by_id):
                                                f"{' and others' if len(bad) > 5 else ''}, which have no number at "
                                                f"{q.get('field') or 'value'}")
                 continue
-            if any(h.get("in_file") for h in hits):
-                r.err("96", f"{w}.{name}", f"binds {_matches([h for h in hits if h.get('in_file')])}, a cell of a "
-                                           f"table held in a file (§3.4): an estimand that is not a table estimand "
-                                           f"binds an inline cell or a result entry")
-                continue
+            if any(h.get("unread") for h in hits):
+                continue                                         # held in a file not at hand (from v0.51 it may be
+                                                                 # bound, §3.4): checked where the file is
             if len(hits) > 1:
                 r.err("96", f"{w}.{name}", f"binds {_matches(hits)}, not exactly one: give the conditions that "
                                            f"tell them apart, or, if the plan fixed all of them as a grid of "
@@ -2803,6 +2803,171 @@ def check_result(r, rw, rs, ref):
 #: The field of a table held in a file (§3.4) that marks its rows as read from the file, never written to a file.
 FILE_ROWS = "\x00rows from file"
 
+#: The parts of an observation a table column may hold beside the column of its values (§3.4, *Parts of an
+#: observation in a table*, from v0.51): named as a test's quantity names them (§3.3.3), and `n`.
+COLUMN_FIELDS = ("interval.lower", "interval.upper", "n") + tuple(
+    f"uncertainty.{k}" for k in sorted(ENUM["uncertainty_kind"]))
+#: Rule 131 (§3.4, from v0.51): at most this many result entries of one evidence object that a table can hold.
+MAX_RESULT_ENTRIES = 5
+#: Rule 132 (§3.4, from v0.51): a table that holds its rows itself has at most this many.
+MAX_INLINE_ROWS = 10
+#: Warning 80 (§2.5, from v0.51): a claimset file larger than this, in bytes of compact JSON without entry.changes.
+MAX_FILE_BYTES = 1_000_000
+
+
+def _column_key(c):
+    """What a column with `field` shares with its value column (§3.4): its variable, conditions and statistic."""
+    c = c if isinstance(c, dict) else {"variable": c}
+    return json.dumps([c.get("variable"), as_dict(c.get("conditions")), _statistic_key(c.get("statistic"))],
+                      sort_keys=True, ensure_ascii=False, default=str)
+
+
+def column_parts(t):
+    """{index of a column with `field`: (index of its value column or None, field)} for a table (§3.4, from v0.51).
+    A column with `field` holds a part of the observation whose value is in its value column: the column with the
+    same variable, conditions and statistic and no `field`."""
+    cols = as_list(as_dict(t).get("columns"))
+    values = {}
+    for i, c in enumerate(cols):
+        if not (isinstance(c, dict) and "field" in c):
+            values.setdefault(_column_key(c), i)
+    return {i: (values.get(_column_key(c)), c["field"]) for i, c in enumerate(cols)
+            if isinstance(c, dict) and "field" in c}
+
+
+def cell_observation(t, row, k, parts=None):
+    """The observation a row's cell in value column `k` is (§3.4): its value, with the interval, `n` and uncertainty
+    its row holds in the columns whose `field` names them (from v0.51). `parts`: column_parts(t), if known."""
+    parts = column_parts(t) if parts is None else parts
+    cols, vals = as_list(as_dict(t).get("columns")), as_list(as_dict(row).get("values"))
+    obs = {"value": vals[k] if k < len(vals) else None}
+    for j, (of, field) in parts.items():
+        if of != k or j >= len(vals) or vals[j] is None:
+            continue
+        part, _, key = str(field).partition(".")
+        if part == "interval":
+            obs.setdefault("interval", dict(as_dict(as_dict(cols[k]).get("interval")) if k < len(cols) else {}))
+            obs["interval"][key] = vals[j]
+        elif part == "uncertainty":
+            obs.setdefault("uncertainty", []).append({"kind": key, "value": vals[j]})
+        elif field == "n":
+            obs["n"] = vals[j]
+    return obs
+
+
+def table_can_hold(rs):
+    """Whether a table can hold a result entry (rule 131, §3.4, from v0.51): its value a number, a category or a
+    boolean; no read_from, no ext; its interval, if any, with its level and kind; its uncertainty, if any, at most
+    one symmetric component of each kind, with no label and no level."""
+    rs = as_dict(rs)
+    v = rs.get("value")
+    if not isinstance(v, (bool, int, float, str)) or "read_from" in rs or "ext" in rs:
+        return False
+    iv = rs.get("interval")
+    if iv is not None and not (isinstance(iv, dict) and _is_number(iv.get("lower")) and _is_number(iv.get("upper"))
+                               and _is_number(iv.get("level")) and 0 < iv["level"] < 1
+                               and iv.get("kind") in ("confidence", "credible", "prediction")):
+        return False
+    comps = rs.get("uncertainty")
+    if comps is None:
+        return True
+    if not isinstance(comps, list):
+        return False
+    kinds = [as_dict(u).get("kind") for u in comps]
+    return len(set(kinds)) == len(kinds) and all(
+        isinstance(u, dict) and set(u) <= {"kind", "value"} and _is_number(u.get("value")) for u in comps)
+
+
+def file_bytes(doc):
+    """The size of a claimset as warning 80 measures it (§2.5, from v0.51): bytes of compact JSON in UTF-8, without
+    `entry.changes` (and `paper.changes` before v0.47), which the platform writes."""
+    doc = dict(as_dict(doc))
+    for k in ("entry", "paper"):
+        if isinstance(doc.get(k), dict) and "changes" in doc[k]:
+            doc[k] = {f: v for f, v in doc[k].items() if f != "changes"}
+    return len(json.dumps(doc, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))
+
+
+def check_file_size(r, doc):
+    """Warning 80 (§2.5, from v0.51): the claimset file is larger than 1 MB, entry.changes aside."""
+    n = file_bytes(doc)
+    if n > MAX_FILE_BYTES:
+        r.warn("W80", "$", f"the claimset is {n / 1e6:.1f} MB (compact JSON, entry.changes aside), more than 1 MB: "
+                           f"a reader loads it whole. Hold long tables in files, record results as tables, and move "
+                           f"data no claim cites into data artefacts (§2.5, §3.4)")
+
+
+def check_v051_tables(r, w, e):
+    """Rules 131 (at most five result entries a table can hold), 132 (a table of more than ten rows is held in a
+    file) and 133 (columns with field) of an evidence object (§3.4, from v0.51)."""
+    held = [as_dict(x).get("id") or f"results[{i}]" for i, x in enumerate(as_list(e.get("results")))
+            if table_can_hold(x)]
+    if len(held) > MAX_RESULT_ENTRIES:
+        r.err("131", f"{w}.results", f"{len(held)} result entries a table can hold ({', '.join(map(str, held[:8]))}"
+                                     f"{', …' if len(held) > 8 else ''}); at most {MAX_RESULT_ENTRIES}: record them "
+                                     f"as a table, rows the compared units and columns the variables, each "
+                                     f"interval, n and uncertainty in a column with field beside its values' column "
+                                     f"(§3.4; `claimset migrate` does it)")
+    for i, t in enumerate(as_list(e.get("tables"))):
+        if not isinstance(t, dict):
+            continue
+        tw = f"{w}.tables:{t.get('id', i)}"
+        rows = t.get("rows")
+        if isinstance(rows, list) and len(rows) > MAX_INLINE_ROWS and not t.get(FILE_ROWS) and not any(
+                isinstance(x, (dict, list)) for row in rows for x in as_list(as_dict(row).get("label"))
+                + as_list(as_dict(row).get("values"))):
+            r.err("132", f"{tw}.rows", f"{len(rows)} rows: a table of more than {MAX_INLINE_ROWS} rows holds them in "
+                                       f"a CSV file of the package, rows_file and n_rows (§3.4, Tables held in a "
+                                       f"file; `claimset migrate` writes it)")
+        cols = t.get("columns")
+        if not isinstance(cols, list):
+            continue
+        parts = column_parts(t)
+        seen = set()
+        for j, (of, field) in sorted(parts.items()):
+            cw = f"{tw}.columns[{j}]"
+            if not isinstance(field, str):
+                r.err("133", f"{cw}.field", f"one of {', '.join(COLUMN_FIELDS)}: the part of an observation the "
+                                            f"column holds")
+                continue
+            if field not in COLUMN_FIELDS:
+                r.err("133", f"{cw}.field", f"one of {', '.join(COLUMN_FIELDS)}: the part of an observation the "
+                                            f"column holds")
+            if of is None:
+                r.err("133", cw, "a column with field holds a part of the observation whose value is in the column of "
+                                 "the same variable, conditions and statistic, with no field; the table has none")
+            elif (of, field) in seen:
+                r.err("133", f"{cw}.field", f"two columns hold {field} of column {of + 1}")
+            seen.add((of, field))
+            if isinstance(cols[j], dict) and "interval" in cols[j]:
+                r.err("133", f"{cw}.interval", "the interval's level and kind are given on its values' column")
+        bounded = {of for of, field in seen if str(field).startswith("interval.")}
+        for k, c in enumerate(cols):
+            c = as_dict(c)
+            cw = f"{tw}.columns[{k}]"
+            if "uncertainty" in as_dict(c.get("conditions")):
+                r.err("133", f"{cw}.conditions.uncertainty", "from v0.51 a column holding the uncertainty of another "
+                                                             "column's values gives field uncertainty.<kind> and the "
+                                                             "other column's variable, conditions and statistic "
+                                                             "(§3.4; `claimset migrate` converts it)")
+            if "field" in c:
+                continue
+            iv = c.get("interval")
+            if k in bounded and not ({"interval.lower", "interval.upper"} <= {f for of, f in seen if of == k}):
+                r.err("133", cw, "an interval needs both bounds: columns with field interval.lower and "
+                                 "interval.upper")
+            if iv is None:
+                if k in bounded:
+                    r.err("133", f"{cw}.interval", "the level and kind of the interval its bounds' columns hold, "
+                                                   "{level, kind}")
+            elif k not in bounded:
+                r.err("133", f"{cw}.interval", "only on a column whose interval's bounds are columns with field "
+                                               "interval.lower and interval.upper")
+            elif not (isinstance(iv, dict) and set(iv) <= {"level", "kind"} and _is_number(iv.get("level"))
+                      and 0 < iv["level"] < 1 and iv.get("kind") in ("confidence", "credible", "prediction")):
+                r.err("133", f"{cw}.interval", "{level, kind}: level a number between 0 and 1, kind one of "
+                                               "confidence, credible, prediction")
+
 
 def _csv_field(x):
     """A field of a table held in a file (§3.4): empty is null, true and false booleans, a number a number, else text."""
@@ -2941,7 +3106,8 @@ def check_tables(r, w, e, ref):
         def col_ok(c):
             if isinstance(c, str):
                 return bool(c.strip())
-            return (isinstance(c, dict) and set(c) <= {"variable", "conditions", "statistic", "approximate"}
+            return (isinstance(c, dict) and set(c) <= {"variable", "conditions", "statistic", "approximate", "field",
+                                                       "interval"}
                     and isinstance(c.get("variable"), str)
                     and c["variable"].strip() != "" and isinstance(c.get("conditions", {}), dict)
                     and all(_coord_ok(k, v) for k, v in c.get("conditions", {}).items()))
@@ -2954,10 +3120,7 @@ def check_tables(r, w, e, ref):
             for fld, msg in statistic_problems(as_dict(c)):
                 r.err("87", f"{tw}.columns[{i}].{fld}", msg)
             warn_other_statistic(r, f"{tw}.columns[{i}]", as_dict(c))
-            u = as_dict(as_dict(c).get("conditions")).get("uncertainty")
-            if u is not None and u not in ENUM["uncertainty_kind"]:
-                r.err("82", f"{tw}.columns[{i}].conditions.uncertainty", f"the kind of uncertainty the column holds: "
-                                                                          f"one of {', '.join(sorted(ENUM['uncertainty_kind']))}")
+            # before v0.51 rule 82 checked the kind in a column's condition uncertainty; from v0.51 rule 133
         if cols is not None and "units" in t:
             u = t["units"]
             if not isinstance(u, list) or len(u) != len(cols) or not all(x is None or isinstance(x, str) for x in u):
@@ -3024,11 +3187,14 @@ def observations(e):
         labels = [x for x in as_list(t.get("row_labels")) if isinstance(x, str)]
         cols = as_list(t.get("columns"))
         units = as_list(t.get("units"))
+        parts = column_parts(t)                                  # columns with field are parts of observations
         for j, row in enumerate(as_list(t.get("rows"))):
             row = as_dict(row)
             base = dict(as_dict(t.get("conditions")))
             base.update({k: v for k, v in zip(labels, as_list(row.get("label")))})
             for k, (c, v) in enumerate(zip(cols, as_list(row.get("values")))):
+                if k in parts:
+                    continue
                 cond = dict(base)
                 var = c if isinstance(c, str) else as_dict(c).get("variable")
                 if isinstance(c, dict):
@@ -3313,8 +3479,11 @@ def bindable(e):
         labels = [x for x in as_list(t.get("row_labels")) if isinstance(x, str)]
         cols = as_list(t.get("columns"))
         in_file = "rows_file" in t
+        parts = column_parts(t)                                  # columns with field are parts, not observations
         if in_file and "rows" not in t:                          # held in a file not at hand: only its columns
-            for c in cols:
+            for k, c in enumerate(cols):
+                if k in parts:
+                    continue
                 cond = dict(as_dict(t.get("conditions")))
                 if isinstance(c, dict):
                     cond.update(as_dict(c.get("conditions")))
@@ -3326,16 +3495,18 @@ def bindable(e):
             row = as_dict(row)
             base = dict(as_dict(t.get("conditions")))
             base.update({k: v for k, v in zip(labels, as_list(row.get("label")))})
-            for c, v in zip(cols, as_list(row.get("values"))):
-                if v is None:
-                    continue                                    # no value reported: nothing to bind
+            for k, (c, v) in enumerate(zip(cols, as_list(row.get("values")))):
+                if v is None or k in parts:
+                    continue                                    # no value reported, or a part: nothing to bind
                 cond = dict(base)
                 var = c if isinstance(c, str) else as_dict(c).get("variable")
                 if isinstance(c, dict):
                     cond.update(as_dict(c.get("conditions")))
                 st = row.get("statistic") if row.get("statistic") is not None else as_dict(c).get("statistic")
                 out.append({"where": f"{e.get('id')}.{t.get('id')}.{row.get('id')}", "variable": var,
-                            "conditions": cond, "statistic": st, "observation": {"value": v}, "in_file": in_file})
+                            "conditions": cond, "statistic": st,
+                            "observation": cell_observation(t, row, k, parts) if parts else {"value": v},
+                            "in_file": in_file})
     return out
 
 
@@ -3390,13 +3561,9 @@ def check_test_bindings(r, claims, evidence_by_id, strict):
             hits = []
             for e in evs:
                 hits += bind_quantity(q, bindable(e), [x for x in as_list(e.get("lab_runs")) if isinstance(x, str)])
-            if any(h.get("in_file") for h in hits):
-                report("91", "W41", f"{w}.{name}", f"binds {_matches([h for h in hits if h.get('in_file')])}, a cell "
-                                                   f"of a table held in a file (§3.4): a test's quantity binds an "
-                                                   f"inline cell or a result entry, so the value a verdict turns on "
-                                                   f"stays in the claimset")
-                unbound = True
-                continue
+            if any(h.get("unread") for h in hits):
+                unbound = True                                   # a table held in a file not at hand (from v0.51
+                continue                                         # it may be bound, §3.4): checked where it is
             field = q.get("field") or "value"
             if len(hits) > 1:
                 unbound = True
@@ -3778,7 +3945,14 @@ def shares_observation(a, b):
     object `E2`, a data file `A4` or rows of it `A4#row=3-5`) name an observation in common: the same one, or one
     that holds the other."""
     a, b = str(a), str(b)
-    return a == b or any(x.startswith(y + ".") or x.startswith(y + "#") for x, y in ((a, b), (b, a)))
+    if a == b or any(x.startswith(y + ".") or x.startswith(y + "#") for x, y in ((a, b), (b, a))):
+        return True
+    ma, mb = TABLE_PART_RE.match(a), TABLE_PART_RE.match(b)     # a row and a column of one table cross at a cell
+    return bool(ma and mb and ma.group(1) == mb.group(1) and ma.group(2) != mb.group(2))
+
+
+#: A row or a column of a table (§4, columns from v0.51): `E2.T1.r3`, `E2.T1.c2`.
+TABLE_PART_RE = re.compile(r"^(E\d+\.T\d+)\.([rc])(\d+)$")
 
 
 #: Lab-record ID prefixes warning 78 does not read in a figure's text: `Q1` reads as a quarter, `AR1` as an
@@ -3901,7 +4075,7 @@ def check_interpreted(r, claims, evidence, artefacts):
                 whole.add(ev)
             for x in res:
                 x = str(x); cited_refs.add(x)
-                m = re.match(r"^(E\d+)\.(T\d+)(?:\.r\d+)?$", x)
+                m = re.match(r"^(E\d+)\.(T\d+)(?:\.[rc]\d+)?$", x)
                 if m:
                     cited_tables.add(f"{m.group(1)}.{m.group(2)}")
             cited_artefacts.update(str(a) for a in as_list(s.get("artefacts")))
@@ -6193,8 +6367,9 @@ def _ids_in(items, by_id=None):
 
 
 def result_ref_resolves(ref_id, evidence_id, e, by_id=None):
-    """Rule 38: E<n>.R<m>, E<n>.T<m> or E<n>.T<m>.r<k> within the evidence a support entry points to, or rows of a
-    bulk data artefact of that evidence, A<n>#row=<k>[-<l>] (RFC 7111)."""
+    """Rule 38: E<n>.R<m>, E<n>.T<m>, E<n>.T<m>.r<k> or (from v0.51) a column E<n>.T<m>.c<k>, counted from 1, within
+    the evidence a support entry points to, or rows of a bulk data artefact of that evidence, A<n>#row=<k>[-<l>]
+    (RFC 7111)."""
     if e is None:
         return False
     rm = ROW_REF_RE.match(ref_id)
@@ -6207,7 +6382,7 @@ def result_ref_resolves(ref_id, evidence_id, e, by_id=None):
         if by_id and (a is None or a.get("kind") not in ("data", "table")):
             return False
         return rm.group(3) is None or int(rm.group(3)) >= int(rm.group(2))
-    m = re.match(r"^(E\d+)\.(R\d+|T\d+)(?:\.(r\d+))?$", ref_id)
+    m = re.match(r"^(E\d+)\.(R\d+|T\d+)(?:\.([rc]\d+))?$", ref_id)
     if not m or m.group(1) != evidence_id:
         return False
     if m.group(2).startswith("R"):
@@ -6215,6 +6390,8 @@ def result_ref_resolves(ref_id, evidence_id, e, by_id=None):
     table = next((t for t in as_list(e.get("tables")) if isinstance(t, dict) and t.get("id") == m.group(2)), None)
     if table is None:
         return False
+    if m.group(3) is not None and m.group(3).startswith("c"):   # a column, from v0.51 (§3.4)
+        return 1 <= int(m.group(3)[1:]) <= len(as_list(table.get("columns")))
     if m.group(3) is not None and "rows_file" in table and "rows" not in table:   # held in a file, not at hand
         n = table.get("n_rows")
         return isinstance(n, int) and 1 <= int(m.group(3)[1:]) <= n

@@ -16,7 +16,7 @@ import contextvars
 import decimal
 import json
 
-from .validate import (MAX_SHORT_CHARS, cited_label, claimset_text, inherited_assumptions, other_claimsets,
+from .validate import (MAX_SHORT_CHARS, cited_label, claimset_text, column_parts, inherited_assumptions, other_claimsets,
                        shorten_term, study_of, with_derived_values)
 
 
@@ -181,6 +181,18 @@ def _column(c):
         words = [f"{k} {_s(v)}" for k, v in conds.items()] if isinstance(conds, dict) else []
         return ", ".join([_s(c.get("variable"))] + words) + _stat_note(c)
     return _s(c)
+
+
+def part(field, value_column):
+    """The part of an observation a column with `field` holds, in words (§2.3, from v0.51): `95% confidence interval,
+    lower`, `n`, `se`."""
+    part, _, key = str(field).partition(".")
+    if part == "interval":
+        iv = value_column.get("interval") if isinstance(value_column, dict) else None
+        iv = iv if isinstance(iv, dict) else {}
+        level = f"{iv['level'] * 100:g}% " if isinstance(iv.get("level"), (int, float)) else ""
+        return f"{level}{iv.get('kind') + ' ' if iv.get('kind') else ''}interval, {key}"
+    return key or part
 
 
 def _unit(u):
@@ -449,7 +461,10 @@ def _plan_head(c):
 def _table(eid, t, labels=None):
     lines = [f"  {eid}.{t.get('id')} {t.get('description', '')}"
              + (f" {_conditions(t.get('conditions'))}" if t.get("conditions") else "") + _ext(t)]
-    cols = [_column(c) for c in t.get("columns") or []]
+    columns = t.get("columns") or []
+    cols = [_column(c) for c in columns]
+    for j, (k, field) in column_parts(t).items():      # a column holding a part of an observation (§3.4, v0.51)
+        cols[j] += ", " + part(field, columns[k] if k is not None else None)
     units = t.get("units")
     if isinstance(units, list):
         cols = [f"{c} ({_unit(u)})" if _unit(u) else c for c, u in zip(cols, units)]
@@ -465,8 +480,8 @@ def _table(eid, t, labels=None):
             lines.append("  | " + " | ".join(cells) + " |")
     if labels:                       # in the order the table is read: its conditions, its header, its rows
         found = []
-        for part in ("conditions", "row_labels", "columns", "rows"):
-            _keyed(t.get(part), labels, found)
+        for key in ("conditions", "row_labels", "columns", "rows"):
+            _keyed(t.get(key), labels, found)
         lines += _key(found, labels)
     return lines
 

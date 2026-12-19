@@ -11,13 +11,13 @@ in a folder. The claimset itself holds no address.
 import re
 
 from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, study_of, with_derived_values
-from .render import (_artefact, _cited_claim, _cited_definition, _claim, _corrections, _declarations, _definition,
+from .render import (_artefact, _cited_claim, _cited_definition, _claim, _column, _corrections, _declarations, _definition,
                      _evidence, _key, _keyed, _is_assumption, _join, _limitation, _open_question, _s, _warrant,
                      inherited_assumptions, key_labels)
 
 #: An ID of the claimset named in a text; not the local part of an entry's ID (`2026.000013@v6#C4`, §3.15).
 ID = re.compile(r"(?<![\w.#])([A-Z]\d+)(?![\d])")
-CITED = re.compile(r"^(E\d+)\.((?:T\d+|R\d+))(?:\.(r\d+))?$")
+CITED = re.compile(r"^(E\d+)\.((?:T\d+|R\d+))(?:\.([rc]\d+))?$")
 HANDOFF = ("If you cannot open links found in this text, give the person you are helping the addresses of the files "
            "that would answer their question, each on its own line, and let them choose which to paste back to you.")
 
@@ -237,8 +237,8 @@ def _range(ids):
 
 
 def _cited_parts(support):
-    """{evidence ID: set of cited parts}: a part is ('T2', None) for a whole table, ('T2', 'r4') for a row, ('R1', None)
-    for a result; an empty set means the evidence is cited as a whole."""
+    """{evidence ID: set of cited parts}: a part is ('T2', None) for a whole table, ('T2', 'r4') for a row, ('T2', 'c3')
+    for a column (from v0.51), ('R1', None) for a result; an empty set means the evidence is cited as a whole."""
     out = {}
     for s in support:
         if not isinstance(s, dict) or not s.get("evidence"):
@@ -277,13 +277,20 @@ def _evidence_part(P, eid, parts):
     for tid in sorted({p for p, _ in parts if p in tables}, key=lambda x: int(x[1:])):
         t = tables[tid]
         n = t.get("n_rows") if t.get("rows_file") and not t.get("rows") else len(t.get("rows") or [])
-        rows = sorted({r for p, r in parts if p == tid and r}, key=lambda x: int(x[1:]))
-        if not rows or (tid, None) in parts:
+        rows = sorted({r for p, r in parts if p == tid and r and r[0] == "r"}, key=lambda x: int(x[1:]))
+        cols = sorted({r for p, r in parts if p == tid and r and r[0] == "c"}, key=lambda x: int(x[1:]))
+        columns = t.get("columns") or []
+        named = "; ".join(f"{c} {_column(columns[int(c[1:]) - 1])}" for c in cols if int(c[1:]) <= len(columns))
+        if (tid, None) in parts:
             which = "the whole table"
+        elif not rows:
+            which = f"columns {named}, every row" if cols else "the whole table"
         elif isinstance(n, int) and len(rows) == n:
             which = f"every row ({n})"
         else:
             which = f"rows {_range(rows)}" + (f" of {n}" if isinstance(n, int) else "")
+        if rows and cols and (tid, None) not in parts:
+            which += f", columns {named}"
         lines.append(f"  {eid}.{tid} {' '.join(_s(t.get('description')).split())}: {which}")
     cited = [rid for rid in results if (rid, None) in parts]       # in the evidence's order: `parts` is a set
     for rid in cited:

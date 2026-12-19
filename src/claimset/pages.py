@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from . import render
 from .subfields import SUBFIELDS
-from .validate import (ENTRY_FIELDS, claim_estimate, claim_exploration, claim_limitations, claim_novelty, claim_plan,
+from .validate import (ENTRY_FIELDS, column_parts, claim_estimate, claim_exploration, claim_limitations, claim_novelty, claim_plan,
                        claim_planning, claim_roles, claim_test, claim_verification, corrections, entry_of,
                        exploration_counts, figure_shows, observation_unit, study_of, test_verdict,
                        with_derived_values)
@@ -43,4 +43,7 @@ FORMAT = SimpleNamespace(
     claim_limitations=claim_limitations, claim_verification=claim_verification, test_verdict=test_verdict,
     corrections=corrections, observation_unit=observation_unit, exploration_counts=exploration_counts,
     figure_shows=figure_shows, claim_plan=claim_plan, claim_test=claim_test, claim_estimate=claim_estimate,
-    claim_exploration=claim_exploration, with_derived_values=with_derived_values)
+    claim_exploration=claim_exploration, with_derived_values=with_derived_values,
+    # the columns of a table that hold parts of its observations (an interval's bounds, n, an uncertainty; spec
+    # §3.4, from v0.51), and their headers' words as the reading view writes them
+    column_parts=column_parts, part=render.part)

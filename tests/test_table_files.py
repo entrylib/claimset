@@ -113,14 +113,18 @@ class TestValidator(unittest.TestCase):
         self.assertTrue(errors(self.d, rule="38"))
         self.assertTrue(errors(self.d, self.tmp.name, rule="38"))
 
-    def test_a_test_quantity_never_binds_a_cell_held_in_a_file(self):
+    def test_a_test_quantity_binds_a_cell_held_in_a_file(self):
+        """From v0.51 (§3.4): checked where the file is at hand, not checked where it is not."""
         self.d = inlined(self.d)            # C2's test on the claim; `errors` writes it in plans (v0.48 §3.3.3)
         c = next(c for c in self.d["claims"] if c["id"] == "C2")
         label = self.rows[0]["label"][0]
         c["test"]["quantities"]["cell"] = {"variable": "D1", "conditions": {"horizon": "1-3", "method": label},
                                            "statistic": "mean"}
-        self.assertTrue(errors(self.d, self.tmp.name, rule="91"))
-        self.assertTrue(errors(self.d, rule="91"))
+        self.assertEqual(errors(self.d, self.tmp.name, rule="91"), [])
+        self.assertEqual(errors(self.d, rule="91"), [])
+        c["test"]["quantities"]["cell"]["conditions"]["method"] = "no such method"
+        self.assertTrue(errors(self.d, self.tmp.name, rule="91"))      # with the file at hand it binds nothing
+        self.assertEqual(errors(self.d, rule="91"), [])
 
     def test_a_table_estimand_binds_it_and_the_values_are_checked_from_the_file(self):
         self.d = inlined(self.d)
@@ -134,7 +138,7 @@ class TestValidator(unittest.TestCase):
         self.assertEqual(errors(self.d, self.tmp.name, rule="96"), [])
         c["estimate"]["estimands"]["one"] = {"variable": "D1", "statistic": "mean",
                                              "conditions": {"horizon": "1-3", "method": self.rows[0]["label"][0]}}
-        self.assertTrue(errors(self.d, self.tmp.name, rule="96"))   # a single estimand binds an inline cell
+        self.assertEqual(errors(self.d, self.tmp.name, rule="96"), [])   # from v0.51 it may bind a cell in a file
 
     def test_a_package_reads_the_file(self):
         from claimset.package import build
@@ -212,11 +216,17 @@ class TestExport(PlanRunCase):
             rep = validate(draft, files_root=folder)
             self.assertEqual([e for e in rep.errors if e["rule"] in ("38", "48", "106")], [])
 
-    def test_a_table_a_test_reads_stays_inline(self):
+    def test_a_table_a_test_reads_goes_to_a_file_too(self):
         out = self.export_rows(TABLE_ROWS_INLINE + 5, tested=True)
         (t,) = out["draft"]["evidence"][0]["tables"]
-        self.assertIn("rows", t)
-        self.assertNotIn("rows_file", t)
+        self.assertNotIn("rows", t)                 # from v0.51 (claimset §3.4, rule 132)
+        self.assertIn("rows_file", t)
+        with tempfile.TemporaryDirectory() as folder:
+            for path, text in out["files"].items():
+                (Path(folder) / path).parent.mkdir(parents=True, exist_ok=True)
+                (Path(folder) / path).write_text(text)
+            rep = validate(out["draft"], files_root=folder)
+            self.assertEqual([e for e in rep.errors if e["rule"] in ("91", "92", "106", "132")], [])
 
     def test_small_tables_stay_inline(self):
         out = self.export_rows(3, tested=False)

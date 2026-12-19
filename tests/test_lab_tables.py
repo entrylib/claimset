@@ -156,7 +156,9 @@ class TestExport(PlanRunCase):
 
     def test_the_rows_the_test_reads_are_cited(self):
         draft = self.status([self.rs[7]])["draft"]                          # share_dlnorm of adam_select only
-        self.assertEqual(draft["claims"][0]["support"][0]["results"], ["E1.T1.r1", "E1.T1.r2"])
+        # the rows and columns of the results named and read (claimset §4, columns from v0.51)
+        self.assertEqual(draft["claims"][0]["support"][0]["results"],
+                         ["E1.T1.r1", "E1.T1.r2", "E1.T1.c1", "E1.T1.c2", "E1.T1.c3"])
         (t,) = draft["evidence"][0]["tables"]
         self.assertEqual(t["columns"], ["D1", "m4 spread", "m4 share_dlnorm"])
 
@@ -164,7 +166,7 @@ class TestExport(PlanRunCase):
         named = [self.rs[1], self.rs[9]]                                     # m4 mce of each method
         draft = self.status(named)["draft"]
         claim, ev = draft["claims"][0], draft["evidence"][0]
-        self.assertEqual(claim["support"][0]["results"], ["E1.T1.r1", "E1.T1.r2"])
+        self.assertEqual(claim["support"][0]["results"], ["E1.T1.r1", "E1.T1.r2", "E1.T1.c1", "E1.T1.c2"])
         (t,) = ev["tables"]
         self.assertEqual(t["columns"], ["D1", "m4 spread"])                 # named, and what the test reads
         self.assertEqual(t["rows"][1]["values"], [0.035202331961592524, None])
@@ -212,11 +214,13 @@ class TestWarning40(unittest.TestCase):
 
     def test_a_shared_variable(self):
         listed = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i, "conditions": {"series": i}} for i in range(9)]
-        warn, errors = self.warned(self.doc(listed))
+        warn, errors = self.warned(self.doc(listed, "0.50"))
         self.assertEqual(errors, [])
         self.assertEqual(len(warn), 1)
         self.assertIn("9 result entries share the variable D1", warn[0]["message"])
-        self.assertEqual(self.warned(self.doc(listed[:8]))[0], [])
+        self.assertEqual(self.warned(self.doc(listed[:8], "0.50"))[0], [])
+        # from v0.51 more than five results a table can hold are an error (rule 131), not a warning
+        self.assertEqual([e["rule"] for e in self.warned(self.doc(listed))[1]], ["131"])
 
     def test_a_shared_condition(self):
         names = ["m4 cov80", "m4 mce", "m4 pinball_median", "m4 cov80_low", "m4 cov80_mid", "m4 cov80_high",
