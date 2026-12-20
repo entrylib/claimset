@@ -8,6 +8,7 @@ Claimset is the name of both the open format and the platform.
 
 Bugs are corrected in the text of a version and in its validator, frozen or not; a correction never makes a valid file invalid (§2.6).
 
+- 2026-12-20. §3.3.3 described the test framework `deterministic` as a measured quantity compared with fixed thresholds "without sampling uncertainty, e.g. a benchmark or a simulation with fixed seeds". Fixed seeds make a stochastic simulation reproducible, not exact: its estimates still carry Monte Carlo error, which falls only as repetitions are added. `deterministic` is now described as a comparison with fixed thresholds without a statistical test, and a simulation's result as reporting its Monte Carlo error as its uncertainty, with thresholds that allow for it. The text only: no rule or warning changes, and no file is refused that was accepted.
 - 2026-11-06. The validator failed, instead of reporting, on a value of the wrong type where one ID or text belongs (a list in `limitations[].mitigation_evidence`, an object as an ID or a kind). It now reports the value under the rule of its field, or under rule 86 of v0.39 (every field has the type this specification gives it) where no rule names its type.
 - 2026-11-06. Warnings 12 and 17 read a percentage in a statement only as a fraction, so a result of 76.7 with unit `%` did not match "76.7%". A percentage now matches a value given either way.
 
@@ -723,7 +724,7 @@ A claim exported from a lab record carries the hypothesis it came from (`hypothe
 }
 ```
 
-- `framework`: how the outcome is decided: `frequentist` (a null-hypothesis significance test) · `equivalence` (an equivalence test against stated bounds) · `bayesian` · `deterministic` (a measured quantity compared with fixed thresholds, without sampling uncertainty, e.g. a benchmark or a simulation with fixed seeds) · `formal` (proof or counterexample) · `qualitative` (a stated pattern in qualitative data).
+- `framework`: how the outcome is decided: `frequentist` (a null-hypothesis significance test) · `equivalence` (an equivalence test against stated bounds) · `bayesian` · `deterministic` (a measured quantity compared with fixed thresholds, without a statistical test, e.g. a benchmark score or an estimate from a simulation; fixed seeds make a stochastic simulation reproducible, not free of Monte Carlo error, so its result reports that error as its uncertainty and the thresholds allow for it; erratum of 2026-12-20) · `formal` (proof or counterexample) · `qualitative` (a stated pattern in qualitative data).
 - `parameters`: the parameters the framework requires (below), and any others the analysis fixes in advance. Values are numbers or text; numeric parameters can be used in the rules by name.
 
 | Framework | Required parameters |
