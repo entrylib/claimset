@@ -3912,6 +3912,7 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     check_choices(r, claims)
     # ----- an evidence object's name (rule 130; §3.4, from v0.50 as amended on 2026-12-10) -----
     check_evidence_names(r, coll.get("evidence") or [])
+    check_randomness(r, coll.get("evidence") or [])
     # ----- short labels of terms a table or a result names (rule 109, warning 69; §3.2, from v0.45) -----
     check_short_labels(r, coll["definitions"], coll.get("evidence") or [], claimset_text({"study": head, **coll}))
     # ----- every table and data figure interpreted by a claim (warning 70; §3.4, from v0.45 as amended 2026-11-30) -----
@@ -4569,6 +4570,27 @@ def check_evidence_names(r, evidence):
             else:
                 named[key] = e.get("id")
 
+
+
+#: What a stochastic simulation draws its random numbers for (§3.4, rule 136, v0.51 as amended on 2026-12-20).
+RANDOMNESS = ("repetitions", "test_cases")
+
+
+def check_randomness(r, evidence):
+    """Rule 136 (v0.51 as amended on 2026-12-20): an evidence object's `randomness`, when present, is `repetitions`
+    (its results estimate averages over the draws, each with its Monte Carlo error) or `test_cases` (the draws only
+    choose the cases a deterministic computation is run on), and only simulation evidence gives it."""
+    for e in as_list(evidence):
+        e = as_dict(e)
+        if "randomness" not in e:
+            continue
+        w = f"evidence:{e.get('id')}.randomness"
+        if e.get("randomness") not in RANDOMNESS:
+            r.err("136", w, "repetitions (the results estimate averages over the random draws, each with its Monte "
+                            "Carlo error) or test_cases (the draws only choose the cases a deterministic computation "
+                            "is run on) (§3.4, Profile simulation)")
+        elif e.get("profile") != "simulation":
+            r.err("136", w, "only simulation evidence says what its random numbers are for")
 
 #: Fields a prescriptive claim does not have (§3.3.1, rule 135, from v0.51): a choice is made, not tested.
 NOT_PRESCRIPTIVE = ("test", "estimate", "hypothesis", "plan", "rules")

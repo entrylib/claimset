@@ -544,7 +544,7 @@ def _evidence(e, labels=None):
             lines.append(f"  {s.get('id')} {s.get('statement')} (by {', '.join(s.get('by') or []) or 'none'}; {s.get('rule')})")
     if e.get("profile") == "formal" and not e.get("steps") and e.get("source_spans"):
         lines.append("  derivation: in the source")
-    for key in ("reflexivity", "outputs", "parameters", "seeds"):
+    for key in ("reflexivity", "outputs", "parameters", "seeds", "randomness"):
         if e.get(key):
             lines.append(f"  {key}: {_s(e[key])}")
     return lines
