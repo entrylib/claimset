@@ -10,6 +10,8 @@ Amended on 2026-11-12: a principal claim says where it holds and what limits it.
 
 Amended on 2026-11-12: the specification and the `claimset` package define the reading view, for models; how a claimset looks to people is a platform's. The page view (`claimset render --html`, the package's HTML) has left the package for the platform that shows it (EntryLib: entrylib/portal), and this version no longer describes it. Nothing about a file's validity changes.
 
+Erratum of 2026-12-20 (§3.3.3, the framework `deterministic`; every version from the baseline). §3.3.3 described the test framework `deterministic` as a measured quantity compared with fixed thresholds "without sampling uncertainty, e.g. a benchmark or a simulation with fixed seeds". Fixed seeds make a stochastic simulation reproducible, not exact: its estimates still carry Monte Carlo error, which falls only as repetitions are added. `deterministic` is now described as a comparison with fixed thresholds without a statistical test, and a simulation's result as reporting its Monte Carlo error as its uncertainty, with thresholds that allow for it. The text only: no rule or warning changes, and no file is refused that was accepted.
+
 Erratum of 2026-12-11 (§3.6, warning 21; every version from the baseline). Warning 21 recognised a full commit hash only as 40 hexadecimal digits, the length of Git's SHA-1 hashes, so a link to a repository that uses Git's SHA-256 object format, whose hashes have 64, was warned as naming a branch though it named a commit. A hash of 64 hexadecimal digits is now a full commit hash too, and the text says so. A warning only: no file is refused that was accepted.
 
 Erratum of 2026-11-24 (§10, warnings 17 and 24; every version from the baseline). Warnings 17 and 24 read the numbers of a statement with its formulas taken out, but took out only formulas written `$…$`: a formula displayed with `$$…$$` was read as text, so a number inside it (an exponent, a coefficient) was warned as a number no result records. A displayed formula is now taken out as an inline one is. A warning only: no file is refused that was accepted.
@@ -874,7 +876,7 @@ A claim that tests a hypothesis carries it as `hypothesis`, with the test's outc
 }
 ```
 
-- `framework`: how the outcome is decided: `frequentist` (a null-hypothesis significance test) · `equivalence` (an equivalence test against stated bounds) · `bayesian` · `deterministic` (a measured quantity compared with fixed thresholds, without sampling uncertainty, e.g. a benchmark or a simulation with fixed seeds) · `formal` (proof or counterexample) · `qualitative` (a stated pattern in qualitative data).
+- `framework`: how the outcome is decided: `frequentist` (a null-hypothesis significance test) · `equivalence` (an equivalence test against stated bounds) · `bayesian` · `deterministic` (a measured quantity compared with fixed thresholds, without a statistical test, e.g. a benchmark score or an estimate from a simulation; fixed seeds make a stochastic simulation reproducible, not free of Monte Carlo error, so its result reports that error as its uncertainty and the thresholds allow for it; erratum of 2026-12-20) · `formal` (proof or counterexample) · `qualitative` (a stated pattern in qualitative data).
 - `parameters`: the parameters the framework requires (below), and any others the analysis fixes in advance. Values are numbers or text; numeric parameters can be used in the rules by name.
 
 | Framework | Required parameters |
