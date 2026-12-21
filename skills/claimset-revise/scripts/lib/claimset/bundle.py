@@ -278,10 +278,11 @@ def fetch_study_planning(dest, url=PLANNING_ARCHIVE, timeout=15):
     return dest
 
 
-def _planning_dir(root=None):
+def study_planning_dir(root=None):
     """The folder of study-planning guides to read: `root` or $CLAIMSET_STUDY_PLANNING (a checkout of the
     repository) when given; else the copy downloaded from the repository, asked again when it is over an hour old,
-    and read as it is when the repository cannot be reached."""
+    and read as it is when the repository cannot be reached. Its SOURCE.json names the commit read. A platform that
+    publishes the guides (EntryLib) reads them here. FileNotFoundError when there are none to read."""
     import os
     import time
     root = root or os.environ.get("CLAIMSET_STUDY_PLANNING")
@@ -307,7 +308,7 @@ def study_planning_guides(root=None):
     """The names of the guides: a field's guides by folder and stage (prediction/evaluation, inference/design, …),
     and the old places at the top (prediction, experiments, …), kept as stubs whose anchors point to where each entry
     is now. Files for those who work on the repository (AGENTS.md, CLAUDE.md) and the READMEs are not guides."""
-    folder = _planning_dir(root)
+    folder = study_planning_dir(root)
     return [f.relative_to(folder).with_suffix("").as_posix() for f in sorted(folder.rglob("*.md"))
             if f.name not in ("README.md", "AGENTS.md", "CLAUDE.md")]
 
@@ -318,14 +319,14 @@ _MOVED = re.compile(r"^Moved to \[([\w./-]+#[\w-]+)\]", re.M)
 
 def study_planning(ref=None, root=None):
     """EntryLib's good practice for planning a study (https://github.com/entrylib/study-planning), read from the
-    repository (`_planning_dir`; `root`, a folder of the guides, instead), as text: the list of guides (`ref` None or 'study-planning'), one guide
+    repository (`study_planning_dir`; `root`, a folder of the guides, instead), as text: the list of guides (`ref` None or 'study-planning'), one guide
     ('study-planning/prediction'), or one entry ('study-planning/prediction#mean-forecasts'): the references a plan
     cites with source good-practice; a field ('study-planning/prediction') gives its README, the routes for each kind of
     study in it. An entry of a guide's old place (study-planning/prediction#mean-forecasts) is followed to where it is
     now. An entry is matched whatever its case (`#Principle`, `#principle`). ValueError names the guides or entries
     when `ref` matches none; FileNotFoundError when the guides cannot be read."""
     import json
-    folder = _planning_dir(root)
+    folder = study_planning_dir(root)
     source = (json.loads((folder / "SOURCE.json").read_text(encoding="utf-8"))
               if (folder / "SOURCE.json").is_file() else {})                      # a checkout records none
     rest = (ref or PLANNING).strip()

@@ -158,13 +158,13 @@ class TestDownload(unittest.TestCase):
             calls.append(dest)
             return real(dest, url=self.url.as_uri())
         with mock.patch.object(bundle, "fetch_study_planning", fetch):
-            first = bundle._planning_dir()
+            first = bundle.study_planning_dir()
             self.assertEqual(first, Path(self.tmp.name) / "study-planning")
-            bundle._planning_dir()
+            bundle.study_planning_dir()
             self.assertEqual(len(calls), 1)                          # fresh: not asked again
             old = time.time() - 2 * bundle.PLANNING_FRESH
             os.utime(first / "SOURCE.json", (old, old))
-            bundle._planning_dir()
+            bundle.study_planning_dir()
             self.assertEqual(len(calls), 2)                          # over an hour old: asked again
 
         def offline(dest, **kw):
@@ -172,11 +172,11 @@ class TestDownload(unittest.TestCase):
         old = time.time() - 2 * bundle.PLANNING_FRESH
         os.utime(first / "SOURCE.json", (old, old))
         with mock.patch.object(bundle, "fetch_study_planning", offline):
-            self.assertEqual(bundle._planning_dir(), first)          # the copy read last time
+            self.assertEqual(bundle.study_planning_dir(), first)          # the copy read last time
             self.assertIn("## mean-forecasts", bundle.study_planning("study-planning/prediction/evaluation"))
             (first / "SOURCE.json").unlink()
             with self.assertRaisesRegex(FileNotFoundError, "github.com/entrylib/study-planning"):
-                bundle._planning_dir()
+                bundle.study_planning_dir()
 
 
 class TestCommand(unittest.TestCase):
