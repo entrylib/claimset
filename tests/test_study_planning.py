@@ -1,13 +1,18 @@
-"""EntryLib's good practice for planning a study: the copy the package carries, and `claimset guide study-planning`."""
+"""EntryLib's good practice for planning a study, read from its repository: `claimset guide study-planning`, the
+download of the guides and its cache. The tests read a small copy (tests/fixtures/study-planning), never the
+network: the download is tested on an archive built here."""
 
-import os
-import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
+import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -15,87 +20,70 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 
 from claimset import bundle  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("sync_study_planning", ROOT / "tools" / "sync_study_planning.py")
-sync = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(sync)
+GUIDES = ROOT / "tests" / "fixtures" / "study-planning"
+COMMIT = "f8f0323f93a7a8e4157b153b3e8a297ffe979146"
 
 
-def run(*args, script=None):
+def run(*args, script=None, env=None):
     cmd = [sys.executable, str(script)] if script else [sys.executable, "-m", "claimset"]
-    env = {"PYTHONPATH": str(ROOT / "src")}
+    env = dict({"PYTHONPATH": str(ROOT / "src"), "CLAIMSET_STUDY_PLANNING": str(GUIDES)}, **(env or {}))
     return subprocess.run(cmd + list(args), capture_output=True, text=True, env=env)
 
 
-class TestCopy(unittest.TestCase):
-    def test_copy_matches_its_source_record(self):
-        self.assertEqual(sync.check(), [], msg="edit the guides in entrylib/study-planning and copy them again with "
-                                               "tools/sync_study_planning.py")
-
-    def test_source_names_a_commit_and_the_licence_is_carried(self):
-        source = json.loads((sync.DEST / "SOURCE.json").read_text(encoding="utf-8"))
-        self.assertRegex(source["commit"], r"^[0-9a-f]{40}$")
-        self.assertIn("LICENSE", source["files"])
-        self.assertIn("README.md", source["files"])
-        self.assertIn("prediction/README.md", source["files"])          # a field's routes, in its folder
-
-    def test_a_changed_copy_is_reported(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp) / "study-planning"
-            dest.mkdir()
-            for f in sync.DEST.rglob("*"):
-                if f.is_file():
-                    (dest / f.relative_to(sync.DEST)).parent.mkdir(parents=True, exist_ok=True)
-                    (dest / f.relative_to(sync.DEST)).write_bytes(f.read_bytes())
-            (dest / "prediction.md").write_text("edited here", encoding="utf-8")
-            (dest / "prediction" / "evaluation.md").write_text("edited here", encoding="utf-8")
-            (dest / "extra.md").write_text("not copied", encoding="utf-8")
-            old, sync.DEST = sync.DEST, dest
-            try:
-                diff = sync.check()
-            finally:
-                sync.DEST = old
-        self.assertTrue(any(d.startswith("prediction.md: changed") for d in diff), diff)
-        self.assertTrue(any(d.startswith("extra.md: not listed") for d in diff), diff)
-        self.assertTrue(any(d.startswith("prediction/evaluation.md: changed") for d in diff), diff)
-
-    def test_the_lab_skill_installs_the_guides(self):
-        files = bundle.files("claimset-lab")
-        self.assertIn("references/study-planning/prediction/evaluation.md", files)
-        self.assertIn("references/study-planning/prediction/README.md", files)
-        self.assertIn("references/study-planning/SOURCE.json", files)
-        self.assertNotIn("references/study-planning/prediction.md", bundle.files("claimset-submit"))
+def archive(folder, commit=COMMIT):
+    """The repository as GitHub's archive of a branch gives it: under one top folder, the commit in its header."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": commit}) as tar:
+        for f in sorted(Path(folder).rglob("*")):
+            info = tar.gettarinfo(str(f), arcname=f"study-planning-main/{f.relative_to(folder).as_posix()}")
+            info.mtime = 1766275200                                  # 2025-12-21
+            if f.is_file():
+                with open(f, "rb") as fh:
+                    tar.addfile(info, fh)
+            else:
+                tar.addfile(info)
+        extra = tarfile.TarInfo("study-planning-main/.github/workflow.md")
+        extra.size = 4
+        tar.addfile(extra, io.BytesIO(b"skip"))                       # a hidden folder: not a guide
+    return buf.getvalue()
 
 
 class TestReading(unittest.TestCase):
     def test_list(self):
-        text = bundle.study_planning()
+        text = bundle.study_planning(root=GUIDES)
         self.assertIn("Good practice for planning a study", text)
-        self.assertIn("commit", text.split("\n")[0])
-        self.assertEqual(bundle.study_planning("study-planning"), text)
-        self.assertIn("prediction/evaluation", bundle.study_planning_guides())
+        self.assertEqual(bundle.study_planning("study-planning", root=GUIDES), text)
+        guides = bundle.study_planning_guides(GUIDES)
+        self.assertIn("prediction/evaluation", guides)
+        self.assertNotIn("AGENTS", guides)                            # for those who work on the repository
 
     def test_a_field_gives_its_routes(self):
-        text = bundle.study_planning("study-planning/prediction")
+        text = bundle.study_planning("study-planning/prediction", root=GUIDES)
         self.assertIn("## Routes", text)
         self.assertIn("evaluation.md#mean-forecasts", text)
         self.assertIn("blob/main/prediction/README.md", text.split("\n")[0])
 
     def test_one_guide(self):
-        text = bundle.study_planning("study-planning/prediction/evaluation")
+        text = bundle.study_planning("study-planning/prediction/evaluation", root=GUIDES)
         self.assertIn("## mean-forecasts", text)
         self.assertIn("## References", text)
 
     def test_an_old_reference_is_followed_to_where_the_entry_is_now(self):
-        for old, new in (("prediction#mean-forecasts", "prediction/evaluation#mean-forecasts"),
-                         ("experiments#multiple-tests", "inference/analysis#multiple-tests"),
-                         ("qualitative#second-coder", "qualitative/analysis#second-coder")):
-            text = bundle.study_planning(f"study-planning/{old}")
-            self.assertIn(f"moved to study-planning/{new}", text.split("\n")[0])
-            self.assertIn("## " + new.split("#")[1], text)
-            self.assertNotIn("Moved to [", text)
+        text = bundle.study_planning("study-planning/prediction#mean-forecasts", root=GUIDES)
+        self.assertIn("moved to study-planning/prediction/evaluation#mean-forecasts", text.split("\n")[0])
+        self.assertIn("## mean-forecasts", text)
+        self.assertNotIn("Moved to [", text)
+
+    def test_an_entry_whatever_its_case(self):
+        """`#Principle`, as old links write it, names `## principle`, and the stub's `## Principle` leads there."""
+        for ref in ("prediction/evaluation#Principle", "prediction/evaluation#principle", "prediction#Principle",
+                    "prediction#principle", "prediction/evaluation#MEAN-forecasts"):
+            with self.subTest(ref=ref):
+                text = bundle.study_planning(f"study-planning/{ref}", root=GUIDES)
+                self.assertRegex(text, r"\n## (principle|mean-forecasts)\n")
 
     def test_one_entry_with_the_references_it_cites(self):
-        text = bundle.study_planning("study-planning/prediction/evaluation#prediction-intervals")
+        text = bundle.study_planning("study-planning/prediction/evaluation#prediction-intervals", root=GUIDES)
         self.assertIn("## prediction-intervals", text)
         self.assertNotIn("## mean-forecasts", text)
         self.assertIn("Version ", text)
@@ -105,13 +93,13 @@ class TestReading(unittest.TestCase):
 
     def test_unknown_references_name_what_exists(self):
         with self.assertRaisesRegex(ValueError, "the guides are .*prediction"):
-            bundle.study_planning("study-planning/nothing")
+            bundle.study_planning("study-planning/nothing", root=GUIDES)
         with self.assertRaisesRegex(ValueError, "the entries are .*mean-forecasts"):
-            bundle.study_planning("study-planning/prediction/evaluation#nothing")
+            bundle.study_planning("study-planning/prediction/evaluation#nothing", root=GUIDES)
         with self.assertRaisesRegex(ValueError, "not a study-planning reference"):
-            bundle.study_planning("methods/prediction")
+            bundle.study_planning("methods/prediction", root=GUIDES)
         with self.assertRaisesRegex(ValueError, "name a guide"):
-            bundle.study_planning("study-planning#mean-forecasts")
+            bundle.study_planning("study-planning#mean-forecasts", root=GUIDES)
 
     def test_cited_forms(self):
         refs = ("## References\n\n"
@@ -133,6 +121,64 @@ class TestReading(unittest.TestCase):
         self.assertEqual([i.split(". ")[-1] for i in bundle._cited("Same, One and Two 2022a", two)], ["First."])
 
 
+class TestDownload(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = mock.patch.dict(os.environ, {"CLAIMSET_CACHE": self.tmp.name})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        os.environ.pop("CLAIMSET_STUDY_PLANNING", None)
+        self.url = Path(self.tmp.name) / "main.tar.gz"
+        self.url.write_bytes(archive(GUIDES))
+
+    def fetch(self, *args, **kwargs):
+        return bundle.fetch_study_planning(*args, url=self.url.as_uri(), **kwargs)
+
+    def test_the_guides_and_the_commit_read(self):
+        dest = self.fetch(Path(self.tmp.name) / "guides")
+        self.assertTrue((dest / "prediction" / "evaluation.md").is_file())
+        self.assertFalse((dest / ".github").exists())
+        source = json.loads((dest / "SOURCE.json").read_text(encoding="utf-8"))
+        self.assertEqual((source["commit"], source["date"]), (COMMIT, "2025-12-21"))
+        text = bundle.study_planning("study-planning/prediction/evaluation#mean-forecasts", root=dest)
+        self.assertIn("at commit f8f0323 (2025-12-21)", text.split("\n")[0])
+
+    def test_an_archive_without_guides_is_refused(self):
+        empty = Path(self.tmp.name) / "empty"
+        empty.mkdir()
+        self.url.write_bytes(archive(empty))
+        with self.assertRaisesRegex(ValueError, "no study-planning guides"):
+            self.fetch(Path(self.tmp.name) / "guides")
+
+    def test_downloaded_once_an_hour_and_read_offline(self):
+        calls, real = [], bundle.fetch_study_planning
+
+        def fetch(dest, **kw):
+            calls.append(dest)
+            return real(dest, url=self.url.as_uri())
+        with mock.patch.object(bundle, "fetch_study_planning", fetch):
+            first = bundle._planning_dir()
+            self.assertEqual(first, Path(self.tmp.name) / "study-planning")
+            bundle._planning_dir()
+            self.assertEqual(len(calls), 1)                          # fresh: not asked again
+            old = time.time() - 2 * bundle.PLANNING_FRESH
+            os.utime(first / "SOURCE.json", (old, old))
+            bundle._planning_dir()
+            self.assertEqual(len(calls), 2)                          # over an hour old: asked again
+
+        def offline(dest, **kw):
+            raise OSError("no network")
+        old = time.time() - 2 * bundle.PLANNING_FRESH
+        os.utime(first / "SOURCE.json", (old, old))
+        with mock.patch.object(bundle, "fetch_study_planning", offline):
+            self.assertEqual(bundle._planning_dir(), first)          # the copy read last time
+            self.assertIn("## mean-forecasts", bundle.study_planning("study-planning/prediction/evaluation"))
+            (first / "SOURCE.json").unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "github.com/entrylib/study-planning"):
+                bundle._planning_dir()
+
+
 class TestCommand(unittest.TestCase):
     def test_guide_command(self):
         out = run("guide", "study-planning/qualitative/analysis#second-coder")
@@ -144,9 +190,12 @@ class TestCommand(unittest.TestCase):
 
     def test_from_the_lab_skill(self):
         script = ROOT / "skills" / "claimset-lab" / "scripts" / "claimset"
-        out = run("guide", "study-planning/prediction/evaluation#same-target", script=script)
+        out = run("guide", "study-planning/prediction/evaluation#prediction-intervals", script=script)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("## same-target", out.stdout)
+        self.assertIn("## prediction-intervals", out.stdout)
+
+    def test_the_lab_skill_carries_no_copy(self):
+        self.assertFalse(any(p.startswith("references/study-planning/") for p in bundle.files("claimset-lab")))
 
 
 if __name__ == "__main__":
