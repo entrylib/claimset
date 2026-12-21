@@ -86,10 +86,6 @@ def _files(name):
         if name in ("claimset-revise", "claimset-review"):
             out[f"references/{spec.name.replace('claimset-v', 'spec-v')}"] = spec
         out.update(_extension_specs())
-        if name == "claimset-lab" and (DATA / PLANNING / "SOURCE.json").is_file():
-            for f in sorted((DATA / PLANNING).rglob("*")):
-                if f.is_file():
-                    out[f"references/{PLANNING}/{f.relative_to(DATA / PLANNING).as_posix()}"] = f
         for rel in _package_modules():
             out[f"scripts/lib/claimset/{rel.as_posix()}"] = PACKAGE / rel
         return out
@@ -228,40 +224,111 @@ def guide(name=None):
 
 PLANNING = "study-planning"
 PLANNING_URL = "https://github.com/entrylib/study-planning"
+#: The guides' repository as one archive of its main branch: its header names the commit (`git archive`).
+PLANNING_ARCHIVE = "https://codeload.github.com/entrylib/study-planning/tar.gz/refs/heads/main"
+#: How long a downloaded copy is read before the repository is asked again.
+PLANNING_FRESH = 3600
 
 
-def _planning_dir():
-    """The copy of the study-planning guides: in the package's data, or beside an installed lab skill's scripts."""
-    for d in (DATA / PLANNING, PACKAGE.parents[2] / "references" / PLANNING):
-        if (d / "SOURCE.json").is_file():
-            return d
-    raise FileNotFoundError(f"this installation carries no copy of the study-planning guides; read them at "
-                            f"{PLANNING_URL}")
+def _cache_dir():
+    """Where the downloaded guides are kept: $CLAIMSET_CACHE, else $XDG_CACHE_HOME/claimset, else ~/.cache/claimset."""
+    import os
+    base = os.environ.get("CLAIMSET_CACHE") or Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "claimset"
+    return Path(base) / PLANNING
 
 
-def study_planning_guides():
-    """The names of the guides this package carries: a field's guides by folder and stage (prediction/evaluation,
-    inference/design, …), and the old places at the top (prediction, experiments, …), kept as stubs whose anchors
-    point to where each entry is now."""
-    folder = _planning_dir()
+def fetch_study_planning(dest, url=PLANNING_ARCHIVE, timeout=15):
+    """Download the study-planning guides from their repository into `dest`, replacing what is there: its Markdown
+    files and LICENSE, and SOURCE.json naming the commit read and its date. Returns `dest`. OSError (or ValueError
+    for an archive that is not the repository's) when they cannot be had."""
+    import datetime as dt
+    import io
+    import json
+    import tarfile
+    import urllib.request
+    with urllib.request.urlopen(url, timeout=timeout) as resp:              # noqa: S310 (a fixed https address)
+        data = resp.read()
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".study-planning-", dir=dest.parent))
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+            commit = tar.pax_headers.get("comment", "")
+            date = ""
+            for m in tar.getmembers():
+                parts = Path(m.name).parts[1:]                       # under the archive's top folder
+                rel = Path(*parts) if parts else None
+                if (rel is None or not m.isfile() or ".." in parts or parts[0].startswith(".")
+                        or not (rel.suffix == ".md" or rel.as_posix() == "LICENSE")):
+                    continue
+                target = tmp / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(tar.extractfile(m).read())
+                date = date or dt.datetime.fromtimestamp(m.mtime, dt.timezone.utc).date().isoformat()
+        if not (tmp / "README.md").is_file():
+            raise ValueError(f"{url} holds no study-planning guides")
+        (tmp / "SOURCE.json").write_text(json.dumps({"repository": PLANNING_URL, "commit": commit, "date": date},
+                                                    indent=1) + "\n", encoding="utf-8")
+        if dest.exists():
+            shutil.rmtree(dest)
+        tmp.rename(dest)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
+    return dest
+
+
+def study_planning_dir(root=None):
+    """The folder of study-planning guides to read: `root` or $CLAIMSET_STUDY_PLANNING (a checkout of the
+    repository) when given; else the copy downloaded from the repository, asked again when it is over an hour old,
+    and read as it is when the repository cannot be reached. Its SOURCE.json names the commit read. A platform that
+    publishes the guides (EntryLib) reads them here. FileNotFoundError when there are none to read."""
+    import os
+    import time
+    root = root or os.environ.get("CLAIMSET_STUDY_PLANNING")
+    if root:
+        if not (Path(root) / "README.md").is_file():
+            raise FileNotFoundError(f"{root} holds no study-planning guides (no README.md)")
+        return Path(root)
+    cache = _cache_dir()
+    source = cache / "SOURCE.json"
+    if source.is_file() and time.time() - source.stat().st_mtime < PLANNING_FRESH:
+        return cache
+    try:
+        return fetch_study_planning(cache)
+    except (OSError, ValueError) as exc:
+        if source.is_file():
+            os.utime(source)                 # offline: the copy read last time, and no new attempt for an hour
+            return cache
+        raise FileNotFoundError(f"the study-planning guides could not be downloaded ({exc}); read them at "
+                                f"{PLANNING_URL}, or at https://entrylib.org/study-planning/") from None
+
+
+def study_planning_guides(root=None):
+    """The names of the guides: a field's guides by folder and stage (prediction/evaluation, inference/design, …),
+    and the old places at the top (prediction, experiments, …), kept as stubs whose anchors point to where each entry
+    is now. Files for those who work on the repository (AGENTS.md, CLAUDE.md) and the READMEs are not guides."""
+    folder = study_planning_dir(root)
     return [f.relative_to(folder).with_suffix("").as_posix() for f in sorted(folder.rglob("*.md"))
-            if f.name != "README.md"]
+            if f.name not in ("README.md", "AGENTS.md", "CLAUDE.md")]
 
 
 #: A stub's entry: where the entry it names is now ("Moved to [prediction/evaluation#mean-forecasts](…)").
 _MOVED = re.compile(r"^Moved to \[([\w./-]+#[\w-]+)\]", re.M)
 
 
-def study_planning(ref=None):
-    """EntryLib's good practice for planning a study (https://github.com/entrylib/study-planning), from the copy
-    this package carries, as text: the list of guides (`ref` None or 'study-planning'), one guide
+def study_planning(ref=None, root=None):
+    """EntryLib's good practice for planning a study (https://github.com/entrylib/study-planning), read from the
+    repository (`study_planning_dir`; `root`, a folder of the guides, instead), as text: the list of guides (`ref` None or 'study-planning'), one guide
     ('study-planning/prediction'), or one entry ('study-planning/prediction#mean-forecasts'): the references a plan
     cites with source good-practice; a field ('study-planning/prediction') gives its README, the routes for each kind of
     study in it. An entry of a guide's old place (study-planning/prediction#mean-forecasts) is followed to where it is
-    now. ValueError names the guides or entries when `ref` matches none."""
+    now. An entry is matched whatever its case (`#Principle`, `#principle`). ValueError names the guides or entries
+    when `ref` matches none; FileNotFoundError when the guides cannot be read."""
     import json
-    folder = _planning_dir()
-    source = json.loads((folder / "SOURCE.json").read_text(encoding="utf-8"))
+    folder = study_planning_dir(root)
+    source = (json.loads((folder / "SOURCE.json").read_text(encoding="utf-8"))
+              if (folder / "SOURCE.json").is_file() else {})                      # a checkout records none
     rest = (ref or PLANNING).strip()
     if rest != PLANNING and not rest.startswith((PLANNING + "/", PLANNING + "#")):
         raise ValueError(f"'{ref}' is not a study-planning reference: write study-planning, "
@@ -270,25 +337,27 @@ def study_planning(ref=None):
     name, _, entry = rest.partition("#")
     field = bool(name) and not entry and (folder / name / "README.md").is_file()
     where = f"{PLANNING_URL}/blob/main/{name + '/README.md' if field else name + '.md' if name else 'README.md'}"
-    note = (f"<!-- EntryLib's good practice for planning a study, as {PLANNING_URL} was at commit "
-            f"{source['commit'][:7]} ({source['date']}), carried by claimset {__version__}. The newest: {where} -->\n\n")
+    read = (f"as {PLANNING_URL} was at commit {source['commit'][:7]} ({source['date']})" if source.get("commit")
+            else f"from a checkout of {PLANNING_URL}")
+    note = f"<!-- EntryLib's good practice for planning a study, {read}. Online: {where} -->\n\n"
     if not name:
         if entry:
             raise ValueError(f"'{ref}': name a guide before an entry, e.g. study-planning/prediction#{entry}")
         return note + (folder / "README.md").read_text(encoding="utf-8")
     if field:
         return note + (folder / name / "README.md").read_text(encoding="utf-8")
-    guides = study_planning_guides()
+    guides = study_planning_guides(folder)
     if name not in guides:
         raise ValueError(f"no guide '{name}' in study-planning: the guides are {', '.join(guides)}")
     text = (folder / f"{name}.md").read_text(encoding="utf-8")
     if not entry:
         return note + text
     sections = _sections(text)
+    entry = next((k for k in sections if k.lower() == entry.lower()), entry)       # #Principle names ## principle
     moved = _MOVED.search(sections.get(entry, ""))
     if moved:
         return (f"<!-- study-planning/{name}#{entry} moved to study-planning/{moved.group(1)}: cite it there. -->\n"
-                + study_planning(f"{PLANNING}/{moved.group(1)}"))
+                + study_planning(f"{PLANNING}/{moved.group(1)}", folder))
     if entry not in sections:
         raise ValueError(f"no entry '{entry}' in study-planning/{name}: the entries are "
                          f"{', '.join(k for k in sections if k not in ('Principle', 'References', 'Versions'))}")
