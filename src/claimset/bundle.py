@@ -337,8 +337,9 @@ def study_planning(ref=None, root=None):
     name, _, entry = rest.partition("#")
     field = bool(name) and not entry and (folder / name / "README.md").is_file()
     where = f"{PLANNING_URL}/blob/main/{name + '/README.md' if field else name + '.md' if name else 'README.md'}"
-    at = f" at commit {source['commit'][:7]} ({source['date']})" if source.get("commit") else ""
-    note = f"<!-- EntryLib's good practice for planning a study, as {PLANNING_URL} was{at}. Online: {where} -->\n\n"
+    read = (f"as {PLANNING_URL} was at commit {source['commit'][:7]} ({source['date']})" if source.get("commit")
+            else f"from a checkout of {PLANNING_URL}")
+    note = f"<!-- EntryLib's good practice for planning a study, {read}. Online: {where} -->\n\n"
     if not name:
         if entry:
             raise ValueError(f"'{ref}': name a guide before an entry, e.g. study-planning/prediction#{entry}")

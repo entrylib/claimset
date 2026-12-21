@@ -67,6 +67,7 @@ class TestReading(unittest.TestCase):
         text = bundle.study_planning("study-planning/prediction/evaluation", root=GUIDES)
         self.assertIn("## mean-forecasts", text)
         self.assertIn("## References", text)
+        self.assertIn(f"from a checkout of {bundle.PLANNING_URL}.", text)     # a checkout records no commit
 
     def test_an_old_reference_is_followed_to_where_the_entry_is_now(self):
         text = bundle.study_planning("study-planning/prediction#mean-forecasts", root=GUIDES)
