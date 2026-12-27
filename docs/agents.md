@@ -34,7 +34,7 @@ Claude Code and Gemini CLI install this repository as a plugin, for the person r
 gemini extensions install https://github.com/entrylib/claimset          # Gemini CLI
 ```
 
-The plugin follows `main`, so it matches the latest release, and each skill carries the tool it needs (`python3 <skill>/scripts/claimset` where `claimset` is not installed). It holds no guard: the guard protects one project's lab record, so `claimset init --guard` registers it in that project. Its manifests (`.claude-plugin/`, `gemini-extension.json`) are written by `tools/sync_skills.py` from `claimset.agents.plugins`; never edit them by hand. Gemini CLI reads `for-agents/RULES.md` as the extension's context; Claude Code reads no context from a plugin, and the skills carry the rules.
+The plugin follows `main`, so it matches the latest release, and the skills use the installed package (`pip install claimset`): they bundle no copy of the tool. It holds no guard: the guard protects one project's lab record, so `claimset init --guard` registers it in that project. Its manifests (`.claude-plugin/`, `gemini-extension.json`) are written by `tools/sync_skills.py` from `claimset.agents.plugins`; never edit them by hand. Gemini CLI reads `for-agents/RULES.md` as the extension's context; Claude Code reads no context from a plugin, and the skills carry the rules.
 
 ## Which model, which harness
 
