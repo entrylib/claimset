@@ -331,6 +331,17 @@ class TestPlanning(unittest.TestCase):
             legacy = {"schema_version": "0.46", "claims": [{"id": "C1", "type": "descriptive", "planning": old}]}
             self.assertEqual(V.planning_words(legacy, legacy["claims"][0]), words)
 
+    def test_an_earlier_files_planning_is_what_it_wrote(self):
+        """A file published before v0.60 keeps the planning it was published with: it is not derived again from its
+        limitations, so that a page shows the entry as it was shown."""
+        old = {"schema_version": "0.50", "entry": {"id": "entrylib:2026.000001", "version": 1},
+               "claims": [{"id": "C1", "type": "descriptive", "planning": "confirmatory", "limitations": ["L1"],
+                           "test": {"framework": "deterministic"}}],
+               "limitations": [{"id": "L1", "category": "deviation", "affects": ["C1"], "statement": "A run differed."}]}
+        self.assertEqual(V.planning_words(old, old["claims"][0]), "confirmatory")
+        new = dict(old, schema_version="0.60")
+        self.assertEqual(V.planning_words(new, new["claims"][0]), "confirmatory with deviations")
+
     def test_the_values_of_earlier_versions_are_not_plannings(self):
         self.assertEqual(V.ENUM["planning"], {"confirmatory", "exploratory"})
         d = self.file()

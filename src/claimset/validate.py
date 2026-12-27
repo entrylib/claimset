@@ -5108,10 +5108,14 @@ def planning_words(doc, c):
     `confirmatory`, with `estimate` when its plan fixed an estimate and not a test, and `with deviations` when a
     limitation of category `deviation` affects it. None for a claim with no planning. A file of v0.51 or earlier
     says the same in its `planning` (`planned_estimate`, `confirmatory_with_deviations`)."""
-    planning = claim_planning(doc, c)
     c = as_dict(c)
-    if planning in PLANNING_BEFORE_V060:
-        return "confirmatory" + PLANNING_BEFORE_V060[planning]
+    version = schema_version_tuple(as_dict(doc).get("schema_version"))
+    if version is not None and version < schema_version_tuple(BASELINE_VERSION):
+        # a file of an earlier version says it in `planning`: what it wrote, or was published with, is the record,
+        # and is not derived again from its estimate and limitations
+        planning = c.get("planning") if isinstance(c.get("planning"), str) else claim_planning(doc, c)
+        return "confirmatory" + PLANNING_BEFORE_V060[planning] if planning in PLANNING_BEFORE_V060 else planning
+    planning = claim_planning(doc, c)
     if planning != "confirmatory":
         return planning
     return ("confirmatory" + (" estimate" if claim_estimate(doc, c) is not None and claim_test(doc, c) is None else "")

@@ -46,5 +46,23 @@ class TestLegacyReader(unittest.TestCase):
             self.assertIn("claimset migrate", str(report.errors))
 
 
+
+class TestWarningsOfEarlierFiles(unittest.TestCase):
+    """A platform scores a published entry by the warnings its file is given. The current validator checks no file
+    of a version before v0.60 (rule 79), so the package gives the warnings release 0.51.4 gave it."""
+
+    def test_an_earlier_file_has_the_warnings_it_had(self):
+        from claimset import legacy
+        from claimset.validate import validate
+        doc = json.loads((Path(__file__).parent / "legacy" / "0.51" / "published-native.json").read_text("utf-8"))
+        rules = sorted({w["rule"] for w in legacy.warnings(doc)})
+        self.assertEqual(rules, ["W60", "W61"])
+        self.assertEqual({e["rule"] for e in validate(doc, published=True).errors}, {"79"})   # and is checked no more
+        self.assertEqual(validate(doc, published=True).warnings, [])
+
+    def test_a_current_file_is_not_read_here(self):
+        from claimset import legacy
+        self.assertIsNone(legacy.warnings({"schema_version": "0.60", "claims": []}))
+
 if __name__ == "__main__":
     unittest.main()

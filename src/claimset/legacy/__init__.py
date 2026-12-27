@@ -36,3 +36,14 @@ def read_by(module):
             return fn(doc, *args, **kwargs)
         return reader
     return wrap
+
+
+def warnings(doc, published=True):
+    """The warnings release 0.51.4 gave a file of a version before v0.60: [{rule, where, message}]. For a platform
+    that scores or shows a published entry by them (EntryLib's rubric reads warnings 17 and 46): the current validator
+    checks no file of these versions (rule 79), and an entry's scores must not change because the package did.
+    None for a file this package does not read."""
+    if not is_legacy(doc):
+        return None
+    from .validate import validate
+    return list(validate(doc, published=published).warnings)
