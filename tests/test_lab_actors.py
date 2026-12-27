@@ -43,8 +43,7 @@ class ActorCase(unittest.TestCase):
 
 class TestRegistration(ActorCase):
     def test_an_agent_registers_a_person_with_their_words(self):
-        ev = self.actor({"kind": "human", "name": "Jane Doe", "orcid": "0000-0002-1825-0097", "words": WORDS,
-                         "given_at": "2026-11-05T20:30:00Z", "channel": "chat"}, by=self.agent)
+        ev = self.actor({"kind": "human", "name": "Jane Doe", "orcid": "0000-0002-1825-0097", "words": WORDS}, by=self.agent)
         self.assertEqual((ev["by"], ev["body"]["words"]), (self.agent, WORDS))
         self.assertTrue(verify(self.lab)["ok"], verify(self.lab)["errors"])
 
@@ -64,8 +63,8 @@ class TestRegistration(ActorCase):
         self.refused({"kind": "human", "name": "Jane A. Doe"}, by=self.agent, supersedes=jane)
         self.actor({"kind": "human", "name": "Jane A. Doe"}, by=jane)                    # their own correction
         with self.assertRaises(LabError):
-            self.lab.append("actor", {"kind": "human", "name": "J", "words": WORDS, "given_at": "yesterday"},
-                            by=self.agent)
+            self.lab.append("actor", {"kind": "human", "name": "J", "words": WORDS, "channel": "chat"},
+                            by=self.agent)                                   # their words are the word (L22)
 
     def test_a_person_registered_by_the_agent_approves_through_it(self):
         jane = self.actor({"kind": "human", "name": "Jane Doe", "words": WORDS}, by=self.agent)["id"]
@@ -109,11 +108,11 @@ class TestActorCli(TestCli):
         code, _, err = self.run_cli("lab", "actor", "--kind", "human", "--name", "Jane Doe", "--words", WORDS)
         self.assertNotEqual(code, 0)                                             # words, but no writer
         code, out, err = self.run_cli("lab", "actor", "--kind", "human", "--name", "Jane Doe", "--orcid",
-                                      "0000-0002-1825-0097", "--words", WORDS, "--given-at", "2026-11-05T20:30:00Z",
-                                      "--channel", "chat", "--by", "AC1")
+                                      "0000-0002-1825-0097", "--words", WORDS, "--by", "AC1")
         self.assertEqual((code, out), (0, "AC2"), err)
         ev = json.loads((Path(self.env["CLAIMSET_LAB"]) / "lab.jsonl").read_text().splitlines()[-1])
-        self.assertEqual((ev["by"], ev["body"]["words"], ev["body"]["channel"]), ("AC1", WORDS, "chat"))
+        self.assertEqual((ev["by"], ev["body"]["words"]), ("AC1", WORDS))
+        self.assertFalse({"given_at", "channel"} & set(ev["body"]))        # a person's word is their words (L22)
 
 
 class TestHarness(TestCli):

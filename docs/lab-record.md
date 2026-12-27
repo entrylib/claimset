@@ -17,7 +17,7 @@ claimset lab plan --kind confirmatory --hypotheses H1 --design "…" --analysis 
     --quantity p="p-value" --quantity d="mean difference" --supported "p < alpha and d > 0" --not-supported "…" \
     --requires-approval --draft plan
 claimset lab draft show plan      # for the supervisor; revise with --draft plan --supersedes ID until they agree
-claimset lab draft record plan --on-behalf-of AC2 --words "Agreed, go ahead." --given-at 2026-11-17T10:00:00Z
+claimset lab draft record plan --on-behalf-of AC2 --words "Agreed, go ahead."
 claimset lab run --plan PL1 --rehearse --data data/explore.csv -- python3 experiment.py data/explore.csv
                              # a rehearsal: whether a deciding run like it can decide PL1; never the verdict
 claimset lab run --plan PL1 --seed 7 -- python3 experiment.py

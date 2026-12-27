@@ -495,7 +495,7 @@ class TestReviewFindings(ExportCase):
         rn, rs = self.run_(0.1, "m")
         self.status(self.h, "supported", rs)
         self.add("check", {"target": rn, "outcome": "confirmed", "extent": "full", "on_behalf_of": self.human,
-                           "words": "Confirmed", "given_at": "2026-11-16T17:37:45Z", "channel": "conversation"})
+                           "words": "Confirmed"})
         out = export(self.lab)
         checks = self.claim(out, self.h)["checks"]
         person = next(p for p in out["draft"]["contributors"] if p["type"] == "human")

@@ -253,10 +253,11 @@ class TestRules(LabCase):
         self.assertRefused("L33", "check", {**body, "on_behalf_of": self.human, "words": "ok"},
                            by=self.human)                                   # a person writes as themselves
         self.assertRefused("L33", "check", {**body, "words": "Confirmed"}, by=self.human)        # words need behalf
-        self.assertRefused("schema", "check", {**body, "on_behalf_of": self.human, "words": "Confirmed",
-                                               "given_at": "today"})
-        self.add("check", {**body, "on_behalf_of": self.human, "words": "Confirmed",
-                           "given_at": "2026-11-16T17:37:45Z", "channel": "conversation"})
+        self.assertRefused("L22", "check", {**body, "on_behalf_of": self.human, "words": "Confirmed",
+                                            "given_at": "2026-11-16T17:37:45Z"})         # their words are the word
+        self.assertRefused("L22", "check", {**body, "on_behalf_of": self.human, "words": "Confirmed",
+                                            "channel": "conversation"})
+        self.add("check", {**body, "on_behalf_of": self.human, "words": "Confirmed"})
         h2 = self.add("hypothesis", {"statement": "Theirs.", "question": self.q, "origin": "a_priori"},
                       by=self.human)
         self.assertRefused("L9", "check", {"target": h2, "outcome": "confirmed", "extent": "full",
@@ -498,11 +499,10 @@ class TestPlansAndApprovals(PlanRunCase):
                                                "words": "yes"})                            # not a human
         self.assertRefused("L22", "approval", {"target": pl, "on_behalf_of": self.human, "words": "x"},
                            by=self.human)                                                  # humans write as themselves
-        self.assertRefused("schema", "approval", {"target": pl, "on_behalf_of": self.human, "words": "Yes.",
-                                                  "given_at": "yesterday"})
+        self.assertRefused("L22", "approval", {"target": pl, "on_behalf_of": self.human, "words": "Yes.",
+                                               "given_at": "2026-10-29T11:30:00Z"})   # their words are the word
         self.add("approval", {"target": pl, "comment": "ok"}, by=self.human)
-        self.add("approval", {"target": pl, "on_behalf_of": self.human, "words": "Yes, go ahead with the plan.",
-                              "given_at": "2026-10-29T11:30:00Z", "channel": "conversation"})
+        self.add("approval", {"target": pl, "on_behalf_of": self.human, "words": "Yes, go ahead with the plan."})
 
     def test_plan_requiring_approval_waits_for_it(self):
         """L23: no confirmatory run under a plan with requires_approval until an approval follows its version."""

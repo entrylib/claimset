@@ -8,7 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from .core import (REVISION_RE, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
+from .core import (REVISION_RE, WORK_KINDS, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
                    first_run_notice, is_table_estimand,
                    missing_diagnostics, plan_flags, plan_warnings, rehearsal, uncounted_exclusions, verify)
 from . import summary as _summary
@@ -143,7 +143,7 @@ def _write_draft(args, lab, etype, body, by, supersedes=False):
         _warn(args, "draft_breaks_later", f"the change breaks a later drafted event, {w}")
     print(f"claimset: next: when the draft is complete, show it to the supervisor (claimset lab draft show "
           f"{args.draft}); revise it with --draft {args.draft} --supersedes ID until they agree; then record it with "
-          f"their words (claimset lab draft record {args.draft} --on-behalf-of … --words \"…\" --given-at …)",
+          f"their words (claimset lab draft record {args.draft} --on-behalf-of … --words \"…\")",
           file=sys.stderr)
     return 0
 
@@ -306,8 +306,7 @@ def cmd_actor(args):
         raise LabError("schema", "actor: --system is the harness an agent runs in; people and organisations have none")
     body = {"kind": args.kind, "name": args.name, "orcid": args.orcid, "models": models or None,
             "system": _clean(system) if system else None, "label": args.label,
-            "record_source": record_source, "words": args.words, "given_at": args.given_at,
-            "channel": args.channel}
+            "record_source": record_source, "words": args.words}
     event = lab.append("actor", _clean(body), by=by, supersedes=args.supersedes)
     _emit(args, event)
     return 0
@@ -331,14 +330,15 @@ def cmd_question(args):
         sup = getattr(args, "supersedes", None)
         stage = (question_stage(st, sup) if isinstance(sup, str) and st.get(sup) is not None else None) \
             or "exploration"
-    return _write(args, "question", {"text": args.text, "stage": stage, "holdout": _held_files(args.holdout)})
+    return _write(args, "question", {"text": args.text, "work": args.work, "stage": stage,
+                                     "holdout": _held_files(args.holdout), "on_behalf_of": args.on_behalf_of,
+                                     "words": args.words, "unconfirmed": True if args.unconfirmed else None})
 
 
 def cmd_stage(args):
     """Move a question from exploration to confirmation, with the supervisor's word (§5.23, L38)."""
     return _write(args, "stage", {"question": args.question, "to": "confirmation", "summary": args.summary,
-                                  "on_behalf_of": args.on_behalf_of, "words": args.words,
-                                  "given_at": args.given_at, "channel": args.channel})
+                                  "on_behalf_of": args.on_behalf_of, "words": args.words})
 
 
 def _about_from_args(args):
@@ -645,8 +645,7 @@ def cmd_void(args):
         void["analysis_reworded"] = True
     return _write(args, "decision", {"text": args.why, "affects": [args.plan, args.repeated_by],
                                      "void": void,
-                                     "on_behalf_of": args.on_behalf_of, "words": args.words,
-                                     "given_at": args.given_at, "channel": args.channel})
+                                     "on_behalf_of": args.on_behalf_of, "words": args.words})
 
 
 def _moved_pair(v):
@@ -663,8 +662,7 @@ def cmd_moved(args):
     return _write(args, "decision", {"text": args.why,
                                      "affects": [m["hypothesis"] for m in args.moved],
                                      "moved": list(args.moved),
-                                     "on_behalf_of": args.on_behalf_of, "words": args.words,
-                                     "given_at": args.given_at, "channel": args.channel})
+                                     "on_behalf_of": args.on_behalf_of, "words": args.words})
 
 
 def cmd_status(args):
@@ -676,8 +674,7 @@ def cmd_status(args):
 def cmd_check(args):
     return _write(args, "check", {"target": args.target, "outcome": args.outcome, "extent": args.extent,
                                   "notes": args.notes, "resolution": args.resolution,
-                                  "on_behalf_of": args.on_behalf_of, "words": args.words,
-                                  "given_at": args.given_at, "channel": args.channel})
+                                  "on_behalf_of": args.on_behalf_of, "words": args.words})
 
 
 def cmd_artefact(args):
@@ -1049,8 +1046,7 @@ def cmd_approve(args):
                               f"Approve the revision the supervisor was shown; an approval counts for the revisions "
                               f"written before it")
     return _write(args, "approval", {"target": args.target, "comment": args.comment,
-                                     "on_behalf_of": args.on_behalf_of, "words": args.words,
-                                     "given_at": args.given_at, "channel": args.channel})
+                                     "on_behalf_of": args.on_behalf_of, "words": args.words})
 
 
 def cmd_deviate(args):
@@ -1480,7 +1476,6 @@ def cmd_draft(args):
         return 0
     written, approvals = _draft.record(lab, args.name, by,
                                        {"on_behalf_of": args.on_behalf_of, "words": args.words,
-                                        "given_at": args.given_at, "channel": args.channel,
                                         "comment": args.comment},
                                        code_version(os.getcwd(), lab.root))
     if args.json:
@@ -1587,19 +1582,60 @@ def cmd_summary(args):
 
 # ---------------------------------------------------------------- parser
 
-def add_parser(subparsers):
-    lab = subparsers.add_parser("lab", help="keep a lab record of research as it happens")
-    lab_sub = lab.add_subparsers(dest="lab_command", metavar="lab-command")
+#: The tools around a record that are not steps of the research (lab record §10.1): they keep the record safe and
+#: move it. `claimset guard`, `claimset protect`, `claimset move`, `claimset anchor`.
+RECORD_TOOLS = ("guard", "protect", "move", "anchor")
 
+
+def record_tools(sub, common, writer, name=None, also=""):
+    """Add the parsers of RECORD_TOOLS to `sub`: the top-level commands, or their names under `claimset lab`.
+    `name`: the attribute that holds the command's name there (`lab_command`); at the top level it is set here."""
+    def cmd(tool, func, help_, parents):
+        p = sub.add_parser(tool, help=help_ + also.format(tool), parents=list(parents))
+        p.set_defaults(func=func, **({} if name else {"lab_command": tool}))
+        return p
+
+    p = cmd("move", cmd_move, "move the lab (and files it names) to a new place, recording the move", (writer,))
+    p.add_argument("--to", help="new lab directory (default claimset/<study>/lab)")
+    p.add_argument("--also", nargs="+", default=[], metavar="OLD=NEW", help="other files or folders to move")
+
+    p = cmd("anchor", cmd_anchor, "record the head of the log outside the agent's reach", (common,))
+    p.add_argument("--git", action="store_true", help="use git anchoring (records the configuration)")
+    p.add_argument("--remote", help="git remote (default origin)")
+    p.add_argument("--branch", help=f"anchor branch (default {_anchor.DEFAULT_BRANCH})")
+    p.add_argument("--every", choices=["plan", "event"], help="anchor after every plan (default) or every event")
+
+    p = cmd("guard", cmd_guard, "hook for agent harnesses: refuse tool calls that would modify the lab", ())
+    p.add_argument("--print-config", action="store_true",
+                   help="print the hook configuration for --agent (`claimset init --guard` writes it)")
+    p.add_argument("--agent", default="claude", metavar="NAME",
+                   help="the harness: claude (default), codex, gemini, qwen, opencode, copilot, cursor, cline; the "
+                        "guard reads every harness's tool calls, so this matters only for --print-config and for "
+                        "harnesses that answer otherwise than by exit code 2 (cline)")
+
+    p = cmd("protect", cmd_protect, "make the log files append-only at the operating-system level", (common,))
+    p.add_argument("--undo", action="store_true", help="remove the append-only attribute")
+
+
+def lab_parents():
+    """(common, writer): the options every lab command takes, and those of a command that writes."""
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--lab", help="lab directory (default: $CLAIMSET_LAB, else the study's lab)")
     common.add_argument("--study", help="the study whose lab to use (claimset/STUDY/lab; default: "
                                         "$CLAIMSET_STUDY, or the only study in the repository)")
     common.add_argument("--json", action="store_true", help="print JSON")
-
     writer = argparse.ArgumentParser(add_help=False, parents=[common])
     writer.add_argument("--by", help="actor ID of the writer (default: $CLAIMSET_ACTOR)")
     writer.add_argument("--supersedes", metavar="ID", help="write this event as a correction of ID")
+    return common, writer
+
+
+def add_parser(subparsers):
+    record_tools(subparsers, *lab_parents())        # claimset guard, protect, move, anchor
+    lab = subparsers.add_parser("lab", help="keep a lab record of research as it happens")
+    lab_sub = lab.add_subparsers(dest="lab_command", metavar="lab-command")
+
+    common, writer = lab_parents()
 
     viewer = argparse.ArgumentParser(add_help=False, parents=[common])
     viewer.add_argument("--by", help="read as this actor: its open agent log included (default: $CLAIMSET_ACTOR)")
@@ -1623,10 +1659,6 @@ def add_parser(subparsers):
     p.add_argument("--questions", nargs="+", required=True, metavar="ID", help="the questions it reports")
     p.add_argument("--title", help="working title of the claimset")
 
-    p = cmd("move", cmd_move, "move the lab (and files it names) to a new place, recording the move")
-    p.add_argument("--to", help="new lab directory (default claimset/<study>/lab)")
-    p.add_argument("--also", nargs="+", default=[], metavar="OLD=NEW", help="other files or folders to move")
-
     p = cmd("actor", cmd_actor, "register an agent, person or organisation")
     p.add_argument("--kind", required=True, choices=["agent", "human", "organisation"])
     p.add_argument("--name", required=True)
@@ -1644,8 +1676,6 @@ def add_parser(subparsers):
     p.add_argument("--record-source", choices=["harness", "user_reported", "self_reported"])
     p.add_argument("--words", help="an agent registering a person: the person's reply giving their name (and ORCID "
                                    "iD), verbatim")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it, UTC")
-    p.add_argument("--channel", help="how they gave it (chat, email, in person)")
 
     p = cmd("question", cmd_question, "record a research question, in the stage it begins in")
     p.add_argument("text")
@@ -1655,6 +1685,17 @@ def add_parser(subparsers):
     p.add_argument("--holdout", action="append", default=[], metavar="FILE",
                    help="a data file kept out of the question's exploration (hashed): no exploratory run may read "
                         "it (rule L41); repeat for several")
+    p.add_argument("--work", choices=list(WORK_KINDS),
+                   help="the kind of work that answers the question, which the supervisor chooses with the stage: "
+                        "data (analysis of data: experiments, simulations, benchmarks, observational data), review "
+                        "(a review of the literature), proofs, design (the design of a method), replication (of a "
+                        "result obtained before), other. With --on-behalf-of and --words, or --unconfirmed (L48)")
+    p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
+                   help="the human actor who chose the kind of work and the stage (the agent writes with --by)")
+    p.add_argument("--words", help="their reply, as they gave it")
+    p.add_argument("--unconfirmed", action="store_true",
+                   help="nobody answered: the question begins in exploration, and the record says the choice was "
+                        "not confirmed")
 
     p = cmd("stage", cmd_stage, "move a question from exploration to confirmation: the supervisor's decision, "
                                 "recorded with their words (lab record §5.23)")
@@ -1663,8 +1704,6 @@ def add_parser(subparsers):
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="the human actor whose decision an agent records (the agent writes with --by)")
     p.add_argument("--words", help="the human's reply, verbatim (required with --on-behalf-of)")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when the human gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="where the human gave it: conversation, email, meeting notes, …")
 
     p = cmd("term", cmd_term, "record a term: a method, data set, population, design, variable, concept or "
                               "theory the study names (the claimset's definitions are exported from these)")
@@ -1882,8 +1921,6 @@ def add_parser(subparsers):
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="the person whose decision an agent records (the agent writes with --by)")
     p.add_argument("--words", help="the person's reply, verbatim (required with --on-behalf-of)")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="where they gave it: conversation, email, meeting notes, …")
 
     p = cmd("void", cmd_void, "make a decided plan void: a defect in its code made its runs meaningless, and a later "
                               "plan repeats it on the same data, with the same analysis and rule (a person's word); "
@@ -1903,8 +1940,6 @@ def add_parser(subparsers):
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="the person whose decision an agent records (the agent writes with --by)")
     p.add_argument("--words", help="the person's reply, verbatim (required with --on-behalf-of)")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="where they gave it: conversation, email, meeting notes, …")
 
     p = cmd("status", cmd_status, "change a hypothesis's status")
     p.add_argument("target", help="hypothesis ID")
@@ -1926,8 +1961,6 @@ def add_parser(subparsers):
                    help="the person whose check an agent records (the agent writes with --by): they checked, and "
                         "you record their answer")
     p.add_argument("--words", help="the person's reply, verbatim (required with --on-behalf-of)")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when they gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="where they gave it: conversation, email, meeting notes, …")
 
     p = cmd("artefact", cmd_artefact, "register a file or resource (hashed if it is a local file)")
     p.add_argument("path_or_uri")
@@ -2013,8 +2046,6 @@ def add_parser(subparsers):
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="the human actor whose approval an agent records (the agent writes with --by)")
     p.add_argument("--words", help="the human's reply, verbatim (required with --on-behalf-of)")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="when the human gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="where the human gave it: conversation, email, meeting notes, …")
 
     p = cmd("run", cmd_run, "run a command and record its run and results",
             parents=(common,))
@@ -2080,24 +2111,9 @@ def add_parser(subparsers):
                                                         "what export takes from the record (claims of hypotheses, "
                                                         "planning, tests, exploration counts, the agents' models)")
 
-    p = cmd("anchor", cmd_anchor, "record the head of the log outside the agent's reach", parents=(common,))
-    p.add_argument("--git", action="store_true", help="use git anchoring (records the configuration)")
-    p.add_argument("--remote", help="git remote (default origin)")
-    p.add_argument("--branch", help=f"anchor branch (default {_anchor.DEFAULT_BRANCH})")
-    p.add_argument("--every", choices=["plan", "event"], help="anchor after every plan (default) or every event")
-
-    p = lab_sub.add_parser("guard", help="hook for agent harnesses: refuse tool calls that would modify the lab")
-    p.add_argument("--print-config", action="store_true",
-                   help="print the hook configuration for --agent (`claimset init --guard` writes it)")
-    p.add_argument("--agent", default="claude", metavar="NAME",
-                   help="the harness: claude (default), codex, gemini, qwen, opencode, copilot, cursor, cline; the "
-                        "guard reads every harness's tool calls, so this matters only for --print-config and for "
-                        "harnesses that answer otherwise than by exit code 2 (cline)")
-    p.set_defaults(func=cmd_guard)
-
-    p = cmd("protect", cmd_protect, "make the log files append-only at the operating-system level",
-            parents=(common,))
-    p.add_argument("--undo", action="store_true", help="remove the append-only attribute")
+    # the tools around the record, also at the top level (`claimset guard`), where they are named from v0.60; here
+    # under the names installed hooks and earlier instructions call them by
+    record_tools(lab_sub, common, writer, name="lab_command", also=" (also: claimset {})")
     p = cmd("summary", cmd_summary, "current state of the research", parents=(viewer,))
     p.add_argument("--tool", action="store_true",
                    help="instead: what the tool refused, warned of or failed to anchor so far, by rule (the counts "
@@ -2124,8 +2140,6 @@ def add_parser(subparsers):
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
                    help="record: the supervisor whose approval of the draft's plans the agent records")
     p.add_argument("--words", help="record: the supervisor's reply agreeing to the draft, verbatim")
-    p.add_argument("--given-at", dest="given_at", metavar="TIME", help="record: when they gave it (ISO 8601, UTC)")
-    p.add_argument("--channel", help="record: where they gave it: conversation, email, meeting notes, …")
     p.set_defaults(func=cmd_draft)
 
     lab.set_defaults(func=lab_help)

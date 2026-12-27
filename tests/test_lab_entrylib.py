@@ -176,8 +176,7 @@ class TestCommandLine(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model", "P|M|1",
                      "--record-source", "self_reported")
-        self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.",
-                     "--given-at", "2026-11-12T10:00:00Z", "--by", "AC1")
+        self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.", "--by", "AC1")
         self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC1")
 
     def last(self, etype):
@@ -327,7 +326,7 @@ class TestCompare(unittest.TestCase):
 
 class TestLiteratureStep(LabCase):
     def test_asked_once_before_exploring(self):
-        self.lab.append("actor", {"kind": "human", "name": "S", "words": "I am S.", "given_at": AT}, by=self.agent)
+        self.lab.append("actor", {"kind": "human", "name": "S", "words": "I am S."}, by=self.agent)
         q = self.add("question", {"text": "What drives Y?", "stage": "exploration"})
         steps = [w for w, _ in nextstep.steps(self.lab.read())]
         self.assertTrue(any(w.startswith(f"before exploring {q}, ask") and "wider literature" in w for w in steps),

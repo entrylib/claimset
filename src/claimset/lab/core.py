@@ -216,6 +216,13 @@ class LabError(Exception):
 
 
 #: Questions for the person, where a refusal's way on is theirs to decide (LabError.ask).
+ASK_WORK = ("Before I record this research question I need two choices from you. First, the kind of work that answers "
+            "it: analysis of data (experiments, simulations, benchmarks, observational data); a review of the "
+            "literature; proofs; the design of a method; a replication of an earlier result; or something else. "
+            "Second, where the kind leaves a choice, the stage: exploration, where I look and what I find is a "
+            "candidate, not a tested result (the default); or confirmation, where a hypothesis fixed in advance is "
+            "tested by a plan you approve before the data that decide it. Please answer in your own words; I "
+            "record them as you give them.")
 ASK_APPROVAL = ("This test needs your approval of its plan before I run it. I will describe the plan: the test, the "
                 "data and the rule that decides the outcome. Do you approve it? Please answer in your own words; I "
                 "record them as you give them.")
@@ -404,6 +411,12 @@ class State:
         """[(name, lab implementation or None, extension module)] of the declared extensions."""
         from .. import extensions as _ext
         return [(n, self.lab_extension(n), _ext.module(n, v)) for n, v in self.extensions.items()]
+
+    @property
+    def current(self):
+        """Whether the record was begun under the tool's version of the specification (v0.60): what that version
+        added applies (a question's kind of work, L48; the one form of a person's word, L22)."""
+        return self.spec_version is not None and self.spec_version >= version_tuple(LAB_SPEC_VERSION)
 
     @property
     def v022(self):
@@ -944,17 +957,23 @@ def check_actor(state, body, by, eid):
             raise LabError("schema", "actor: label says what an agent does; only agents have one")
         if not isinstance(label, str) or not 1 <= len(label.strip()) <= _claimset.LABEL_MAX:
             raise LabError("schema", f"actor: label is a text of 1 to {_claimset.LABEL_MAX} characters, e.g. \"drafting\"")
-    _check_given(body, "actor")
+    _check_given(body, "actor", state)
     check_registration(state, body, by, eid)
 
 
 REGISTRATION_VERSION = (0, 19)
 
 
-def _check_given(body, what):
-    """`words`, `given_at` and `channel`: what a person said, when and how, as an agent records it."""
+def _check_given(body, what, state=None):
+    """`words`: what a person said, as an agent records it (§5.8). A record of v0.60 gives no `given_at` or
+    `channel` (L22): the event's own time is when the word was recorded, and the words say the rest."""
     if body.get("words") is not None and (not isinstance(body["words"], str) or not body["words"].strip()):
         raise LabError("schema", f"{what}: words must be the person's reply, as non-empty text")
+    if state is not None and state.current:
+        for f in ("given_at", "channel"):
+            if body.get(f) is not None:
+                raise LabError("L22", f"{what}: {f} is not recorded: a person's word is their words (--words), and "
+                                      f"the event's time says when it was recorded")
     for f in ("given_at", "channel"):
         if body.get(f) is not None and (not isinstance(body[f], str) or not body[f].strip()):
             raise LabError("schema", f"{what}: {f} must be non-empty text")
@@ -1149,6 +1168,7 @@ def check_question(state, body, by, eid):
             raise LabError("L38", f"question: {state.root(sup)} is in {now}, and a correction keeps the stage its "
                                   f"question is in; a question moves to confirmation by a stage event (`claimset lab "
                                   f"stage`), and never back")
+    check_question_work(state, body, by, stage)
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
         kept = set()                            # a correction keeps what its question already held out
@@ -1158,6 +1178,56 @@ def check_question(state, body, by, eid):
             if d["hash"] in read and d["hash"] not in kept:
                 raise LabError("L41", f"question: {d['path']} was read by exploratory run {read[d['hash']]}; data "
                                       f"the exploration has seen cannot be held out of it")
+
+
+#: The kinds of work that answer a question (§5.3), and the stage each begins in when it leaves no choice.
+WORK_KINDS = ("data", "review", "proofs", "design", "replication", "other")
+WORK_STAGE = {"proofs": "exploration", "design": "exploration", "replication": "confirmation"}
+QUESTION_FIELDS = ("text", "work", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
+
+
+def check_question_work(state, body, by, stage):
+    """Rule L48 (§5.3, from v0.60): a question's `work`, the kind of work that answers it, when given, is one of
+    WORK_KINDS, agrees with the stage, and comes with the person's word that chose it (a human actor's, or an
+    agent's `on_behalf_of` with `words`) or with `unconfirmed: true`, which only a question in exploration may
+    give. A question without `work` is asked for it by `claimset lab next` until it is recorded."""
+    given = [f for f in ("work", "on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
+    if not given:
+        return
+    if not state.current:
+        raise LabError("schema", f"question: {', '.join(given)} are from lab record v0.60; this record was begun "
+                                 f"under an earlier version")
+    work = body.get("work")
+    if work is None:
+        raise LabError("L48", f"question: {', '.join(given)} record how the kind of work was chosen: give the kind "
+                              f"too (--work {'|'.join(WORK_KINDS)})")
+    if work not in WORK_KINDS:
+        raise LabError("L48", f"question: work is one of {', '.join(WORK_KINDS)}")
+    if work in WORK_STAGE and stage is not None and stage != WORK_STAGE[work]:
+        raise LabError("L48", f"question: a question answered by {work} begins in {WORK_STAGE[work]}" + (
+            ": a proof may be planned in either stage, and testing a finished design is a question of its own, "
+            "answered by data" if WORK_STAGE[work] == "exploration" else
+            ": a replication tests a result obtained before"))
+    unconfirmed = body.get("unconfirmed")
+    if unconfirmed is not None and unconfirmed is not True:
+        raise LabError("L48", "question: unconfirmed is true, or left out")
+    actor = state.latest(by)
+    human = actor is not None and not is_withheld(actor) and actor["body"].get("kind") == "human"
+    if unconfirmed:
+        if body.get("on_behalf_of") is not None or body.get("words") is not None or human:
+            raise LabError("L48", "question: unconfirmed says nobody chose the kind of work and the stage; a "
+                                  "person's choice is recorded with their words instead")
+        if stage != "exploration":
+            raise LabError("L48", "question: a question whose kind of work nobody confirmed begins in exploration; "
+                                  "moving it to confirmation is the supervisor's decision (claimset lab stage)")
+        return
+    try:
+        _persons_word(state, body, by, "L48", "question", "the choices of the kind of work and the stage",
+                      ask=ASK_WORK)
+    except LabError as exc:
+        raise LabError("L48", exc.message + ". If nobody answers, record the question with --unconfirmed: it then "
+                                            "begins in exploration, and the record says the choice was not "
+                                            "confirmed", ask=exc.ask) from None
 
 
 def check_stage(state, body, by, eid):
@@ -2300,7 +2370,7 @@ def _check_behalf(state, body, by):
         raise LabError("L33", f"check: {behalf} is not a human actor; on_behalf_of records a person's check")
     if not isinstance(body.get("words"), str) or not body["words"].strip():
         raise LabError("L33", "check: give the person's words, as they gave them (--words)")
-    _check_given(body, "check")
+    _check_given(body, "check", state)
     return behalf
 
 
@@ -2776,7 +2846,7 @@ def _persons_word(state, body, by, rule, what, plural, ask=None):
         raise LabError(rule, f"{what}: {behalf} is not a human actor; {plural} are given by people")
     if not isinstance(body.get("words"), str) or not body["words"].strip():
         raise LabError(rule, f"{what}: give the human's words, as they gave them (--words)", ask=ask)
-    _check_given(body, what)
+    _check_given(body, what, state)
 
 
 def plan_approved(state, plan_version_id):

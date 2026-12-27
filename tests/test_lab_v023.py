@@ -249,8 +249,7 @@ class TestContributors(Case):
                             by=agent)["id"]
         pl = self.lab.append("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
                                       "decision": DECISION, "requires_approval": True}, by=agent)["id"]
-        self.lab.append("approval", {"target": pl, "on_behalf_of": f"{KEY}.AC1", "words": "Yes, go ahead.",
-                                     "given_at": "2026-11-20T10:00:00Z", "channel": "chat"}, by=agent)
+        self.lab.append("approval", {"target": pl, "on_behalf_of": f"{KEY}.AC1", "words": "Yes, go ahead."}, by=agent)
         run = self.run_(by=agent, plan=pl)["run"]["id"]
         self.lab.append("status", {"target": h, "to": "supported", "rationale": "proof checked", "plan": pl,
                                    "evidence": [run], "rule": "supported"}, by=agent)

@@ -174,7 +174,9 @@ def build(events):
         "actors": [{"id": a["id"], "kind": st.latest(a["id"])["body"].get("kind"), "name": _text(st.latest(a["id"]))}
                    for a in by_type("actor") if not is_withheld(st.latest(a["id"]))],
         # the stage of each question, in records begun under lab record v0.25 or later (§5.3)
-        "questions": [dict(q, stage=question_stage(st, q["id"]) if st.v025 else None) for q in items("question")],
+        # and the kind of work that answers it, with whether a person confirmed it (§5.3, from v0.60)
+        "questions": [dict(q, stage=question_stage(st, q["id"]) if st.v025 else None,
+                           **_question_work(st, q["id"])) for q in items("question")],
         "hypotheses": hypotheses,
         "open_hypotheses": [h["id"] for h in hypotheses if h["status"] in OPEN_STATUSES],
         "assumptions": [{"id": a["id"], "statement": _text(st.latest(a["id"])),
@@ -196,6 +198,13 @@ def build(events):
                             "value": r["body"].get("value"), "conditions": r["body"].get("conditions")}
                            for r in results[-5:]],
     }
+
+
+def _question_work(st, qid):
+    """{work, unconfirmed} of a question's latest version, as far as it gives them (lab record §5.3)."""
+    e = st.latest(qid)
+    body = {} if e is None or is_withheld(e) else e["body"]
+    return {k: body[k] for k in ("work", "unconfirmed") if body.get(k) is not None}
 
 
 def render(s):
@@ -221,7 +230,8 @@ def render(s):
     if not s["questions"]:
         out.append("No questions yet.")
     for q in s["questions"]:
-        out.append(f"{q['id']}" + (f" [{q['stage']}]" if q.get("stage") else "") + f": {q['text']}")
+        tags = [x for x in (q.get("work"), q.get("stage"), "unconfirmed" if q.get("unconfirmed") else None) if x]
+        out.append(f"{q['id']}" + (f" [{', '.join(tags)}]" if tags else "") + f": {q['text']}")
         for h in [h for h in s["hypotheses"] if h["question"] == q["id"]]:
             extra = f" -> {h['revised_to']}" if h["revised_to"] else ""
             corr = f" (now {h['label']})" if h["corrected_by"] else ""

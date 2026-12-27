@@ -82,8 +82,7 @@ class TestRule37(VoidCase):
         self.refused("no words", by=self.agent, on_behalf_of=self.human)
         self.refused("on behalf of an agent", by=self.agent, on_behalf_of=self.agent, words="Yes.")
         self.refused("a person writes as themselves", on_behalf_of=self.human, words="Yes.")
-        self.void(by=self.agent, on_behalf_of=self.human, words="Yes, PL1 is void; report PL2.",
-                  given_at="2026-11-20T10:00:00Z", channel="conversation")
+        self.void(by=self.agent, on_behalf_of=self.human, words="Yes, PL1 is void; report PL2.")
         self.assertTrue(verify(self.lab)["ok"])
 
     def test_the_repeat_is_planned_after_the_void_runs(self):
@@ -356,8 +355,7 @@ class TestVoidCli(VoidCase):
         self.assertEqual(code, 1)
         self.assertIn("name the defects", err)
         code, out, err = self.run_cli(*base, "--defect", self.dv1, "--by", self.agent, "--on-behalf-of", self.human,
-                                      "--words", "Agreed: PL1 is void.", "--given-at", "2026-11-20T10:00:00Z",
-                                      "--channel", "conversation")
+                                      "--words", "Agreed: PL1 is void.")
         self.assertEqual(code, 0, err)
         body = self.lab.state().get(out)["body"]
         self.assertEqual((body["affects"], body["void"], body["on_behalf_of"]),

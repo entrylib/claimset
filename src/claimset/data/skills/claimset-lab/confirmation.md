@@ -57,7 +57,7 @@ Three things are flagged, not refused, and readers see the flags: analysis code 
 When the study has a supervisor, write every confirmatory plan with `--requires-approval`; the tool then refuses confirmatory runs under it until the supervisor's approval is recorded. A plan agreed in a draft gets its approval when the draft is recorded (*Drafts*, on the first page). A plan written directly to the record, or corrected after it was recorded:
 1. Show the supervisor the plan (its hypotheses, design, analysis and decision rule) and ask, in one message, whether they approve it as written.
 2. Wait for their answer. Do not run the plan meanwhile; exploratory runs may continue.
-3. Record the answer yourself: `claimset lab approve PL1 --by <you> --on-behalf-of <their actor ID> --words "<their reply, verbatim>" --given-at <when they said it> --channel conversation`. The record then says who approved, when, in what words, and which agent (with its model, from its actor record) wrote it down. The supervisor never has to run the command, though they may (`--by` their own ID, without `--on-behalf-of`).
+3. Record the answer yourself: `claimset lab approve PL1 --by <you> --on-behalf-of <their actor ID> --words "<their reply, verbatim>" The record then says who approved, when, in what words, and which agent (with its model, from its actor record) wrote it down. The supervisor never has to run the command, though they may (`--by` their own ID, without `--on-behalf-of`).
 4. If they ask for changes, correct the plan (`--supersedes PL1`) and ask again, naming the revision the tool prints (`PL1.R2`): an approval covers the revision it follows, so approve the revision they were shown (`claimset lab approve PL1.R2 …`).
 
 Never treat silence, a general instruction ("do whatever you need"), or a reply to another question as approval. A standing approval counts only if the supervisor gave it for these plans ("approve every confirmatory plan for Q2 as written"); quote it with `--words` and give the time they said it. If no supervisor is available, write plans without `--requires-approval` and proceed; the record shows which plans were approved.
@@ -71,7 +71,7 @@ Once a plan's deciding runs exist, `claimset lab verdict PL1` shows the value bo
 claimset lab run --by AC1 -- python3 explore.py                 # RN1, exploratory; RN1.1 shows an effect at long horizons
 claimset lab hypothesis "M helps most at horizons 7-12." --question Q1 --basis exploration --prompted-by RN1 --by AC1   # H2
 claimset lab stage Q1 --summary "RN1.1: M helps at long horizons." --by AC1 --on-behalf-of AC2 \
-    --words "Yes, test it on the held-out series." --given-at 2026-11-18T09:00:00Z --channel conversation   # SG1
+    --words "Yes, test it on the held-out series."   # SG1
 claimset lab plan --kind confirmatory --hypotheses H2 --by AC1 \
     --design "Held-out 2020-2024 series (400), horizons 7-12, method M vs seasonal naive" \
     --analysis "Per-series difference in MASE (naive minus M); one-sided paired t-test; 95% CI of the mean" \

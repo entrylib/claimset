@@ -277,7 +277,7 @@ The tool cannot prove who typed a command: once a person's ID exists, nothing in
 
 `{text, work, stage, holdout, on_behalf_of, words, unconfirmed}`: a research question or aim.
 
-- `work` (required, L48): the kind of work that answers the question, proposed by the agent from the brief and confirmed by the person who supervises:
+- `work` (optional; `claimset lab next` asks for it until it is recorded or the first run is made; L48): the kind of work that answers the question, proposed by the agent from the brief and confirmed by the person who supervises:
   - `data`: analysis of data: experiments, simulations, benchmarks, observational data.
   - `review`: a review of the literature: searching, screening and extracting from published work, by a protocol fixed before the first search (review extension).
   - `proofs`: results derived and proved, not tested on data.
@@ -707,8 +707,7 @@ L44. a confirmatory plan names a hypothesis whose latest version's basis has `ob
 L45. no confirmatory run is made under a plan that is not decided and one of whose deciding runs failed without writing a result (§5.7.2); the plan is repeated and made void instead (§5.7.4, L37). A run that wrote a result before it failed is a deciding run as any other.
 L46. A `decision` with `moved` (as amended on 2026-12-10; in every record): `moved` is a non-empty list of `{hypothesis, claim}`; each `hypothesis` names a hypothesis that a decided plan whose rule for it has framework `formal` decides, and no hypothesis is named twice or moved by an earlier decision (each correction chain counted once, its latest version in force); each `claim` names a source that captured a claim of an entry (§5.20: its `uri` the claim's versioned global ID); and the decision is a person's word (L22).
 L47. A `decision` with `statement` (as amended on 2026-12-19; in every record): `statement` is non-empty text; `basis` is `{kind, ref, text}` as in §5.4 (L40), its kind any of §5.4's but `exploration`; `alternatives`, when given, is a non-empty list of `{option, reason}`, both non-empty texts, no option given twice; `premises`, when given, names sources and hypotheses recorded earlier. `alternatives`, `basis` and `premises` are given only with `statement`, and a decision with `statement` gives neither `void` nor `moved`.
-L48. Every question has a `work`, a value of §5.3, and either a person's word that chose it and its stage (`words`, written by a human actor or with `on_behalf_of`, L22) or `unconfirmed: true`. An unconfirmed question is in exploration. A question whose `work` is `replication` begins in confirmation; one whose `work` is `proofs` or `design` begins in exploration.
-L49. A confirmatory or estimation plan has a `setup` (§5.7), and each hypothesis it names has an atom with a `subject` (§5.4): what the test is about, on what and by which measure is fixed with the plan, so that a changed outcome or comparator is noticed (§5.7.5). A plan whose rule has framework `formal` is exempt.
+L48. A question's `work`, when given, is a value of §5.3, and comes with either a person's word that chose it and the stage (written by a human actor, or by an agent with `on_behalf_of` and `words`, L22) or `unconfirmed: true`; `on_behalf_of`, `words` and `unconfirmed` are given only with `work`. An unconfirmed question is in exploration. A question whose `work` is `replication` begins in confirmation; one whose `work` is `proofs` or `design` begins in exploration.
 
 The tool enforces L1–L5, L8–L23, L31, L32 and L34–L46 mechanically, and refuses L6 and L7 violations. Where a check depends on withheld content (a withheld run, result or plan), `verify` does not report it as a violation; withholding lowers verifiability instead (§8).
 
@@ -878,7 +877,7 @@ The tool is part of the `claimset` package.
 | qualitative | `code`, `count` | coded material (qualitative extension) |
 | collaboration | `start`, `merge`, `contribute`, `check` | several agents or people writing one record (§3.5, §3.7), and independent checks |
 
-Keeping the record's storage is not research and is not part of `claimset lab`: `claimset setup` and `claimset studies` (study branches), `claimset anchor`, `claimset move`, `claimset guard` and `claimset protect` (§4.5, §7).
+Keeping the record's storage is not research and is not part of `claimset lab`: `claimset setup` and `claimset studies` (study branches), `claimset anchor`, `claimset move`, `claimset guard` and `claimset protect` (§4.5, §7). Each also answers to its name under `claimset lab` (`claimset lab guard`), which hooks installed earlier call.
 
 ### 10.2 Commands
 

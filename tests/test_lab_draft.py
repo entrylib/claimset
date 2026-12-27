@@ -85,8 +85,7 @@ class TestDrafts(LabCase):
         self.hyp("Y helps.")
         before = len(self.lab.read())
         written, approvals = _draft.record(self.lab, "plan", self.agent,
-                                           {"on_behalf_of": self.human, "words": "Agreed, record it.",
-                                            "given_at": "2026-11-17T09:20:47Z", "channel": "conversation"},
+                                           {"on_behalf_of": self.human, "words": "Agreed, record it."},
                                            code=("abc123", False))
         self.assertEqual(written, [("TM1", "TM2"), ("H1", "H2"), ("PL1", "PL1")])
         st = self.lab.state()

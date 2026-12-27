@@ -56,6 +56,95 @@ class TestOneVersion(unittest.TestCase):
         self.assertNotIn("tool", core.header_of(event))
 
 
+class TestKindOfWork(unittest.TestCase):
+    """§5.3, L48: a question's kind of work, chosen by the person who supervises with the stage, or unconfirmed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lab = Lab.create(Path(self.tmp.name) / "lab", "Study")
+        self.agent = self.lab.append("actor", {"kind": "agent", "name": "A", "models": [
+            {"provider": "P", "name": "M", "version": "1"}]}, by="AC1")["id"]
+        self.human = self.lab.append("actor", {"kind": "human", "name": "R", "words": "I am R."}, by=self.agent)["id"]
+
+    def question(self, by=None, **body):
+        return self.lab.append("question", dict({"text": "Does X help?", "stage": "exploration"}, **body),
+                               by=by or self.agent)
+
+    def refused(self, **body):
+        with self.assertRaises(LabError) as cm:
+            self.question(**body)
+        self.assertEqual(cm.exception.rule, "L48", cm.exception.message)
+        return cm.exception
+
+    def test_with_the_persons_words(self):
+        q = self.question(work="data", on_behalf_of=self.human, words="Analysis of data; explore first.")
+        self.assertEqual(q["body"]["work"], "data")
+        self.assertTrue(core.verify_events(self.lab.read())["ok"])
+
+    def test_a_person_writes_their_own_choice(self):
+        self.question(by=self.human, work="review")
+        self.refused(by=self.human, work="review", on_behalf_of=self.human, words="x")
+
+    def test_an_agent_does_not_choose_it_alone(self):
+        exc = self.refused(work="data")
+        self.assertIn("--unconfirmed", exc.message)
+        self.assertIn("kind of work", exc.ask)                  # the question to put to the person
+        self.refused(work="data", on_behalf_of=self.human)      # no words
+        self.refused(work="data", on_behalf_of=self.agent, words="Yes.")
+
+    def test_unconfirmed_begins_in_exploration(self):
+        q = self.question(work="data", unconfirmed=True)
+        self.assertIs(q["body"]["unconfirmed"], True)
+        self.refused(work="data", unconfirmed=True, stage="confirmation")
+        self.refused(work="data", unconfirmed=True, on_behalf_of=self.human, words="x")
+        self.refused(work="data", unconfirmed=False)
+
+    def test_the_kind_limits_the_stage(self):
+        said = {"on_behalf_of": self.human, "words": "As you propose."}
+        for work in core.WORK_KINDS:
+            self.assertEqual(self.question(work=work, stage=core.WORK_STAGE.get(work, "exploration"),
+                                           **said)["body"]["work"], work)
+        self.refused(work="proofs", stage="confirmation", **said)
+        self.refused(work="design", stage="confirmation", **said)
+        self.refused(work="replication", stage="exploration", **said)
+        self.refused(work="experiment", **said)
+
+    def test_the_word_comes_with_the_kind(self):
+        self.refused(on_behalf_of=self.human, words="Explore.")
+        self.refused(unconfirmed=True)
+        self.question()                                 # neither: `claimset lab next` asks for the kind
+
+    def test_one_form_of_a_persons_word(self):
+        """L22: a person's word is their words; no event of a record of v0.60 gives `given_at` or `channel`."""
+        for extra in ({"given_at": "2026-12-27T10:00:00Z"}, {"channel": "chat"}):
+            with self.assertRaises(LabError) as cm:
+                self.lab.append("actor", dict({"kind": "human", "name": "S", "words": "I am S."}, **extra),
+                                by=self.agent)
+            self.assertEqual(cm.exception.rule, "L22")
+
+    def test_the_summary_shows_it(self):
+        from claimset.lab import summary
+        self.question(work="data", unconfirmed=True)
+        s = summary.build(self.lab.read())
+        self.assertEqual((s["questions"][0]["work"], s["questions"][0]["unconfirmed"]), ("data", True))
+        self.assertIn("Q1 [data, exploration, unconfirmed]", summary.render(s))
+
+
+class TestRecordTools(unittest.TestCase):
+    """§10.1: the tools that keep the record's storage are top-level commands, and keep their names under
+    `claimset lab`, which hooks installed earlier call."""
+
+    def test_both_names_run_the_same_command(self):
+        from claimset.cli import build_parser
+        parser = build_parser()
+        for tool in ("guard", "protect", "move", "anchor"):
+            top = parser.parse_args([tool])
+            under = parser.parse_args(["lab", tool])
+            self.assertIs(top.func, under.func, tool)
+            self.assertEqual((top.lab_command, under.lab_command), (tool, tool))
+
+
 class TestToolLog(unittest.TestCase):
     """§4.8: `lab/tool.jsonl`, what the tool refused or warned of, beside the record and outside it."""
 
