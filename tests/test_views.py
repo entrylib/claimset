@@ -21,7 +21,7 @@ from claimset.claim import render_claim  # noqa: E402
 BASE = "https://example.org/p/2026.000001/"
 WHOLE = "https://example.org/p/2026.000001.txt"
 ID = re.compile(r"(?<![\w.\-/])([A-Z]\d+)(?![\d])")
-FILES = sorted((ROOT / "examples").glob("*.json")) + sorted((ROOT / "tests" / "compat").glob("*/*.json"))
+FILES = sorted((ROOT / "examples").glob("*.json")) + sorted((ROOT / "tests" / "legacy").glob("*/*.json"))
 
 
 def load(name):
@@ -129,7 +129,6 @@ class TestClaimView(unittest.TestCase):
         text = views.claim_view(doc, "C2")
         self.assertIn("  E1.T1 ", text)
         self.assertRegex(text, r"  E1\.T1 .*: the whole table\n")
-        self.assertIn("  E1.R1 ", text)                          # a result: one line, in the claim's file
         self.assertNotIn("| r1 |", text)
 
     def test_the_results_cited_are_in_the_evidence_s_order_whatever_the_hash_seed(self):
@@ -137,8 +136,9 @@ class TestClaimView(unittest.TestCase):
         changed with Python's hash seed, so that the same file gave a different claim file at each run."""
         doc = copy.deepcopy(load("submission-from-lab.json"))
         e1 = next(e for e in doc["evidence"] if e["id"] == "E1")
-        first = e1["results"][0]
-        e1["results"] = [dict(first, id=f"R{n}", value=n / 10) for n in range(1, 13)]
+        first = {"id": "R1", "variable": "mean relative MASE reduction", "value": {"min": 0.01, "max": 0.1},
+                 "conditions": {"frequency": "monthly"}}      # a range: an entry no table holds
+        e1["results"] = [dict(first, id=f"R{n}", value={"min": n / 100, "max": n / 10}) for n in range(1, 13)]
         c2 = next(c for c in doc["claims"] if c["id"] == "C2")
         c2["support"][0]["results"] = [f"E1.R{n}" for n in (9, 2, 11, 5, 1, 7)]
         with tempfile.TemporaryDirectory() as tmp:

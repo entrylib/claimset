@@ -2,7 +2,6 @@
 reviews them. Nothing here edits a claimset or decides: the candidates are where a reviewing agent should look, and the
 guarantor decides what goes.
 
-Usable on its own (standard library only): python3 lean.py claimset.json [--since published.json] [--prompt] [--json]
 
 Candidates, by category:
 - repeated: a sentence that nearly repeats one in another object (relation notes, definitions, statements, summaries,
@@ -10,6 +9,9 @@ Candidates, by category:
 - duplicate_relation: a claim relating twice to the same reference or claim, or relating to a reference it already
   cites as support.
 - unused: a definition or reference that nothing in the claimset names.
+- wording: the validator's advice (claimset spec §10.15): a statement that may hold more than one claim (22), that
+  repeats values of the tables it cites (24), or whose number matches no result it cites (12). Judged by wording, so
+  each can be wrong about a sound text; none is recorded with a published entry.
 - added: with --since, what a new version adds to objects the published version already had: a sentence, a relation,
   a limitation attached to a claim. A new version's own new objects are expected; additions to old ones are the ones
   to ask about.
@@ -20,10 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-try:
-    from .validate import claim_limitations
-except ImportError:                     # run as a script beside validate.py (the submit skill)
-    from validate import claim_limitations
+from .validate import claim_limitations, validate
 
 LINK = re.compile(r"\[\[([A-Z]+\d+(?:\.[A-Za-z0-9]+)*):([^\]]*)\]\]")
 WORD = re.compile(r"[a-z0-9]+")
@@ -189,8 +188,18 @@ def added(doc, published):
     return out
 
 
+def wording(doc):
+    """The validator's advice (claimset spec §10.15), as candidates of category `wording`."""
+    try:
+        advice = validate(doc).advice
+    except Exception:                   # a file the validator cannot read gives no advice here; `validate` says why
+        return []
+    return [{"category": "wording", "where": a["where"], "text": a["message"], "detail": f"advice {a['rule']}"}
+            for a in advice]
+
+
 def candidates(doc, published=None):
-    out = repeated(doc) + duplicate_relations(doc) + unused(doc)
+    out = repeated(doc) + duplicate_relations(doc) + unused(doc) + wording(doc)
     if published is not None:
         new = added(doc, published)
         whole = {c["where"] for c in new if c["detail"].startswith("a relation ")}

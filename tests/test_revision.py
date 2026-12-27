@@ -16,7 +16,7 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset import cli
 from claimset import revision as rv
 from claimset.validate import validate, with_platform_values
-from shapes import with_plans
+from shapes import tabled, with_plans
 
 ROOT = Path(__file__).resolve().parents[1]
 DOI = "doi:10.0000/claimset.2026.000123"
@@ -107,7 +107,7 @@ def revision_v2(v1):
                           "results": [{"id": "R1", "variable": "largest absolute cross-series correlation of "
                                                                "forecast errors", "value": 0.12}],
                           "artefacts": ["A1"], "availability": {"level": "public"}})
-    return d
+    return tabled(d)
 
 
 def response_rp1(v1, rv1):
@@ -195,7 +195,7 @@ class TestSpecificationDocuments(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(["spec", "--revision"]), 0)
-        self.assertTrue(out.getvalue().startswith("# Claimset Revision"))
+        self.assertTrue(out.getvalue().startswith("# Claimset — Reviews, responses and revisions"))
 
 
 class TestClaimsetRules(RecordCase):

@@ -24,8 +24,8 @@ from claimset.renumber import renumber  # noqa: E402
 from shapes import inlined, planned  # noqa: E402
 
 LAB = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
-LAB_047 = json.loads((ROOT / "tests" / "compat" / "0.47" / "submission-from-lab.json").read_text(encoding="utf-8"))
-REGISTERED = json.loads((ROOT / "tests" / "compat" / "0.48" / "submission-registered.json").read_text("utf-8"))
+LAB_047 = json.loads((ROOT / "tests" / "files" / "submission-from-lab.json").read_text(encoding="utf-8"))
+REGISTERED = json.loads((ROOT / "tests" / "files" / "submission-registered.json").read_text("utf-8"))
 
 
 def lab():
@@ -257,11 +257,6 @@ class TestRule128(unittest.TestCase):
              "into": "C2", "why": "The script read the wrong column."}]
         self.assertEqual(where(d, "128"), ["study.exploration.not_claimed[0].lab_plan"])
 
-    def test_a_file_of_v0_47_keeps_its_tests_on_its_claims(self):
-        self.assertEqual(V.validate(LAB_047).errors, [])
-        self.assertNotIn("plans", LAB_047)
-
-
 class TestAccessors(unittest.TestCase):
     def test_v0_48(self):
         d = lab()
@@ -273,14 +268,6 @@ class TestAccessors(unittest.TestCase):
         self.assertIsNone(V.claim_plan(d, claim(d, "C1")))
         self.assertIsNone(V.claim_test(d, claim(d, "C1")))
         self.assertEqual(V.plan_lab_plan(plan(d, "G2")), "PL4")
-
-    def test_earlier_versions_read_the_claim(self):
-        c2 = claim(LAB_047, "C2")
-        self.assertEqual(V.claim_plan(LAB_047, c2), {"planned_at": c2["planned_at"],
-                                                     "planned_at_anchor": c2["planned_at_anchor"],
-                                                     "test": c2["test"]})
-        self.assertIs(V.claim_test(LAB_047, c2), c2["test"])
-        self.assertIsNone(V.claim_plan(LAB_047, claim(LAB_047, "C1")))
 
     def test_an_estimate_and_an_exploration(self):
         d = planned(inlined(lab()))
@@ -330,16 +317,6 @@ class TestAccessors(unittest.TestCase):
 
 class TestMigrate(unittest.TestCase):
     """`claimset migrate`: v0.47's tests on the claims become plans; disagreeing copies are listed."""
-
-    def test_the_example(self):
-        out, done, todo = migrate(copy.deepcopy(LAB_047))
-        self.assertEqual(V.validate(out).errors, [])
-        self.assertEqual([(c["id"], c.get("plan")) for c in out["claims"]],
-                         [("C1", None), ("C3", None), ("C2", "G1"), ("C4", "G2")])
-        self.assertEqual(list(out).index("plans"), list(out).index("claims") + 1)
-        self.assertIn("claims C2: test, planned_at and planned_at_anchor -> plans:G1 (lab plan PL3); each names it "
-                      "in plan", done)
-        self.assertFalse([t for t in todo if "plan" in t and "planning" not in t], todo)
 
     def shared(self, change=None):
         """C2 and a copy of it, C9, tested under one lab-record plan; `change(c9)` before migrating."""
@@ -445,13 +422,6 @@ class TestMigrate(unittest.TestCase):
 
 
 class TestAroundThem(unittest.TestCase):
-    def test_the_reading_view_names_the_plan(self):
-        text = render(lab())
-        self.assertIn("  plan G1: lab plan PL3", text)
-        self.assertIn("  plan G2: lab plan PL4", text)
-        self.assertIn("  plan: lab plan PL3", render(LAB_047))
-        d = two_hypotheses()
-        self.assertEqual(render(d).count("  plan G1: "), 2)          # two claims decided by one plan
 
     def test_renumbering_numbers_them_by_first_use(self):
         d = lab()

@@ -17,8 +17,8 @@ from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
-V043 = json.loads((ROOT / "tests" / "compat" / "0.43" / "submission-native.json").read_text(encoding="utf-8")) \
-    if (ROOT / "tests" / "compat" / "0.43" / "submission-native.json").exists() else None
+V043 = json.loads((ROOT / "tests" / "files" / "submission-native.json").read_text(encoding="utf-8")) \
+    if (ROOT / "tests" / "files" / "submission-native.json").exists() else None
 
 
 def doc():
@@ -186,13 +186,6 @@ class TestWarning45(unittest.TestCase):
         r = validate(d)
         self.assertEqual(r.errors, [])
         self.assertEqual(len(warned(r, "W45")), 1)
-
-    @unittest.skipIf(V043 is None, "no v0.43 fixture")
-    def test_an_earlier_version_keeps_its_limit(self):
-        d = copy.deepcopy(V043)
-        d["paper"]["summary"] = " ".join(["word"] * 151)
-        self.assertEqual(len(warned(validate(d), "W45")), 1)
-
 
 class TestReadingView(unittest.TestCase):
     def test_names_summaries_symbols_and_results(self):

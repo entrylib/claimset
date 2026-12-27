@@ -447,7 +447,7 @@ class _Exporter:
         cid = f"C{len(self.claims) + 1}"
         self.mapping[cid] = version["id"]
         claim = {"id": cid, "type": "descriptive", "novelty": "no_prior_found", "support": [],
-                 "provenance": "author_stated", "hypothesis": {"lab_event": version["id"], "outcome": outcome}}
+                 "hypothesis": {"lab_event": version["id"], "outcome": outcome}}
         if is_withheld(version):
             self.todo(f"claims.{cid}.statement", f"hypothesis {version['id']} is withheld; write the statement of {cid}")
         else:
@@ -1142,7 +1142,7 @@ class _Exporter:
                                                                       else "was not obtained"))
             statement = "Under plan " + pv["id"] + ", " + "; ".join(parts) + "."
             claim = {"id": cid, "statement": statement, "type": "descriptive",
-                     "novelty": "no_prior_found", "support": [], "provenance": "author_stated",
+                     "novelty": "no_prior_found", "support": [],
                      "planned_at": pv["at"],
                      "planned_at_anchor": self.anchor_before(pv, runs[0])}
             estimate = {"estimands": estimands, "runs": pv["body"].get("runs", 1), "lab_plan": pv["id"]}
@@ -1278,14 +1278,14 @@ class _Exporter:
             self.mapping[cid] = cur["id"]
             if is_withheld(cur):
                 self.claims.append({"id": cid, "type": "descriptive",
-                                    "support": [{"kind": "assumption"}], "provenance": "author_stated"})
+                                    "support": [{"kind": "assumption"}]})
                 self.todo(f"claims.{cid}", f"assumption {cur['id']} is withheld; write the statement, category and "
                                            f"check of {cid}")
                 continue
             b = cur["body"]
             claim = {"id": cid, "statement": b.get("statement"), "type": "descriptive",
                      "support": [{"kind": "assumption"}], "assumption_category": b.get("category"),
-                     "provenance": "author_stated"}
+                     }
             if b.get("category") != "axiom":            # an axiom is untestable (claimset v0.48 §3.8)
                 claim["check"] = b.get("check")
             ce = b.get("check_evidence")
@@ -1325,7 +1325,7 @@ class _Exporter:
             self.mapping[cid] = cur["id"]
             self.choices[cid] = cur["id"]
             claim = {"id": cid, "statement": b["statement"], "type": "prescriptive", "support": [],
-                     "provenance": "author_stated"}
+                     }
             if b.get("alternatives"):
                 claim["alternatives"] = [{"option": a["option"], "reason": a["reason"]} for a in b["alternatives"]]
             self.claims.append(claim)
@@ -1868,6 +1868,9 @@ class _Exporter:
         _migrate.counts_to_plans(draft, moved, left)
         for what in left:
             self.todo("ext", what)
+        # claimset v0.60: a claim's conditions are its scope's (§3.3.2), and nothing a reader can derive is written
+        # (a support entry's kind, §4)
+        _migrate.v060(draft, [], [])
         used = self.extensions_used(draft)
         if used:
             draft["extensions"] = used

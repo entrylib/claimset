@@ -26,7 +26,7 @@ DOC = {
     "claims": [
         {"id": "C1", "statement": "The [[D1:sMAPE term]] depends only on the ratio of the actual to the forecast.",
          "summary": "Only the ratio of the actual to the forecast matters, not their size.",
-         "support": [{"kind": "cited", "reference": "B1"}],
+         "support": [{"reference": "B1"}],
          "relations": [{"type": "extends", "reference": "B1", "note": "Huber (1964) defines M-estimators."},
                        {"type": "extends", "reference": "B2", "note": "Serfling (1980) gives the efficiency."},
                        {"type": "extends", "reference": "B2", "note": "Serfling again."}]},

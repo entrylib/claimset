@@ -1483,7 +1483,7 @@ A warning says what to change and is decided from the file alone. Warnings keep 
 25. A `secondary` `descriptive` claim with `empirical_quant`, `empirical_obs` or `simulation` support (a result, not a conclusion drawn from results) on which nothing rests: no claim depends on it or lists it in `assumptions`, no warrant names it as a premise, no open question concerns it, and it stands in no relation to another claim of the claimset (it neither `explains`, `qualifies`, `supports`, `contradicts` nor `refines` one, nor is the target of such a relation, §3.7). Keep it only if it states a loss, limit or null result of the study's own method; otherwise the result table of its evidence holds it (§3.3, *Secondary claims in converted claimsets*).
 26. A definition without `source` (a term of the study's own) is named in the statement of a `formal` claim and contains no mathematics (`$…$`): if it is the study's own method or model, give its defining equations (§3.2, *The study's own method or model*).
 27. A supporting or secondary claim that is not an assumption has no `about` (§3.3.5). Also: a slot of `about` holds text that equals, ignoring case, the `term` of a definition in the file: give the definition's ID instead.
-28. A definition is named in a claim's `about` and in no setup of the non-formal evidence that claim's support cites, although its kind is `method`, `intervention`, `population`, `data`, `design`, `variable`, `substance`, `organism`, `biological_material`, `entity` or `source` (a part of the study that the setup leaves out). A definition counts as named when the setup names it, names a group it is a member of, or names every member of it (§3.2, *Groups*).
+28. A definition is named in a claim's `about`, or in the `conditions` or `excludes` of its `scope`, and in no setup of the non-formal evidence that claim's support cites, although its kind is `method`, `intervention`, `population`, `data`, `design`, `variable`, `substance`, `organism`, `biological_material`, `entity` or `source` (a part of the study that the setup leaves out). A definition counts as named when the setup names it, names a group it is a member of, or names every member of it (§3.2, *Groups*).
 29. A native claimset has no `declarations`, or its declarations leave out `funding` or `competing_interests`: ask the guarantor and record what they declare (an empty funding list and "None declared." are declarations).
 30. A `data_plot` figure that shows no observation (no `shows`, and no observation read from it); a `specimen` from which no observation is read (`read_from`); or a result whose `variable` or a table column whose variable is text equal, ignoring case, to the `term` of a definition in the file (give the ID).
 31. A converted claimset lies in a `claimset/` folder and its file is not named `<name>.claimset.json` with the name made from its source's identifier (packaging specification §1). The message gives the name.
@@ -1608,14 +1608,7 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
     "contribution_record": "complete"
   },
   "contributors": [
-    {
-      "id": "P1", "type": "agent", "name": "Example research agent", "positions": ["author"],
-      "models": [{"model": "M1", "role": "sole"}],
-      "credit_roles": ["formal_analysis", "software", "writing_original_draft"],
-      "ai_tasks": [{"task": "analysis", "extent": "full"}, {"task": "writing", "extent": "full"}, {"task": "json_preparation", "extent": "full"}],
-      "tools": ["code_execution", "file_access"],
-      "record_source": "harness"
-    },
+    {"id": "P1", "type": "agent", "name": "Example research agent", "positions": ["author"], "models": [{"model": "M1", "role": "sole"}], "credit_roles": ["formal_analysis", "software", "writing_original_draft"], "ai_tasks": [{"task": "analysis", "extent": "full"}, {"task": "writing", "extent": "full"}, {"task": "json_preparation", "extent": "full"}], "tools": ["code_execution", "file_access"], "record_source": "harness"},
     {"id": "P2", "type": "human", "name": "A. Researcher", "orcid": "0000-0000-0000-0000", "positions": ["supervisor", "guarantor"], "credit_roles": ["conceptualization", "supervision"]}
   ],
   "models": [
@@ -1624,39 +1617,17 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
   "definitions": [
     {"id": "D1", "term": "forecast skill", "kind": "variable", "definition": "Relative reduction in mean absolute scaled error against a seasonal naive benchmark, averaged over series and horizons."},
     {"id": "D2", "term": "method M", "kind": "method", "definition": "The forecasting method studied here, as implemented in version 1.0 of the code."},
-    {"id": "D3", "term": "seasonal naive method", "kind": "method", "definition": "Forecasts each month by the value of the same month one year earlier."},
+    {"id": "D3", "term": "seasonal naive method", "kind": "method", "definition": "Forecasts each month by the value of the same month one year earlier.", "source": "B1"},
     {"id": "D4", "term": "UK monthly retail sales", "kind": "data", "definition": "1,200 monthly sales series of one UK retailer's store network, 2010-2024, each with at least 36 observations."},
     {"id": "D5", "term": "rolling-origin evaluation", "kind": "design", "definition": "Rolling origin with forecasts for horizons 1 to 12 months from each origin."}
   ],
   "claims": [
-    {
-      "id": "C1", "statement": "Monthly retail sales series exhibit annual seasonality.",
-      "type": "descriptive",
-      "support": [{"kind": "assumption"}],
-      "assumption_category": "data", "check": "unchecked",
-      "provenance": "author_stated"
-    },
-    {
-      "id": "C3", "statement": "Forecast errors of method M are independent across series.",
-      "type": "descriptive",
-      "support": [{"kind": "assumption"}],
-      "assumption_category": "statistical", "check": "unchecked",
-      "provenance": "author_stated"
-    },
-    {
-      "id": "C2",
-      "statement": "[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].",
-      "about": {"subject": "D2", "relation": "improves", "object": "D1", "comparator": "D3", "conditions": ["D4"]},
-      "type": "descriptive", "novelty": "no_prior_found",
-      "scope": {"conditions": ["horizons of 1 to 12 months"]},
-      "support": [{"kind": "empirical_quant", "evidence": "E1", "artefacts": ["A2"]}],
-      "assumptions": ["C1", "C3"],
-      "assessments": [{"by": "author", "strength": "moderate", "rationale": "Exploratory: a single benchmark collection, no external replication."}],
-      "provenance": "author_stated"
-    }
+    {"id": "C1", "statement": "Monthly retail sales series exhibit annual seasonality.", "type": "descriptive", "support": [{"kind": "assumption"}], "assumption_category": "data", "check": "unchecked"},
+    {"id": "C3", "statement": "Forecast errors of method M are independent across series.", "type": "descriptive", "support": [{"kind": "assumption"}], "assumption_category": "statistical", "check": "unchecked"},
+    {"id": "C2", "statement": "[[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].", "about": {"subject": "D2", "relation": "improves", "object": "D1", "comparator": "D3"}, "type": "descriptive", "novelty": "no_prior_found", "scope": {"conditions": ["D4", "horizons of 1 to 12 months"]}, "support": [{"evidence": "E1", "artefacts": ["A2"]}], "assumptions": ["C1", "C3"], "strength": {"level": "moderate", "rationale": "Exploratory: a single benchmark collection, no external replication."}}
   ],
   "evidence": [
-    {"id": "E1", "profile": "quant", "description": "Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.", "setup": {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]}, "design": "benchmark", "n": 1200, "data_origin": "secondary", "artefacts": ["A1"], "availability": {"level": "public"}, "results": [{"id": "R1", "variable": "mean relative MASE reduction", "value": 0.08, "interval": {"level": 0.95, "lower": 0.05, "upper": 0.11, "kind": "confidence"}}]}
+    {"id": "E1", "profile": "quant", "description": "Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.", "setup": {"studied": ["D2", "D3"], "cases": ["D4"], "procedure": ["D5"], "lens": ["D1"]}, "design": "benchmark", "n": 1200, "data_origin": "secondary", "artefacts": ["A1"], "availability": {"level": "public"}, "tables": [{"id": "T1", "description": "Mean relative MASE reduction of method M against the seasonal naive method over the 1,200 series and horizons 1 to 12, with its 95% confidence interval.", "row_labels": [], "columns": [{"variable": "mean relative MASE reduction", "interval": {"kind": "confidence", "level": 0.95}}, {"variable": "mean relative MASE reduction", "field": "interval.lower"}, {"variable": "mean relative MASE reduction", "field": "interval.upper"}], "rows": [{"id": "r1", "label": [], "values": [0.08, 0.05, 0.11]}]}]}
   ],
   "warrants": [],
   "limitations": [
@@ -1665,6 +1636,9 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
   "artefacts": [
     {"id": "A1", "kind": "code", "uri": "https://example.org/repo", "version": "v1.0", "licence": "MIT", "availability": {"level": "public"}},
     {"id": "A2", "kind": "table", "uri": "https://example.org/repo/results.csv", "version": "sha256:0000", "licence": "CC-BY-4.0", "availability": {"level": "public"}, "description": "Mean relative MASE reduction of method M by forecast horizon, 1 to 12 months."}
+  ],
+  "references": [
+    {"id": "B1", "target": "10.1016/j.ijforecast.2006.03.001", "id_type": "doi"}
   ]
 }
 ```
@@ -1689,12 +1663,12 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
   "claims": [
     {"id": "C1", "role": "supporting", "verifiability": "not_applicable", "verifiability_flags": []},
     {"id": "C3", "role": "supporting", "verifiability": "not_applicable", "verifiability_flags": []},
-    {"id": "C2", "role": "principal", "planning": "exploratory", "limitations": ["L1"], "verifiability": "open", "verifiability_flags": []}
+    {"id": "C2", "role": "principal", "planning": "exploratory", "limitations": ["L1"], "verifiability": "open", "verifiability_flags": [], "support": [{"kind": "empirical_quant", "evidence": "E1"}]}
   ]
 }
 ```
 
-(Shown as a fragment; the published file is the full submission with these fields merged in. `role`, `planning` and `limitations` follow from `study.contributions`, the support and the limitations' `affects` (§2.2, *Derived values*); `origin` from the absence of `converted_from`; `weights` from the model's `weights_uri`.)
+(Shown as a fragment; the published file is the full submission with these fields merged in. `role`, `planning` and `limitations` follow from `study.contributions`, the support and the limitations' `affects` (§2.2, *Derived values*); `origin` from the absence of `converted_from`; `weights` from the model's `weights_uri`; the `kind` of C2's support entry from the profile of the evidence it points to (§4).)
 
 ## Appendix C: converted claimset (study, entry, contributors and one claim, published form)
 
@@ -1735,7 +1709,7 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
       "type": "associational", "role": "supporting", "novelty": "no_prior_found",
       "support": [{"kind": "unstated"}],
       "verifiability": "unverifiable", "verifiability_flags": ["unstated_support"],
-      "source_spans": ["sec2:p4"], "provenance": "extracted"
+      "source_spans": ["sec2:p4"]
     }
   ]
 }
@@ -1763,20 +1737,20 @@ An invented interview study, to show the frame of §3.4 and `about` (§3.3.5) ou
     {
       "id": "C1",
       "statement": "[[D2:Rural transition nurses]] at the [[D3:two Welsh rural hospitals]] describe the [[D1:transition to rural practice]] as a [[D7:loss of clinical identity]].",
-      "about": {"subject": "D1", "relation": "is described as", "object": "D7", "comparator": null, "conditions": ["D2", "D3"]},
+      "about": {"subject": "D1", "relation": "is described as", "object": "D7", "comparator": null},
+      "scope": {"conditions": ["D2", "D3"]},
       "type": "interpretive", "novelty": "no_prior_found",
-      "support": [{"kind": "empirical_qual", "evidence": "E1"}],
-      "warrant": "W1", "depends_on": ["C2"],
-      "provenance": "author_stated"
+      "support": [{"evidence": "E1"}],
+      "warrant": "W1", "depends_on": ["C2"]
     },
     {
       "id": "C2",
       "statement": "[[D2:Rural transition nurses]] report a [[D8:generalist expectation]] at the [[D3:two Welsh rural hospitals]].",
-      "about": {"subject": "D2", "relation": "report", "object": "D8", "comparator": null, "conditions": ["D3"]},
+      "about": {"subject": "D2", "relation": "report", "object": "D8", "comparator": null},
+      "scope": {"conditions": ["D3"]},
       "type": "interpretive", "novelty": "no_prior_found",
-      "support": [{"kind": "empirical_qual", "evidence": "E1"}],
-      "warrant": "W2",
-      "provenance": "author_stated"
+      "support": [{"evidence": "E1"}],
+      "warrant": "W2"
     }
   ],
   "evidence": [
@@ -1786,8 +1760,12 @@ An invented interview study, to show the frame of §3.4 and `about` (§3.3.5) ou
       "setup": {"studied": ["D1"], "cases": ["D2"], "procedure": ["D4", "D5"], "lens": ["D6"], "context": ["D3"]},
       "results": [
         {"id": "R1", "variable": "D7", "conditions": {"participant": "P07", "D3": "Hospital B"},
-         "value": {"text": "I used to be the stroke nurse. Here I am just a nurse, and people ask me for everything.", "locator": "transcript P07, lines 112-114"}},
-        {"id": "R2", "variable": "participants whose accounts show the theme", "conditions": {"theme": "D7"}, "value": 14, "n": 18}
+         "value": {"text": "I used to be the stroke nurse. Here I am just a nurse, and people ask me for everything.", "locator": "transcript P07, lines 112-114"}}
+      ],
+      "tables": [
+        {"id": "T1", "description": "Participants whose accounts show each theme, of the 18 interviewed.", "row_labels": ["theme"],
+         "columns": [{"variable": "participants whose accounts show the theme"}, {"variable": "participants whose accounts show the theme", "field": "n"}],
+         "rows": [{"id": "r1", "label": ["D7"], "values": [14, 18]}, {"id": "r2", "label": ["D8"], "values": [16, 18]}]}
       ],
       "data_sources": ["interview"], "n_participants_or_cases": 18, "sampling": "purposive", "analytic_approach": "thematic",
       "data_origin": "primary",

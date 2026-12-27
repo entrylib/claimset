@@ -19,7 +19,7 @@ from claimset.validate import SCHEMA_VERSION, schema_version_tuple, validate
 
 from test_lab import LabCase, TestCli
 from test_lab_decision import FREQ, SCRIPT
-from test_compat import example
+from shapes import example
 
 FORMAL = {"framework": "formal", "supported": "The proof is complete and an independent checker confirms it.",
           "not_supported": "A counterexample that no correction of the proof removes."}

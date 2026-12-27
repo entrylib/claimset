@@ -39,8 +39,8 @@ def with_choice(**fields):
     d = copy.deepcopy(BASE)
     d.setdefault("references", []).append({"id": "B90", "target": "10.1198/jasa.2011.r10138", "id_type": "doi"})
     claim = {"id": "C90", "statement": "Point forecasts of the median are evaluated with absolute error.",
-             "type": "prescriptive", "support": [{"kind": "cited", "reference": "B90", "locator": "Section 5"}],
-             "provenance": "author_stated", "novelty": "synthesis",
+             "type": "prescriptive", "support": [{"reference": "B90", "locator": "Section 5"}],
+             "novelty": "synthesis",
              "alternatives": [{"option": "squared error", "reason": "it is consistent for the mean, not the median"}]}
     claim.update(fields)
     d["claims"].append({k: v for k, v in claim.items() if v is not None})
@@ -181,7 +181,7 @@ class TestLab(LabCase):
         self.assertEqual(d["extensions"]["review"], "0.3")
         gneiting = next(r["id"] for r in d["references"] if r["target"] == "10.1198/jasa.2011.r10138")
         hyndman = next(r["id"] for r in d["references"] if r["target"] == "10.1016/j.ijforecast.2006.03.001")
-        cited = [s for s in claim["support"] if s["kind"] == "cited"]
+        cited = [s for s in claim["support"] if "reference" in s]
         self.assertEqual([s["reference"] for s in cited], [gneiting])          # once: the basis and the extract
         self.assertEqual(cited[0]["ext"]["review"]["extracts"][0]["lab_event"], xt)
         contested = review_contested_by(d, claim)

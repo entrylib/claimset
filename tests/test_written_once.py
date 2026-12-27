@@ -19,7 +19,7 @@ from claimset.migrate import migrate  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
 EXAMPLES = ROOT / "examples"
-COMPAT = ROOT / "tests" / "compat"
+COMPAT = ROOT / "tests" / "legacy"
 
 
 def load(name, version=None):
@@ -51,13 +51,13 @@ class TestPlatformAssigned(unittest.TestCase):
                              ("verifiability_flags", [])):
             bad = copy.deepcopy(d)
             claim(bad, "C2")[field] = value
-            self.assertEqual(where(bad, "24"), [f"claims:C2.{field}"], field)
+            self.assertEqual(where(bad, "137"), [f"claims:C2.{field}"], field)
         bad = copy.deepcopy(d)
         bad["study"]["origin"] = "native"
-        self.assertEqual(where(bad, "24"), ["study.origin"])
+        self.assertEqual(where(bad, "137"), ["study.origin"])
         bad = copy.deepcopy(d)
         bad["models"][0]["weights"] = "api_only"
-        self.assertEqual(where(bad, "24"), ["models:M1.weights"])
+        self.assertEqual(where(bad, "137"), ["models:M1.weights"])
 
     def test_a_novelty_the_relations_give(self):
         d = load("submission-native.json")
@@ -67,9 +67,9 @@ class TestPlatformAssigned(unittest.TestCase):
         self.assertEqual(rules(d), [])
         self.assertEqual(V.claim_novelty(d, c), "replication")
         c["novelty"] = "replication"
-        self.assertEqual(where(d, "24"), ["claims:C2.novelty"])
+        self.assertEqual(where(d, "137"), ["claims:C2.novelty"])
         c["novelty"] = "no_prior_found"                         # the author's label is the relation's to give
-        self.assertEqual(where(d, "24"), ["claims:C2.novelty"])
+        self.assertEqual(where(d, "137"), ["claims:C2.novelty"])
         c["relations"][0]["type"] = "addresses"                 # the closest work: the label is the author's
         self.assertEqual(rules(d), [])
         self.assertEqual(V.claim_novelty(d, c), "no_prior_found")
@@ -184,13 +184,6 @@ class TestEarlierVersions(unittest.TestCase):
         self.assertEqual(V.exploration_counts(d), d["study"]["exploration"])
         self.assertEqual(V.with_derived_values(d), d)            # an earlier file is copied as it is
 
-    def test_corrections_of_earlier_files(self):
-        d = load("submission-native.json", "0.47")
-        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1/x", "corrections": [
-            {"kind": "correction", "field": "C2.statement", "where": "p2", "printed": "a", "recorded": "b",
-             "reason": "r"}]}
-        self.assertEqual([x["against"] for x in V.corrections(d)], ["published"])
-
     def test_a_figure_s_data(self):
         self.assertEqual(V.figure_data({"underlying_data": "A3", "shows": ["A4"]}), ["A3", "A4"])
         self.assertEqual(V.figure_data({"shows": ["A4", "E1.R1"]}), ["A4"])
@@ -248,10 +241,11 @@ class TestRule120(unittest.TestCase):
         d = load("submission-native.json")
         d["definitions"][0]["unit"] = "1"
         did = d["definitions"][0]["id"]
-        d["evidence"][0]["results"].append({"id": "R9", "variable": did, "value": 0.5})
+        d["evidence"][0].setdefault("results", []).append(       # an entry no table holds: an excerpt
+            {"id": "R9", "variable": did, "value": {"text": "about a half", "locator": "p. 3"}})
         self.assertEqual(rules(d), [])
         d["evidence"][0]["results"][-1]["unit"] = "1"
-        self.assertEqual(where(d, "120"), ["evidence:E1.results[1].unit"])
+        self.assertEqual(where(d, "120"), ["evidence:E1.results[0].unit"])
         d["evidence"][0]["results"][-1]["unit"] = "%"
         self.assertNotIn("120", rules(d))
         self.assertIn("W72", {w["rule"] for w in validate(d).warnings})
@@ -273,7 +267,7 @@ class TestRules3And6(unittest.TestCase):
         d["warrants"] = [{"id": "W1", "text": "Shortages and overstock both cost money.", "reasoning": "deductive"}]
         d["claims"].append({"id": "C9", "statement": "Accurate forecasts lower the cost of stock.",
                             "type": "descriptive", "novelty": "not_applicable",
-                            "support": [{"kind": "argument", "warrant": "W1"}], "provenance": "author_stated"})
+                            "support": [{"warrant": "W1"}]})
         self.assertNotIn("6", rules(d))
         claim(d, "C9")["warrant"] = "W1"
         self.assertEqual(where(d, "6"), ["claims:C9.warrant"])
@@ -283,14 +277,6 @@ class TestRules3And6(unittest.TestCase):
 class TestMigrate(unittest.TestCase):
     """`claimset migrate` moves a file of v0.47 to v0.48: what agrees with what is derived is removed, and every
     value that disagrees is listed for the writer to decide."""
-
-    def test_the_v047_examples_migrate_cleanly(self):
-        for name in ("submission-native.json", "submission-from-lab.json", "submission-registered.json",
-                     "submission-observation.json", "submission-linguistics.json"):
-            out, done, todo = migrate(load(name, "0.47"))
-            self.assertEqual(out["schema_version"], V.SCHEMA_VERSION)
-            self.assertEqual([e for e in validate(out).errors], [], name)
-            self.assertEqual([t for t in todo if not t.startswith("study.highlights")], [], name)
 
     def conflicts(self, change):
         d = load("submission-from-lab.json", "0.47")
@@ -342,16 +328,6 @@ class TestMigrate(unittest.TestCase):
         out, done, todo = migrate(d)
         self.assertIn(other, next(x for x in out["limitations"] if x["id"] == lim["id"])["affects"])
         self.assertFalse(any("limitations" in c for c in out["claims"]))
-
-    def test_corrections_move_to_one_list(self):
-        d = load("submission-native.json", "0.47")
-        d["study"]["published_as"] = {"id_type": "doi", "id": "10.1/x", "corrections": [
-            {"kind": "correction", "field": "C2.statement", "where": "p2", "printed": "a", "recorded": "b",
-             "reason": "r"}]}
-        out, done, todo = migrate(d)
-        self.assertNotIn("corrections", out["study"]["published_as"])
-        self.assertEqual(out["study"]["corrections"][0]["printed"], "a")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -59,8 +59,7 @@ class TestSummaryAndNames(unittest.TestCase):
         d = named(copy.deepcopy(EXAMPLE))
         d["claims"].append({"id": "C99", "statement": "The series are independent.", "type": "formal",
                             "role": "supporting", "support": [{"kind": "assumption"}],
-                            "assumption_category": "theorem_condition", "check": "untestable",
-                            "provenance": "author_stated"})
+                            "assumption_category": "theorem_condition", "check": "untestable"})
         self.assertNotIn("W61", rules(d))
 
     def test_an_empty_name_is_still_an_error(self):

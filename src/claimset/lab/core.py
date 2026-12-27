@@ -124,7 +124,9 @@ ENUM = {
     "basis": _C["basis"],
 }
 SETUP_ROLES = _claimset.SETUP_ROLES
-ABOUT_SLOTS = _claimset.ABOUT_SLOTS
+#: The slots of a hypothesis's atom (§5.4): the claimset's (claimset §3.3.5), and `conditions`, what narrows the
+#: hypothesis, which export writes into the claim's scope (claimset §3.3.2).
+ABOUT_SLOTS = _claimset.ABOUT_SLOTS + ("conditions",)
 #: Kinds of the parts a plan's setup should name when a hypothesis it tests is about them (§5.7.6).
 SETUP_PART_KINDS = _claimset.SETUP_PART_KINDS | {"measure"}
 #: Term kinds of lab record v0.12 and their names since v0.13.

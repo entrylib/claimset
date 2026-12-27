@@ -14,6 +14,9 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 
 from claimset.render import render  # noqa: E402
 from claimset.validate import ENUM, validate  # noqa: E402
+from shapes import entries_allowed  # noqa: E402
+
+validate = entries_allowed(validate)          # these tests write observations as result entries
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 

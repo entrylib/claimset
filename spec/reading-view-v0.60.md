@@ -60,14 +60,16 @@ C1 [data; unchecked] Monthly retail sales series exhibit annual seasonality.
 C3 [statistical; unchecked] Forecast errors of method M are independent across series.
 
 CLAIMS
-C2 [exploratory; descriptive; principal; support: empirical_quant E1 artefacts A2; assumes C1, C3; limitations L1; strength moderate (author)]
+C2 [exploratory; descriptive; principal; support: empirical_quant E1 artefacts A2; assumes C1, C3; limitations L1; strength moderate]
   [[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].
-  scope: conditions: horizons of 1 to 12 months
+  scope: D4; horizons of 1 to 12 months
 
 EVIDENCE
 E1 [quant; design benchmark; data_origin secondary; n 1200] Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.
   setup: studied D2, D3; cases D4; procedure D5; lens D1
-  E1.R1 mean relative MASE reduction = 0.08 95% confidence interval 0.05 to 0.11
+  E1.T1 Mean relative MASE reduction of method M against the seasonal naive method over the 1,200 series and horizons 1 to 12, with its 95% confidence interval.
+  | row | mean relative MASE reduction | mean relative MASE reduction, 95% confidence interval, lower | mean relative MASE reduction, 95% confidence interval, upper |
+  | r1 | 0.08 | 0.05 | 0.11 |
 
 LIMITATIONS
 L1 [sampling; affects C2; reduces_transferability; mitigation none] All 1,200 series come from one retailer's store network.
@@ -110,11 +112,11 @@ ARTEFACTS
 A5 [software, version 3.2.0] The smooth R package, used for every estimate.
 ```
 
-An evidence object with results and a table that name definitions by identifier reads like this, abbreviated:
+An evidence object with a result entry (a range, which no table holds) and tables that name definitions by identifier reads like this, abbreviated:
 
 ```text
 E2 [quant; design benchmark; data_origin secondary] Forecast accuracy of CES and the benchmarks on the M1, M3 and tourism data.
-  E2.R1 D16 = 523.034 {D7: D17, series: M1 series 47}
+  E2.R1 D16 = 480 to 560 {D7: D17, series: M1 series 47}
   key: D16 MSIS; D7 method; D17 CES
   E2.T1 Accuracy of each method, mean and median over the series.
   | row | D7 | D14 (mean) | D15 (mean) | D16 (mean) | D14 (median) |

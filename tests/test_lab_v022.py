@@ -114,7 +114,7 @@ class TestEstimationPlans(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None, "conditions": []}
+        c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None}
         c["scope"] = {"conditions": ["monthly series"]}
         draft["study"]["contributions"] = [c["id"]]
         self.assertEqual(validate(draft).errors, [])

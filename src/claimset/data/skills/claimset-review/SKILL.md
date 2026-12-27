@@ -5,11 +5,11 @@ description: Review a published Claimset paper as the platform's reviewer, or as
 
 # Reviewing a claimset
 
-These are the instructions the Claimset platform's reviewer follows; they are public so that every author knows how their claimset is reviewed and can review it the same way before submitting. Every review names the version of these instructions it followed (`reviewer.prompt`: version, public URI, hash). The rules are in `references/revision-v0.8.md` (reviews, comments, tests, verdicts, scores) and `references/spec-v0.51.md` (the claimset format).
+These are the instructions the Claimset platform's reviewer follows; they are public so that every author knows how their claimset is reviewed and can review it the same way before submitting. Every review names the version of these instructions it followed (`reviewer.prompt`: version, public URI, hash). The rules are in the revision specification (`claimset spec --revision`: reviews, comments, tests, verdicts, scores) and the claimset specification (`claimset spec`: the format).
 
 A review never changes a claimset and never decides whether it is published. It finds what is wrong or unsupported, says for each problem what evidence would settle it, and scores each claim on those grounds. The author may answer with a revised version; the next review judges the answers by the tests written now.
 
-**The tool.** Use `claimset` if it is installed (`claimset --help` works; check the skill with `claimset skill check`). Otherwise use the copy bundled with this skill: `python3 <this skill>/scripts/claimset`. Below, `claimset` stands for whichever you use.
+**The tool.** The skills use the installed `claimset` package (`pip install claimset`; Python 3.10+) and bundle no copy of it. Check that this skill matches it with `claimset skill check`; if it does not, update the package (`pip install -U claimset`) and then the skills (`claimset skill install`), in that order, so that the skills never describe a newer tool than the one installed.
 
 ## Rules you never break
 

@@ -31,14 +31,6 @@ class TestRule110(unittest.TestCase):
     def principal(self, d):
         return next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
 
-    def test_a_principal_claim_states_its_planning(self):
-        d = self.doc()
-        self.assertEqual(rules(validate(d)), [])
-        self.assertEqual(_cv.claim_planning(d, self.principal(d)), "exploratory")   # v0.48: always derived
-        d = v047(d)
-        del self.principal(d)["planning"]
-        self.assertEqual(rules(validate(d)), ["110"])
-
     def test_a_claim_that_is_not_principal_need_not(self):
         d = v047(self.doc())
         c = self.principal(d)
@@ -83,14 +75,6 @@ class TestRule112(unittest.TestCase):
                            ({"lab_plan": "PL3", "runs": 2}, anchored)):                  # not a field of it
             d, _ = self.doc(bad, **extra)
             self.assertEqual(rules(validate(planned(d))), ["112"], bad)
-
-    def test_only_an_exploratory_claim_names_an_exploration(self):
-        d, c = self.doc({"lab_plan": "PL3"}, planned_at="2026-11-20T10:00:00Z", planned_at_anchor="git_remote")
-        d = v047(d)                     # from v0.48 the planning follows from the claim's test or estimate
-        c = next(x for x in d["claims"] if x["id"] == c["id"])
-        c["planning"] = "planned_estimate"
-        self.assertIn("112", rules(validate(planned(d))))
-
 
 class TestReadingView(unittest.TestCase):
     def test_the_planning_comes_first_in_words(self):

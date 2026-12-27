@@ -65,7 +65,7 @@ class TestCite(ExportCase):
         self.assertEqual(draft["cited_claims"], [{"target": CLAIM, **WORDS_C}])
         c = self.claim(out, self.h)
         self.assertIn(CLAIM, c["depends_on"])
-        self.assertEqual([s["kind"] for s in c["support"]], ["argument"])
+        self.assertEqual([sorted(s) for s in c["support"]], [["warrant"]])     # an argument: its warrant says so
         self.assertNotIn(sr, out["mapping"].values())          # cited, not data: no artefact, no reference
         errors = [e for e in validate(draft).errors if e["rule"] not in ("16", "19")]
         self.assertFalse([e for e in errors if e["rule"] in ("122", "123", "124", "125")], errors)

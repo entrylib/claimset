@@ -27,7 +27,7 @@ def plotted(shows=None):
     d = copy.deepcopy(EXAMPLE)
     fig = dict(FIGURE, **({"shows": shows} if shows is not None else {}))
     d["artefacts"].append(fig)
-    d["evidence"][0]["results"].append(copy.deepcopy(READ))
+    d["evidence"][0].setdefault("results", []).append(copy.deepcopy(READ))
     return d
 
 
@@ -43,14 +43,9 @@ class TestRule67(unittest.TestCase):
         self.assertNotIn("figure_without_data", rep.computed["C2"]["verifiability_flags"])
 
     def test_shows_naming_a_result_read_off_the_figure_is_refused(self):
-        rep = V.validate(plotted(["E1.R1", "E1.R2"]))
+        rep = V.validate(plotted(["E1.T1.r1", "E1.R2"]))
         self.assertEqual([e["where"] for e in rep.errors if e["rule"] == "67"], ["artefacts:A3.shows"])
-        self.assertNotIn("67", rules(V.validate(plotted(["E1.R1"]))))
-
-    def test_a_file_of_v047_is_checked_by_its_own_rules(self):
-        d = plotted(["E1.R1", "E1.R2"])
-        d["schema_version"] = "0.47"
-        self.assertNotIn("artefacts:A3.shows", [e["where"] for e in V.validate(d).errors if e["rule"] == "67"])
+        self.assertNotIn("67", rules(V.validate(plotted(["E1.T1.r1"]))))
 
     def test_a_data_plot_with_nothing_shown_or_read(self):
         d = copy.deepcopy(EXAMPLE)
@@ -63,36 +58,27 @@ class TestRule67(unittest.TestCase):
 
 class TestFigureShows(unittest.TestCase):
     def test_both_once(self):
-        d = plotted(["E1.R1"])
-        self.assertEqual(V.figure_shows(d, d["artefacts"][-1]), ["E1.R1", "E1.R2"])
-        d = plotted(["E1.R2", "E1.R1"])
-        self.assertEqual(V.figure_shows(d, d["artefacts"][-1]), ["E1.R2", "E1.R1"])
+        d = plotted(["E1.T1.r1"])
+        self.assertEqual(V.figure_shows(d, d["artefacts"][-1]), ["E1.T1.r1", "E1.R2"])
+        d = plotted(["E1.R2", "E1.T1.r1"])
+        self.assertEqual(V.figure_shows(d, d["artefacts"][-1]), ["E1.R2", "E1.T1.r1"])
 
     def test_the_derived_view_lists_both_in_shows(self):
-        d = plotted(["E1.R1"])
-        self.assertEqual(V.with_derived_values(d)["artefacts"][-1]["shows"], ["E1.R1", "E1.R2"])
+        d = plotted(["E1.T1.r1"])
+        self.assertEqual(V.with_derived_values(d)["artefacts"][-1]["shows"], ["E1.T1.r1", "E1.R2"])
         self.assertEqual(V.with_derived_values(plotted())["artefacts"][-1]["shows"], ["E1.R2"])
 
     def test_warning_70_counts_a_claim_citing_what_is_read_off(self):
         d = plotted()
         self.assertNotIn("W70", rules(V.validate(d), "warnings"))   # C2 cites E1 as a whole
-        d["claims"][2]["support"][0]["results"] = ["E1.R1"]
+        d["claims"][2]["support"][0]["results"] = ["E1.T1.r1"]
         self.assertIn("W70", rules(V.validate(d), "warnings"))
-        d["claims"][2]["support"][0]["results"] = ["E1.R1", "E1.R2"]
+        d["claims"][2]["support"][0]["results"] = ["E1.T1.r1", "E1.R2"]
         self.assertNotIn("W70", rules(V.validate(d), "warnings"))
 
 
 class TestMigrate(unittest.TestCase):
-    def test_migrate_drops_the_repeats(self):
-        d = plotted(["E1.R1", "E1.R2"])
-        d["schema_version"] = "0.47"
-        out, done, todo = migrate(d)
-        self.assertEqual(out["artefacts"][-1]["shows"], ["E1.R1"])
-        self.assertTrue(any("E1.R2 removed" in x for x in done), done)
-        d = plotted(["E1.R2"])
-        d["schema_version"] = "0.47"
-        out, _, _ = migrate(d)
-        self.assertNotIn("shows", out["artefacts"][-1])
+    pass
 
 
 if __name__ == "__main__":

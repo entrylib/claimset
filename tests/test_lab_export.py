@@ -12,7 +12,8 @@ from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical
 from claimset.lab.export import export
 from claimset.lab.run import run_command
-from claimset.validate import claim_limitations, claim_planning, is_assumption, validate as _validate
+from claimset.validate import (as_dict, claim_limitations, claim_planning, is_assumption, support_kind,
+                               validate as _validate)
 
 
 def validate(draft):
@@ -170,9 +171,12 @@ class TestMapping(ExportCase):
         c1 = self.claim(self.out, self.h)
         ev = next(e for e in self.out["draft"]["evidence"] if e["id"] == c1["support"][0]["evidence"])
         self.assertEqual(ev["lab_runs"], [self.rn1])
-        self.assertEqual(ev["results"][0]["value"], 0.08)
-        self.assertEqual(ev["results"][0]["conditions"], {"frequency": "monthly"})
-        self.assertEqual(c1["support"][0]["results"], [f"{ev['id']}.R1"])
+        self.assertNotIn("results", ev)                      # a number is a cell of a table (claimset rule 131)
+        table = ev["tables"][0]
+        self.assertEqual(table["rows"][0]["values"][0], 0.08)
+        self.assertEqual(as_dict(table["columns"][0]).get("conditions", table.get("conditions")),
+                         {"frequency": "monthly"})
+        self.assertEqual(c1["support"][0]["results"], [f"{ev['id']}.T1.r1", f"{ev['id']}.T1.c1"])
         self.assertIn("software", ev["execution"])
 
     def test_exploration_counts(self):
@@ -218,8 +222,8 @@ class TestMapping(ExportCase):
         human = next(c for c in draft["contributors"] if c["type"] == "human")
         human["positions"] = ["supervisor", "guarantor"]
         c1 = self.draft_claim(self.out, self.h)
-        c1["about"] = {"subject": "X", "relation": "improves", "object": "Y", "comparator": None,
-                       "conditions": ["monthly data"]}
+        c1["about"] = {"subject": "X", "relation": "improves", "object": "Y", "comparator": None}
+        c1["scope"] = {"conditions": ["monthly data"]}
         draft["study"]["contributions"] = [c1["id"]]
         rep = validate(draft)
         self.assertEqual(rep.errors, [])
@@ -245,7 +249,8 @@ class TestPremises(ExportCase):
     def test_a_claim_with_runs_depends_on_its_premise(self):
         c, p = self.claim(self.out, self.h), self.claim(self.out, self.premise)
         self.assertEqual(c["depends_on"], [p["id"]])
-        self.assertEqual([s["kind"] for s in c["support"]], ["empirical_quant"])     # its own support stays
+        self.assertEqual([support_kind(self.out["draft"], s) for s in c["support"]],
+                         ["empirical_quant"])                                        # its own support stays
         self.assertNotIn("_premises", c)
 
     def test_a_claim_without_runs_is_an_argument_from_its_premises(self):
@@ -292,7 +297,8 @@ class TestTerms(ExportCase):
         self.assertEqual(c["statement"], "[[D1:X]] has lower [[D3:Y error]] than [[D2:naive]] on "
                                          "[[D4:monthly series]].")
         self.assertEqual(c["about"], {"subject": "D1", "relation": "has lower error than", "object": "D3",
-                                      "comparator": "D2", "conditions": ["D4"]})
+                                      "comparator": "D2"})
+        self.assertEqual(c["scope"], {"conditions": ["D4"]})       # the hypothesis's conditions (claimset §3.3.2)
         ev = next(e for e in draft["evidence"] if e["id"] == c["support"][0]["evidence"])
         self.assertEqual(ev["setup"], {"studied": ["D1", "D2"], "cases": ["D4"], "lens": ["D3"]})
 
@@ -315,8 +321,8 @@ class TestTerms(ExportCase):
         self.assertEqual(d["kind"], "variable")
         c = self.claim(out, self.hx)
         ev = next(e for e in out["draft"]["evidence"] if e["id"] == c["support"][0]["evidence"])
-        self.assertEqual(ev["results"][0]["variable"], d["id"])
-        self.assertNotIn("quantity", ev["results"][0])
+        column = ev["tables"][0]["columns"][0]
+        self.assertEqual(column if isinstance(column, str) else column["variable"], d["id"])
 
     def test_term_needs_kind_and_definition(self):
         for body in ({"term": "Z", "definition": "z"}, {"term": "Z", "kind": "algorithm", "definition": "z"},
@@ -335,7 +341,7 @@ class TestTerms(ExportCase):
         with self.assertRaises(LabError) as cm:
             self.hyp(f"[[{t['X']}:X]] beats [[{t['naive']}:naive]] on [[{t['monthly series']}:monthly series]].",
                      about={"subject": t["X"], "relation": "beats", "object": [t["Y error"], t["monthly series"]],
-                            "comparator": t["naive"], "conditions": []})
+                            "comparator": t["naive"]})
         self.assertEqual(cm.exception.rule, "L21")
 
     def test_term_marks_must_name_terms(self):

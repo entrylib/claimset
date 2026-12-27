@@ -1,4 +1,5 @@
-"""Bugs fixed in the validator of every version (current and frozen): a value of the wrong type is reported, never a
+"""Bugs fixed in the validator (until v0.51 in every version's, current and frozen; from v0.60 there is one): a
+value of the wrong type is reported, never a
 crash (rule 86 as the last resort), a percentage in a statement matches a value recorded in percent, names with
 digits are not numbers (warning 17), and warning 13 reads the assessment rationale (errata of 2026-11-12); a
 recommendation alone is not a sign of more than one claim (warning 22, erratum of 2026-11-13); a table ID that is a
@@ -23,12 +24,14 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset import validate as current  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 
-COMPAT = ROOT / "tests" / "compat"
-VERSIONS = sorted(p.name for p in COMPAT.iterdir() if p.is_dir())
+FILES = ROOT / "tests" / "files"
+#: The versions with a validator: the current one. Files of earlier versions are read, not checked
+#: (claimset.legacy, tests/test_legacy.py).
+VERSIONS = [current.SCHEMA_VERSION]
 
 
 def load(version, name="submission-native.json"):
-    return json.loads((COMPAT / version / name).read_text(encoding="utf-8"))
+    return json.loads((FILES / name).read_text(encoding="utf-8"))
 
 
 def rules(report):
@@ -79,6 +82,15 @@ class TestWrongTypes(unittest.TestCase):
             self.assertTrue(r.errors, v)
             self.assertNotIn("86", rules(r), v)
 
+    def test_a_model_id_that_is_a_list_in_a_published_file_is_reported_by_its_rule(self):
+        """A published file whose model's ID was a list stopped the check of the platform's values (rule 86); found
+        by tools/fuzz_types.py once it checked published files as published (v0.60)."""
+        d = load(VERSIONS[-1], "published-native.json")
+        d["models"][0]["id"] = ["E1"]
+        found = rules(validate(d, published=True))
+        self.assertNotIn("86", found)
+        self.assertTrue(found)
+
     def test_rule_86_when_nothing_else_does(self):
         with mock.patch.object(current, "_validate", side_effect=TypeError("unhashable type: 'list'")):
             r = validate({})
@@ -94,11 +106,12 @@ class TestPercentages(unittest.TestCase):
                 c = principal(d)
                 e = d["evidence"][0]
                 e["results"] = [{"id": "R1", "variable": "D1", "value": value, "unit": "%" if value > 1 else "1"}]
-                c["support"] = [{"kind": "empirical_quant", "evidence": e["id"], "results": [f"{e['id']}.R1"]}]
+                c["support"] = [{"evidence": e["id"], "results": [f"{e['id']}.R1"]}]
                 c["statement"] = "[[D2:Method M]] improves [[D1:forecast skill]] by 76.7% over the [[D3:seasonal " \
                                  "naive method]] on the [[D4:UK monthly retail sales]]."
-                w = {x["rule"] for x in validate(d).warnings}
-                self.assertNotIn("W12", w, (v, value))
+                report = validate(d)
+                w = {x["rule"] for x in report.warnings}
+                self.assertNotIn("12", {x["rule"] for x in report.advice}, (v, value))
                 self.assertNotIn("W17", w, (v, value))
 
     def test_scientific_notation_is_read(self):
@@ -119,7 +132,9 @@ def principal(d):
 
 
 def warned(d, rule):
-    return [w for w in validate(d).warnings if w["rule"] == rule]
+    """The warnings of one rule ("W17"), or the advice of one ("22": claimset §10.15, never among the warnings)."""
+    report = validate(d)
+    return [w for w in (report.warnings if rule.startswith("W") else report.advice) if w["rule"] == rule]
 
 
 class TestNamesWithDigits(unittest.TestCase):
@@ -208,7 +223,7 @@ class TestRecommendationSign(unittest.TestCase):
         d = load(v)
         c = principal(d)
         c["statement"] = text
-        return [w for w in warned(d, "W22") if w["where"].endswith(f"{c['id']}.statement")]
+        return [w for w in warned(d, "22") if w["where"].endswith(f"{c['id']}.statement")]
 
     def test_a_recommendation_alone_is_one_claim(self):
         for v in VERSIONS:
@@ -243,7 +258,7 @@ class TestManyTableRows(unittest.TestCase):
     def tabled(self, v, missing=False):
         d = load(v)
         s = next(s for c in d["claims"] for s in c.get("support") or []
-                 if s.get("kind") in ("empirical_quant", "empirical_qual") and s.get("evidence"))
+                 if current.support_kind(d, s) in ("empirical_quant", "empirical_qual"))
         e = next(e for e in d["evidence"] if e["id"] == s["evidence"])
         e["tables"] = [{"id": "T1", "description": "Many rows.", "row_labels": ["case"], "columns": ["value"],
                         "rows": [{"id": f"r{i}", "label": [f"case {i}"], "values": [i]}
@@ -285,7 +300,8 @@ class TestSubfieldInTheSkillsCopy(unittest.TestCase):
     def test_every_version_with_a_subfield_validates_in_the_skill(self):
         import subprocess
         import tempfile
-        script = ROOT / "skills" / "claimset-submit" / "scripts" / "validate.py"
+        # the skills bundle no copy of the validator any more (v0.60): the package's command is checked
+        script = ROOT / "src" / "claimset" / "validate.py"
         for v in VERSIONS:
             if tuple(map(int, v.split("."))) < (0, 44):
                 continue

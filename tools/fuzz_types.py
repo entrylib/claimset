@@ -1,12 +1,12 @@
 """Find places where the validator fails on a value of the wrong type instead of reporting it.
 
-Every field of every file in tests/compat/ (all versions) is replaced, one at a time, by a list, an object, a number,
+Every field of every file in tests/files/ (the current version) is replaced, one at a time, by a list, an object, a number,
 null, an empty string or a boolean, and the file is validated. A crash, or a rule-86 report (the validator's last
 resort when it stops on a type it did not expect), is a bug: the rule of that field should report it. Prints one line
 per place in the code, with the first input that reached it, and exits 1 if there is any.
 
-    python3 tools/fuzz_types.py            # all versions; takes a few minutes
-    python3 tools/fuzz_types.py 0.39       # one version
+    python3 tools/fuzz_types.py                          # every file; takes a minute or two
+    python3 tools/fuzz_types.py submission-native.json   # one file
 """
 
 import copy
@@ -41,17 +41,17 @@ def put(d, p, v):
     d[p[-1]] = v
 
 
-def main(versions):
+def main(names):
     found = {}
-    for f in sorted(p for v in versions for p in (ROOT / "tests" / "compat" / v).glob("*.json")):
+    for f in sorted(p for p in (ROOT / "tests" / "files").glob("*.json") if not names or p.name in names):
         base = json.loads(f.read_text(encoding="utf-8"))
-        where = f"{f.parent.name}/{f.name}"
+        where = f.name
         for p in list(paths(base))[1:]:
             for v in ODD:
                 d = copy.deepcopy(base)
                 put(d, p, v)
                 try:
-                    report = validate(d)
+                    report = validate(d, published=f.name.startswith("published-"))
                 except Exception as exc:                       # noqa: BLE001 - a crash is what we look for
                     tb = traceback.extract_tb(exc.__traceback__)[-1]
                     key = (Path(tb.filename).name, tb.lineno, tb.name, "crash")
@@ -69,5 +69,4 @@ def main(versions):
 
 
 if __name__ == "__main__":
-    vs = sys.argv[1:] or sorted(p.name for p in (ROOT / "tests" / "compat").iterdir() if p.is_dir())
-    sys.exit(main(vs))
+    sys.exit(main(sys.argv[1:]))

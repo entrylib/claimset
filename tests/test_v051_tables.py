@@ -47,8 +47,13 @@ INTERVAL = [{"variable": "D1", "interval": {"level": 0.95, "kind": "confidence"}
 
 
 class TestResultsInTables(unittest.TestCase):
-    def test_five_results_a_table_can_hold_are_allowed(self):
-        self.assertNotIn("131", rules(validate(doc_with([result(i) for i in range(1, 6)]))))
+    def test_a_result_a_table_can_hold_is_refused(self):
+        # a number, a category or a boolean is a cell of a table (v0.60); a single one is a table of one row
+        for value in (0.5, "majority", True):
+            r = validate(doc_with([result(1, value=value)]))
+            self.assertIn("131", rules(r), value)
+            self.assertIn("R1", next(e["message"] for e in r.errors if e["rule"] == "131"))
+        self.assertNotIn("131", rules(validate(doc_with(tables=[table(1)]))))
 
     def test_six_results_a_table_can_hold_are_refused(self):
         r = validate(doc_with([result(i) for i in range(1, 7)]))
@@ -62,7 +67,8 @@ class TestResultsInTables(unittest.TestCase):
         ranges = [result(i, value={"min": 0.1, "max": 0.4}) for i in range(1, 4)]
         labelled = [result(i, uncertainty=[{"kind": "sys", "value": 0.1, "label": "luminosity"}])
                     for i in range(4, 7)]
-        r = validate(doc_with([result(i) for i in range(7, 10)] + ranges + labelled))
+        excerpt = [result(7, value={"text": "M wins", "locator": "log line 4", "language": "en"})]
+        r = validate(doc_with(ranges + labelled + excerpt))
         self.assertNotIn("131", rules(r), r.errors)
 
 

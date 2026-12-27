@@ -44,7 +44,7 @@ class TestCitationMarkers(unittest.TestCase):
 
     def test_a_cited_year_in_a_statement_is_not_a_result(self):
         d = self.d
-        c = next(c for c in d["claims"] if any(s.get("kind") == "empirical_quant" for s in c.get("support") or []))
+        c = next(c for c in d["claims"] if any(s.get("evidence") for s in c.get("support") or []))
         before = [w for w in validate(d).warnings if w["rule"] == "W17"]
         c["statement"] = c["statement"].rstrip(".") + ", as in [[B1:Hyndman et al. (2008)]]."
         after = [w for w in validate(d).warnings if w["rule"] == "W17"]

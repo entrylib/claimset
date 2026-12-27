@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.51",
+  "schema_version": "0.60",
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
@@ -153,7 +153,6 @@
           "kind": "assumption"
         }
       ],
-      "provenance": "author_stated",
       "assumption_category": "data",
       "check": "unchecked"
     },
@@ -167,8 +166,7 @@
         }
       ],
       "assumption_category": "statistical",
-      "check": "unchecked",
-      "provenance": "author_stated"
+      "check": "unchecked"
     },
     {
       "id": "C2",
@@ -177,27 +175,25 @@
         "subject": "D2",
         "relation": "reduces by 0.08 relative to",
         "object": "D1",
-        "comparator": "D3",
-        "conditions": [
-          "D4"
-        ]
+        "comparator": "D3"
       },
       "type": "descriptive",
       "novelty": "no_prior_found",
       "scope": {
         "conditions": [
+          "D4",
           "horizon of 1 to 12 months"
         ]
       },
       "support": [
         {
-          "kind": "empirical_quant",
           "evidence": "E1",
           "artefacts": [
             "A2"
           ],
           "results": [
-            "E1.R1",
+            "E1.T2.r1",
+            "E1.T2.c1",
             "E1.T1"
           ]
         }
@@ -206,19 +202,15 @@
         "C1",
         "C3"
       ],
-      "assessments": [
-        {
-          "by": "author",
-          "strength": "moderate",
-          "rationale": "Single benchmark collection, no external replication."
-        }
-      ],
-      "provenance": "author_stated",
       "hypothesis": {
         "lab_event": "H2",
         "outcome": "supported"
       },
-      "plan": "G1"
+      "plan": "G1",
+      "strength": {
+        "level": "moderate",
+        "rationale": "Single benchmark collection, no external replication."
+      }
     },
     {
       "id": "C4",
@@ -227,40 +219,34 @@
         "subject": "D2",
         "relation": "does not reduce by 0.02 or more relative to",
         "object": "D1",
-        "comparator": "D3",
-        "conditions": [
-          "D5"
-        ]
+        "comparator": "D3"
       },
       "type": "descriptive",
       "novelty": "no_prior_found",
       "scope": {
         "conditions": [
+          "D5",
           "horizon of 1 to 52 weeks"
         ]
       },
       "support": [
         {
-          "kind": "empirical_quant",
           "evidence": "E2",
           "results": [
-            "E2.R1"
+            "E2.T1.r1",
+            "E2.T1.c1"
           ]
-        }
-      ],
-      "assessments": [
-        {
-          "by": "author",
-          "strength": "moderate",
-          "rationale": "Planned test with an interval including zero; single retailer."
         }
       ],
       "hypothesis": {
         "lab_event": "H3",
         "outcome": "not_supported"
       },
-      "provenance": "author_stated",
-      "plan": "G2"
+      "plan": "G2",
+      "strength": {
+        "level": "moderate",
+        "rationale": "Planned test with an interval including zero; single retailer."
+      }
     }
   ],
   "plans": [
@@ -369,34 +355,6 @@
         "RN31",
         "RN32"
       ],
-      "results": [
-        {
-          "id": "R1",
-          "variable": "mean relative MASE reduction, method M vs seasonal naive",
-          "value": 0.08,
-          "interval": {
-            "level": 0.95,
-            "lower": 0.05,
-            "upper": 0.11,
-            "kind": "confidence"
-          },
-          "conditions": {
-            "frequency": "monthly"
-          },
-          "artefact": "A2"
-        },
-        {
-          "id": "R2",
-          "variable": "mean relative MASE reduction",
-          "value": 0.08,
-          "interval": {
-            "level": 0.95,
-            "lower": 0.05,
-            "upper": 0.11,
-            "kind": "confidence"
-          }
-        }
-      ],
       "tables": [
         {
           "id": "T1",
@@ -452,6 +410,66 @@
             }
           ],
           "artefact": "A2"
+        },
+        {
+          "id": "T2",
+          "description": "Mean relative MASE reduction of method M against the seasonal naive method on the monthly series, with its 95% confidence interval: as the planned test compares it, and as the estimate of the claim.",
+          "row_labels": [],
+          "columns": [
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "conditions": {
+                "frequency": "monthly"
+              },
+              "interval": {
+                "kind": "confidence",
+                "level": 0.95
+              }
+            },
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "conditions": {
+                "frequency": "monthly"
+              },
+              "field": "interval.lower"
+            },
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "conditions": {
+                "frequency": "monthly"
+              },
+              "field": "interval.upper"
+            },
+            {
+              "variable": "mean relative MASE reduction",
+              "interval": {
+                "kind": "confidence",
+                "level": 0.95
+              }
+            },
+            {
+              "variable": "mean relative MASE reduction",
+              "field": "interval.lower"
+            },
+            {
+              "variable": "mean relative MASE reduction",
+              "field": "interval.upper"
+            }
+          ],
+          "rows": [
+            {
+              "id": "r1",
+              "label": [],
+              "values": [
+                0.08,
+                0.05,
+                0.11,
+                0.08,
+                0.05,
+                0.11
+              ]
+            }
+          ]
         }
       ]
     },
@@ -487,20 +505,42 @@
       "lab_runs": [
         "RN35"
       ],
-      "results": [
+      "tables": [
         {
-          "id": "R1",
-          "variable": "mean relative MASE reduction, method M vs seasonal naive",
-          "value": -0.004,
-          "interval": {
-            "level": 0.9,
-            "lower": -0.016,
-            "upper": 0.008,
-            "kind": "confidence"
-          },
+          "id": "T1",
+          "description": "Mean relative MASE reduction of method M against the seasonal naive method on the weekly series, with its 90% confidence interval.",
           "conditions": {
             "frequency": "weekly"
-          }
+          },
+          "row_labels": [],
+          "columns": [
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "interval": {
+                "kind": "confidence",
+                "level": 0.9
+              }
+            },
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "field": "interval.lower"
+            },
+            {
+              "variable": "mean relative MASE reduction, method M vs seasonal naive",
+              "field": "interval.upper"
+            }
+          ],
+          "rows": [
+            {
+              "id": "r1",
+              "label": [],
+              "values": [
+                -0.004,
+                -0.016,
+                0.008
+              ]
+            }
+          ]
         }
       ]
     }

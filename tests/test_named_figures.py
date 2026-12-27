@@ -43,16 +43,16 @@ class TestNamedFigurePlotsWhatIsCited(unittest.TestCase):
         for shows, results in ((["E1.T1"], ["E1.T1"]),                 # the same table
                                (["E1.T1.r1"], ["E1.T1"]),              # a row of the table cited
                                (["E1.T1"], ["E1.T1.r2"]),              # the table of the row cited
-                               (["E1.R1"], ["E1.R1"]),
+                               (["E1.T2.r1"], ["E1.T2.r1"]),
                                (["E1.T1"], None)):                     # the whole evidence cited
             d = with_figure(shows, results)
             self.assertEqual(V.validate(d).errors, [], shows)
             self.assertEqual(warned(d, "W75"), [], (shows, results))
 
     def test_a_figure_of_something_else_is_warned(self):
-        for shows, results in ((["E1.R2"], ["E1.R1", "E1.T1"]),        # another result of the evidence
+        for shows, results in ((["E1.T2"], ["E1.T1"]),                 # another table of the evidence
                                (["E1.T1.r2"], ["E1.T1.r1"]),           # another row
-                               (["E2.R1"], None)):                     # another evidence object
+                               (["E2.T1"], None)):                     # another evidence object
             d = with_figure(shows, results)
             self.assertEqual(V.validate(d).errors, [], shows)
             self.assertEqual(warned(d, "W75"), ["claims:C2.support[0].artefacts"], (shows, results))

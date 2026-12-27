@@ -89,10 +89,13 @@ class TestTabulate(unittest.TestCase):
                 ("a", 2.0, {"method": "N"}),
                 ("quote", {"text": "words", "locator": "p. 3"}, {"method": "M"})]
         tbs, results, refs = tables.tabulate(events(rows), "E1")
-        self.assertEqual(tbs, [])                       # each group would hold one value
-        self.assertEqual([r["variable"] for r in results], ["headline", "a", "a", "quote"])
-        self.assertEqual(results[1]["interval"]["level"], 0.95)
-        self.assertEqual(refs["RS1"], "E1.R1")
+        # an excerpt is no cell of a table; a number is one (claimset rule 131), a single one in a table of one row
+        # and so is an interval that does not say what kind it is, which no column can say for it
+        self.assertEqual([r["variable"] for r in results], ["a", "quote"])
+        self.assertEqual(results[0]["interval"]["level"], 0.95)
+        self.assertEqual(sorted(c if isinstance(c, str) else c["variable"] for t in tbs for c in t["columns"]),
+                         ["a", "headline"])
+        self.assertEqual(refs["RS1"], "E1.T1.r1")           # the headline number: a table of one row
 
     def test_several_runs_in_one_cell(self):
         evs = events([("x", 1.0, {"method": "M"}), ("x", 2.0, {"method": "N"})], run="RN1") + \
@@ -194,47 +197,35 @@ class TestExportCommand(TestCli):
         self.assertIn("files/paper.results.csv", [a["uri"] for a in draft["artefacts"]])
 
 
-class TestWarning40(unittest.TestCase):
-    """Claimset §3.4 (amended 2026-11-10): more than eight result entries sharing a variable or a condition key."""
+class TestListedResults(unittest.TestCase):
+    """Claimset §3.4: results that share a variable or a condition are a table. Until v0.50 a warning said so of more
+    than eight (warning 40); from v0.60 no result entry a table can hold is accepted (rule 131), so the warning has
+    nothing left to find and is gone."""
 
-    def doc(self, results, version=None):
+    def doc(self, results):
         import copy
         from importlib import resources
         d = json.loads((resources.files("claimset") / "data" / "examples" / "submission-native.json").read_text())
         d = copy.deepcopy(d)
-        if version:
-            d["schema_version"] = version
         d["evidence"][0]["results"] = results
         return d
 
-    def warned(self, d):
+    def checked(self, d):
         from claimset.validate import validate
         rep = validate(d)
-        return [w for w in rep.warnings if w["rule"] == "W40"], rep.errors
+        return [w for w in rep.warnings if w["rule"] == "W40"], [e["rule"] for e in rep.errors]
 
     def test_a_shared_variable(self):
         listed = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i, "conditions": {"series": i}} for i in range(9)]
-        warn, errors = self.warned(self.doc(listed, "0.50"))
-        self.assertEqual(errors, [])
-        self.assertEqual(len(warn), 1)
-        self.assertIn("9 result entries share the variable D1", warn[0]["message"])
-        self.assertEqual(self.warned(self.doc(listed[:8], "0.50"))[0], [])
-        # from v0.51 more than five results a table can hold are an error (rule 131), not a warning
-        self.assertEqual([e["rule"] for e in self.warned(self.doc(listed))[1]], ["131"])
+        self.assertEqual(self.checked(self.doc(listed)), ([], ["131"]))
+        self.assertEqual(self.checked(self.doc(listed[:1])), ([], ["131"]))
 
     def test_a_shared_condition(self):
         names = ["m4 cov80", "m4 mce", "m4 pinball_median", "m4 cov80_low", "m4 cov80_mid", "m4 cov80_high",
                  "m4 spread", "m4 share_dlnorm"]
         listed = [{"id": f"R{i + 1}", "variable": v, "value": 0.5, "conditions": {"method": m}}
                   for i, (m, v) in enumerate((m, v) for m in ("adam_select", "msarima") for v in names)]
-        warn, _ = self.warned(self.doc(listed))
-        self.assertIn("16 result entries share the condition method", warn[0]["message"])
-
-    def test_not_for_files_of_earlier_versions(self):
-        compat = Path(__file__).resolve().parent / "compat" / "0.39" / "submission-native.json"
-        d = json.loads(compat.read_text())
-        d["evidence"][0]["results"] = [{"id": f"R{i + 1}", "variable": "D1", "value": 0.1 * i} for i in range(12)]
-        self.assertEqual(self.warned(d)[0], [])
+        self.assertEqual(self.checked(self.doc(listed)), ([], ["131"]))
 
 
 if __name__ == "__main__":

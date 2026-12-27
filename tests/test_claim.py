@@ -37,7 +37,7 @@ class TestBundle(unittest.TestCase):
         by its layout, so a bundle of a v0.44 or v0.46 file still gives the entry's identifier and version."""
         from claimset import entry_of, study_of
         for v in ("0.44", "0.46"):
-            for f in sorted((ROOT / "tests" / "compat" / v).glob("*.json")):
+            for f in sorted((ROOT / "tests" / "legacy" / v).glob("*.json")):
                 old = json.loads(f.read_text(encoding="utf-8"))
                 claim = next((c["id"] for c in old.get("claims") or [] if isinstance(c, dict)), None)
                 if not isinstance(old.get("paper"), dict) or claim is None:

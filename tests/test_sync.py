@@ -1,4 +1,4 @@
-"""The copies bundled in skills/ must match their sources."""
+"""The copies the package carries (specifications, examples, the skills' texts) must match their sources."""
 
 import importlib.util
 import unittest
@@ -18,14 +18,15 @@ class TestSkillCopies(unittest.TestCase):
             msg="Run `python3 tools/sync_skills.py`: " + ", ".join(str(d.relative_to(ROOT)) for _, d in diff),
         )
 
-    def test_bundled_validator_runs_standalone(self):
-        import subprocess
-        import sys
-        script = ROOT / "skills" / "claimset-submit" / "scripts" / "validate.py"
-        example = ROOT / "skills" / "claimset-submit" / "examples" / "submission-native.json"
-        out = subprocess.run([sys.executable, "-I", str(script), str(example)],
-                             capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, msg=out.stdout + out.stderr)
+    def test_the_skills_bundle_no_copies(self):
+        """A skill is its texts (v0.60): no copy of the validator, the package, a specification or an example lies
+        beside it, and it names none."""
+        import re
+        for skill in sorted((ROOT / "skills").iterdir()):
+            self.assertEqual([f.name for f in skill.iterdir() if f.is_dir()], [], skill.name)
+            for text in skill.glob("*.md"):
+                self.assertEqual(re.findall(r"(?:scripts|references)/[A-Za-z0-9_./-]+", text.read_text("utf-8")), [],
+                                 text.name)
 
 
 if __name__ == "__main__":

@@ -112,9 +112,12 @@ class TestRules(unittest.TestCase):
         d["definitions"][0]["definition"] += " See [[2026.000013@v6#D9:other]]."
         self.assertEqual(errors(d, "124"), ["definitions:D1.definition"])
         d = citing()
-        claim(d, "C2")["about"]["conditions"].append(TERM)
-        self.assertEqual(errors(d, "124"), ["claims:C2.about.conditions"])
+        claim(d, "C2")["about"]["comparator"] = TERM
+        self.assertEqual(errors(d, "124"), ["claims:C2.about.comparator"])
         claim(d, "C2")["statement"] = claim(d, "C2")["statement"][:-1] + " by [[2026.000013@v6#D5:weight]]."
+        self.assertEqual(errors(d, "124"), [])
+        d = citing()
+        claim(d, "C2")["scope"]["conditions"].append(TERM)       # a scope names it without a mark (§3.3.2)
         self.assertEqual(errors(d, "124"), [])
 
     def test_rule_124_basis_names_a_cited_claim(self):
@@ -127,15 +130,15 @@ class TestRules(unittest.TestCase):
 
     def test_rule_125_a_claim_of_an_entry_is_not_cited_support(self):
         d = citing()
-        claim(d, "C2")["support"].append({"kind": "cited", "target": CLAIM, "id_type": "claimset"})
+        claim(d, "C2")["support"].append({"target": CLAIM, "id_type": "claimset"})
         self.assertEqual(errors(d, "125"), ["claims:C2.support[1]"])
         d = citing()
         d["references"].append({"id": "B2", "target": "entrylib:2026.000014#C3", "id_type": "claimset"})
-        claim(d, "C2")["support"].append({"kind": "cited", "reference": "B2"})
+        claim(d, "C2")["support"].append({"reference": "B2"})
         self.assertEqual(errors(d, "125"), ["claims:C2.support[1]"])
         d = citing()                         # a whole claimset, and a relation to a claim of an entry, stay as they are
         d["references"].append({"id": "B2", "target": "entrylib:2026.000014@v2", "id_type": "claimset"})
-        claim(d, "C2")["support"].append({"kind": "cited", "reference": "B2"})
+        claim(d, "C2")["support"].append({"reference": "B2"})
         claim(d, "C2")["relations"] = [{"type": "refines", "target": "entrylib:2026.000014@v2#C3",
                                         "id_type": "claimset", "note": "It states the result for one horizon."}]
         self.assertEqual(errors(d, "125"), [])
@@ -177,14 +180,6 @@ class TestWithheldFlag(unittest.TestCase):
     def test_open_material_is_not(self):
         d = copy.deepcopy(EXAMPLE)
         self.assertNotIn("support_material_withheld", V.validate(d).computed["C2"]["verifiability_flags"])
-
-    def test_an_earlier_version_keeps_its_own_flags(self):
-        d = json.loads((ROOT / "tests" / "compat" / "0.47" / "submission-native.json").read_text(encoding="utf-8"))
-        d["evidence"][0]["availability"] = {"level": "audit", "reason": "personal_data",
-                                            "content_hash": "sha256:" + "0" * 64}
-        cid = next(c["id"] for c in d["claims"] if c.get("support", [{}])[0].get("kind") != "assumption")
-        self.assertNotIn("support_material_withheld", V.validate(d).computed[cid]["verifiability_flags"])
-
 
 class TestReaders(unittest.TestCase):
     def test_reading_view(self):
@@ -228,49 +223,9 @@ class TestReaders(unittest.TestCase):
 
 class TestMigrate(unittest.TestCase):
     def v047(self):
-        d = json.loads((ROOT / "tests" / "compat" / "0.47" / "submission-native.json").read_text(encoding="utf-8"))
+        d = json.loads((ROOT / "tests" / "files" / "submission-native.json").read_text(encoding="utf-8"))
         cid = next(c["id"] for c in d["claims"] if (c.get("role") == "principal"))
         return d, cid
-
-    def test_cited_support_becomes_depends_on(self):
-        d, cid = self.v047()
-        claim(d, cid)["support"].append({"kind": "cited", "target": CLAIM, "id_type": "claimset", "locator": "C4"})
-        d.setdefault("references", []).append({"id": "B9", "target": "entrylib:2026.000014@v2#C3",
-                                               "id_type": "claimset"})
-        claim(d, cid)["support"].append({"kind": "cited", "reference": "B9"})
-        out, done, todo = migrate(d)
-        c = claim(out, cid)
-        self.assertEqual(c["depends_on"][-2:], [CLAIM, "entrylib:2026.000014@v2#C3"])
-        self.assertEqual([s["kind"] for s in c["support"]], ["empirical_quant"])
-        self.assertEqual([x["target"] for x in out["cited_claims"]], [CLAIM, "entrylib:2026.000014@v2#C3"])
-        self.assertNotIn("B9", [b["id"] for b in out.get("references", [])])
-        self.assertEqual(errors(out, "125") + errors(out, "124") + errors(out, "122"), [])
-        self.assertTrue(any("cited_claims" in x for x in done))
-
-    def test_unversioned_and_unsupported_are_listed(self):
-        d, cid = self.v047()
-        claim(d, cid)["support"].append({"kind": "cited", "target": "entrylib:2026.000013#C4", "id_type": "claimset"})
-        out, done, todo = migrate(d)
-        self.assertTrue(any("without the version you read" in x for x in todo))
-        self.assertEqual(len(claim(out, cid)["support"]), 2)
-        d, cid = self.v047()
-        claim(d, cid)["support"] = [{"kind": "cited", "target": CLAIM, "id_type": "claimset"}]
-        out, done, todo = migrate(d)
-        self.assertTrue(any("give it support of its own" in x for x in todo))
-
-    def test_the_estimate_cited_becomes_its_one_result(self):
-        d, cid = self.v047()
-        ev = d["evidence"][0]
-        ev.pop("results", None)
-        ev.pop("tables", None)
-        ev.update({"estimand": "mean relative MASE reduction", "estimate": 0.08,
-                   "interval": {"lower": 0.05, "upper": 0.11, "level": 0.95, "kind": "confidence"}})
-        sp = next(s for s in claim(d, cid)["support"] if s.get("evidence") == ev["id"])
-        sp.pop("results", None)
-        out, done, todo = migrate(d)
-        sp = next(s for s in claim(out, cid)["support"] if s.get("evidence") == ev["id"])
-        self.assertEqual(sp["results"], [f"{ev['id']}.R1"])
-
 
 if __name__ == "__main__":
     unittest.main()

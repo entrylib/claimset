@@ -14,6 +14,9 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset import validate as _cv  # noqa: E402
 from claimset.renumber import default_order, published, renumber  # noqa: E402
 from claimset.validate import validate  # noqa: E402
+from shapes import entries_allowed  # noqa: E402
+
+validate = entries_allowed(validate)          # these tests write observations as result entries
 
 
 def load(name):

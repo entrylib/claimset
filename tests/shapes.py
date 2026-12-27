@@ -53,6 +53,12 @@ def planned(doc):
         return doc
     out = copy.deepcopy(doc)
     plans_once(out, [], [])
+    if not (isinstance(out.get("entry"), dict) and "version" in out["entry"]):
+        # a submission built with what v0.51 wrote: as v0.60 writes it (strength, scope, departures, support
+        # kinds, observations in tables), as `claimset migrate` does
+        from claimset.migrate import tables_v051, v060
+        v060(out, [], [])
+        tables_v051(out, [], [])
     return out
 
 
@@ -124,3 +130,33 @@ def v047(doc):
         if isinstance(c, dict) and isinstance(c.get("hypothesis"), dict):
             c["hypothesis"].pop("basis", None)
     return doc
+
+
+def example(name="submission-native.json"):
+    """One of the repository's examples (`examples/`), read anew."""
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).resolve().parent.parent / "examples" / name).read_text(encoding="utf-8"))
+
+
+def tabled(doc):
+    """`doc`, in place, with every result entry a table can hold recorded as a cell of a table, and the references to
+    it rewritten, as `claimset migrate` does (claimset §3.4, rule 131). For tests that build an observation as a
+    result entry. Returns `doc`."""
+    from claimset.migrate import tables_v051
+    tables_v051(doc, [], [])
+    return doc
+
+
+def entries_allowed(validate):
+    """`validate`, with rule 131 left out of its report: for tests that write an observation as a result entry to
+    test a rule of result entries (its statistic, its uncertainty, its conditions), which holds for the entries a
+    table cannot hold. Rule 131 itself (no entry that a table can hold) is tested in test_v051_tables.py."""
+    import functools
+
+    @functools.wraps(validate)
+    def checked(*args, **kwargs):
+        report = validate(*args, **kwargs)
+        report.errors = [e for e in report.errors if e["rule"] != "131"]
+        return report
+    return checked

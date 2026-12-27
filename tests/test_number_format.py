@@ -25,8 +25,7 @@ def warnings(d, code):
 
 def with_statement(text):
     d = copy.deepcopy(NATIVE)
-    c = next(c for c in d["claims"] if c.get("support") and any(s.get("kind") in ("empirical_quant", "simulation")
-                                                             for s in c["support"]))
+    c = next(c for c in d["claims"] if c.get("support") and any(s.get("evidence") for s in c["support"]))
     c["statement"] = text
     return d, c
 
@@ -48,12 +47,6 @@ class TestNumbersAsRecorded(unittest.TestCase):
         self.assertEqual(_numbers_text("at n = 1,000 and 10 000"), "at n = 1000 and 10000")
         self.assertEqual(_numbers_text("means 2, 3 and 10"), "means 2, 3 and 10")
         self.assertEqual(_numbers_text("between 1,000,000 and 1,234.5"), "between 1000000 and 1234.5")
-
-    def test_a_file_of_v0_43_is_not_warned(self):
-        d, c = with_statement("Over 1,000 series the error fell.")
-        old_shape(d, "0.43")
-        self.assertEqual(warnings(d, "W50"), [])
-
 
 if __name__ == "__main__":
     unittest.main()

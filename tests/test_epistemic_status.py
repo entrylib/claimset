@@ -37,7 +37,7 @@ def with_formal(version=None, principal=False, **extra):
                           "description": "Derivation.", "foundation": "ZFC",
                           "steps": [{"id": "S1", "statement": "$x=x$", "by": [], "rule": "identity"}]})
     c = {"id": "C4", "statement": "Identity holds for every real $x$.", "type": "formal", "novelty": "no_prior_found",
-         "support": [{"kind": "formal_proof", "evidence": "E2"}], "provenance": "author_stated"}
+         "support": [{"evidence": "E2"}]}
     c.update(extra)
     d["claims"].append(c)
     if principal:
@@ -53,8 +53,8 @@ def with_argued(version=None, principal=False, **extra):
     d["warrants"] = [{"id": "W1", "text": "A method that fails on short series is not a default for retail data.",
                       "reasoning": "deductive"}]
     c = {"id": "C5", "statement": "The method is not a sensible default for retail demand.", "type": "interpretive",
-         "novelty": "no_prior_found", "support": [{"kind": "argument", "warrant": "W1"}],
-         "depends_on": ["C2"], "provenance": "author_stated"}
+         "novelty": "no_prior_found", "support": [{"warrant": "W1"}],
+         "depends_on": ["C2"]}
     c.update(extra)
     d["claims"].append(c)
     if principal:

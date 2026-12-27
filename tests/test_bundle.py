@@ -100,9 +100,9 @@ class TestSkills(unittest.TestCase):
         self.assertIn("references/spec-v0.9.md: not part of this version", out)
         self.assertIn("SKILL.md: differs", out)
         self.assertEqual(bundle.install(self.dir, "claimset-submit"), "replaced")
-        self.assertFalse((old / "references" / "spec-v0.9.md").exists())
-        self.assertFalse((old / "examples" / "minimal-native.json").exists())
-        self.assertTrue((old / "references" / f"spec-v{SPEC_VERSION}.md").exists())
+        self.assertFalse((old / "references").exists())           # a skill is its texts: no copies beside it
+        self.assertFalse((old / "examples").exists())
+        self.assertEqual([f.name for f in old.iterdir()], ["SKILL.md"])
         self.assertEqual(bundle.check(self.dir, "claimset-submit"), [])
 
     def test_a_foreign_directory_is_not_replaced_without_force(self):
@@ -115,15 +115,28 @@ class TestSkills(unittest.TestCase):
         self.assertEqual(run(["skill", "install", "claimset-lab", "--dir", str(self.dir), "--force"])[0], 0)
         self.assertFalse((other / "notes.txt").exists())
 
-    def test_installed_skills_work_without_the_package(self):
+    def test_installed_skills_are_their_texts_and_the_package_is_the_tool(self):
+        """A skill bundles no copy of the tool, the specifications or the examples (v0.60): the installed package
+        prints the specification it checks against, its extensions and its examples, and validates."""
         bundle.install(self.dir, "claimset-lab")
         bundle.install(self.dir, "claimset-submit")
-        lab = subprocess.run([sys.executable, "-I", str(self.dir / "claimset-lab" / "scripts" / "claimset"), "--version"],
-                             capture_output=True, text=True)
-        self.assertIn(f"spec {SPEC_VERSION}", lab.stdout)
-        sub = self.dir / "claimset-submit"
-        val = subprocess.run([sys.executable, "-I", str(sub / "scripts" / "validate.py"),
-                              str(sub / "examples" / "submission-native.json")], capture_output=True, text=True)
+        self.assertEqual(sorted(f.name for f in (self.dir / "claimset-lab").iterdir()),
+                         ["SKILL.md", "collaboration.md", "confirmation.md", "sources.md"])
+        self.assertEqual([f.name for f in (self.dir / "claimset-submit").iterdir()], ["SKILL.md"])
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+
+        def tool(*args):
+            return subprocess.run([sys.executable, "-m", "claimset", *args], capture_output=True, text=True, env=env)
+        self.assertIn(f"spec {SPEC_VERSION}", tool("--version").stdout)
+        self.assertTrue(tool("spec").stdout.startswith(f"# Claimset"))
+        for part in ("--reading-view", "--packaging", "--lab", "--revision"):
+            self.assertIn(f"v{SPEC_VERSION}", tool("spec", part).stdout.splitlines()[0], part)
+        self.assertIn("review", tool("spec", "--extension", "review").stdout.splitlines()[0])
+        self.assertIn("linguistics", tool("spec", "--extension", "list").stdout)
+        self.assertEqual(tool("spec", "--extension", "nothing").returncode, 1)
+        example = self.dir / "example.json"
+        example.write_text(tool("example", "native").stdout, encoding="utf-8")
+        val = tool("validate", str(example))
         self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
 
 

@@ -1,0 +1,44 @@
+CLAIMSET Method M against the seasonal naive benchmark on UK monthly retail sales
+licence CC-BY-4.0; contributions C2
+declarations funding: none | competing interests: None declared.
+exploration 1 question; hypotheses 5: 1 supported, 1 not supported, 1 revised, 1 abandoned, 1 open; tests 2: 1 supported, 1 not supported; runs 37: 4 confirmatory, 33 exploratory, 3 failed; lab record A3
+
+DEFINITIONS
+D1 [variable] mean absolute scaled error: Mean absolute scaled error; here the mean relative reduction of method M against the seasonal naive method, averaged over series and horizons.
+D2 [method] method M: The forecasting method studied in this paper, as implemented in version 1.0 of the code.
+D3 [method] seasonal naive method: Forecasts each period by the value of the same period one year earlier.
+D4 [data] UK monthly retail sales: 1,200 monthly sales series of one UK retailer's store network, 2010-2024, each with at least 36 observations.
+D5 [data] UK weekly retail sales: 900 weekly sales series of the same retailer, 2010-2024.
+D6 [design] rolling-origin evaluation: Rolling origin with forecasts for every horizon up to one year ahead (12 months, 52 weeks) from each origin.
+
+ASSUMPTIONS
+C1 [data; unchecked] Monthly retail sales series exhibit annual seasonality.
+C3 [statistical; unchecked] Forecast errors of method M are independent across series.
+
+CLAIMS
+C2 [confirmatory; descriptive; principal; support: empirical_quant E1 (E1.R1) artefacts A2; assumes C1, C3; limitations L1; strength moderate (author); outcome supported]
+  [[D2:Method M]] reduces the [[D1:mean absolute scaled error]] of the [[D3:seasonal naive method]] by 0.08 on the [[D4:UK monthly retail sales]].
+  scope: conditions: horizon of 1 to 12 months
+  test: frequentist; alpha 0.05; test one-sided test of mean relative MASE reduction, 95% interval from a paired bootstrap over series; sides greater; correction none; sample 1,200 monthly series, the full collection, fixed in advance; supported if lower > 0; not supported if upper < 0.02; verdict computed
+  plan: lab plan PL3; planned 2026-10-02T09:14:05Z; anchor git_remote
+C4 [confirmatory; descriptive; secondary; support: empirical_quant E2 (E2.R1); strength moderate (author); outcome not_supported]
+  [[D2:Method M]] does not reduce the [[D1:mean absolute scaled error]] of the [[D3:seasonal naive method]] on the [[D5:UK weekly retail sales]] by 0.02 or more: the mean relative reduction is -0.004.
+  scope: conditions: horizon of 1 to 52 weeks
+  test: equivalence; alpha 0.05; test two one-sided tests on mean relative MASE reduction, 90% interval from a paired bootstrap; lower_bound -0.02; upper_bound 0.02; sample 900 weekly series, the full collection, fixed in advance; supported if lower >= upper_bound; not supported if lower_bound < lower and upper < upper_bound; verdict computed
+  plan: lab plan PL4; planned 2026-10-02T09:20:41Z; anchor none
+
+EVIDENCE
+E1 [quant; design benchmark; data_origin secondary; n 1200] Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.
+  setup: studied D2, D3; cases D4; procedure D6; lens D1
+  estimate: mean relative MASE reduction = 0.08 (95% confidence interval 0.05 to 0.11)
+  E1.R1 mean relative MASE reduction, method M vs seasonal naive = 0.08 95% confidence interval 0.05 to 0.11 {frequency: monthly}
+E2 [quant; design benchmark; data_origin secondary; n 900] Benchmark of method M against the seasonal naive method on 900 weekly retail sales series, rolling origin, horizons 1 to 52.
+  setup: studied D2, D3; cases D5; procedure D6; lens D1
+  E2.R1 mean relative MASE reduction, method M vs seasonal naive = -0.004 90% confidence interval -0.016 to 0.008 {frequency: weekly}
+
+LIMITATIONS
+L1 [sampling; affects C2; reduces_transferability; mitigation none] All 1,200 series come from one retailer's store network.
+
+ARTEFACTS
+A2 [table] Mean relative MASE reduction of method M by forecast horizon, 1 to 12 months.
+A3 [lab_record] Lab record of the study: questions, hypotheses, plans, runs, results and decisions.
