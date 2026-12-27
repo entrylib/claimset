@@ -31,7 +31,8 @@ One version number from here on: the format, the lab record, the revision specif
 - **`about`** keeps `subject`, `object` and `comparator`; `relation` is optional text; it has no `conditions`.
 - **`planning` has two values**, `confirmatory` and `exploratory`. A planned estimate is confirmatory, and its
   plan's `estimate` says it is an estimate; a departure from a plan is a limitation of category `deviation`. The
-  reading view writes `confirmatory estimate` and `with deviations` in words. Warning 34 is removed.
+  reading view writes `confirmatory estimate` and `with deviations` in words, and a page is given the same words
+  for a file of any version (`claimset.pages.FORMAT.planning_words`). Warning 34 is removed.
 - **Numbers are cells of tables.** No result entry holds what a table can (rule 131); a single number is a table of
   one row. Result entries remain for excerpts, limits, ranges, values read off a figure and extension blocks.
 - **No `provenance`.** `study.corrections` is `study.departures`, with a third kind, `inferred`, for a field a

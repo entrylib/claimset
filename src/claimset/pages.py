@@ -17,6 +17,7 @@ from . import render
 from .subfields import SUBFIELDS
 from .validate import (ENTRY_FIELDS, column_parts, claim_estimate, claim_exploration, claim_limitations, claim_novelty, claim_plan,
                        claim_planning, claim_roles, claim_test, claim_verification, corrections, entry_of,
+                       planning_words,
                        exploration_counts, figure_shows, observation_unit, review_contested_by, study_of,
                        test_verdict, with_derived_values)
 
@@ -44,6 +45,9 @@ FORMAT = SimpleNamespace(
     corrections=corrections, observation_unit=observation_unit, exploration_counts=exploration_counts,
     figure_shows=figure_shows, claim_plan=claim_plan, claim_test=claim_test, claim_estimate=claim_estimate,
     claim_exploration=claim_exploration, with_derived_values=with_derived_values,
+    # a claim's planning in the words the reading view writes (`confirmatory estimate`, `with deviations`), for a
+    # file of any version: a file of v0.60 writes only `confirmatory` or `exploratory` in `planning` (§3.3.3)
+    planning_words=planning_words,
     # the columns of a table that hold parts of its observations (an interval's bounds, n, an uncertainty; spec
     # §3.4, from v0.51), and their headers' words as the reading view writes them
     column_parts=column_parts, part=render.part,

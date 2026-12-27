@@ -5098,14 +5098,22 @@ def derived_planning(doc, c, deviated=None):
     return "exploratory"
 
 
+#: The two values of `planning` before v0.60 that said, beside confirmatory, what another field records (§3.3.3),
+#: each with the words it adds to "confirmatory".
+PLANNING_BEFORE_V060 = {"planned_estimate": " estimate", "confirmatory_with_deviations": " with deviations"}
+
+
 def planning_words(doc, c):
-    """A claim's planning as a reader is told it (reading view §2.3): `exploratory`; `confirmatory`, with
-    `estimate` when its plan fixed an estimate and not a test, and `with deviations` when a limitation of category
-    `deviation` affects it. None for a claim with no planning."""
+    """A claim's planning as a reader is told it (reading view §2.3), for a file of any version: `exploratory`;
+    `confirmatory`, with `estimate` when its plan fixed an estimate and not a test, and `with deviations` when a
+    limitation of category `deviation` affects it. None for a claim with no planning. A file of v0.51 or earlier
+    says the same in its `planning` (`planned_estimate`, `confirmatory_with_deviations`)."""
     planning = claim_planning(doc, c)
+    c = as_dict(c)
+    if planning in PLANNING_BEFORE_V060:
+        return "confirmatory" + PLANNING_BEFORE_V060[planning]
     if planning != "confirmatory":
         return planning
-    c = as_dict(c)
     return ("confirmatory" + (" estimate" if claim_estimate(doc, c) is not None and claim_test(doc, c) is None else "")
             + (" with deviations" if c.get("id") in _deviated(doc) else ""))
 
