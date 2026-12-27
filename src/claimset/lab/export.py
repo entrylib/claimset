@@ -1091,7 +1091,7 @@ class _Exporter:
                 self.ext_block(claim, self.flag_owner(f)).setdefault("test_flags", []).append(f)
 
     def export_estimates(self):
-        """A claim for each decided estimation plan of the study's questions (§5.7.8, §9): planning planned_estimate,
+        """A claim for each decided estimation plan of the study's questions (§5.7.8, §9): planning confirmatory,
         the plan's estimands, the evidence of its deciding runs, and a statement drafted from the values."""
         st = self.st
         deviations = {}

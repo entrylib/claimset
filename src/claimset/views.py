@@ -11,7 +11,7 @@ in a folder. The claimset itself holds no address.
 import re
 
 from .legacy import read_by
-from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, study_of, with_derived_values
+from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, planning_words, study_of, with_derived_values
 from .render import (_artefact, _cited_claim, _cited_definition, _claim, _column, _corrections, _declarations, _definition,
                      _evidence, _key, _keyed, _is_assumption, _join, _limitation, _open_question, _s, _warrant,
                      inherited_assumptions, key_labels)
@@ -320,7 +320,7 @@ def claim_view(doc, claim_id, base="", whole=None):
     # the support line names the evidence; what of it the claim cites is under EVIDENCE, by table and rows
     brief = dict(c, support=[{k: v for k, v in x.items() if k != "results"} if isinstance(x, dict) and x.get("evidence")
                              in P.evid else x for x in c.get("support") or []])
-    out += _claim(brief, inherited) + P.corrected(claim_id)
+    out += _claim(brief, inherited, planning_words(doc, c)) + P.corrected(claim_id)
     assumed = list(dict.fromkeys(a for a in list(c.get("assumptions") or []) + list(inherited) if a in P.claims))
     if assumed:                     # each in its own file: an assumption can be long, and many claims share one
         out += ["", "ASSUMPTIONS (each in its own file)"] + [f"  {_label(P, a)}: {P.url(a)}" for a in assumed]

@@ -98,7 +98,7 @@ class TestDraftEstimate(unittest.TestCase):
     def estimate_claim(self, statement):
         d = inlined(lab())                  # C4's estimate on the claim; `planned` writes it in plans (§3.3.3)
         c = claim(d, "C4")
-        c.update({"statement": statement, "planning": "planned_estimate", "planned_at": "2026-11-12T10:00:00Z",
+        c.update({"statement": statement, "planning": "confirmatory", "planned_at": "2026-11-12T10:00:00Z",
                   "planned_at_anchor": "git_remote",
                   "estimate": {"estimands": {"d": {"variable": "D1", "conditions": {"horizon": "1-12"}}}, "runs": 1,
                                "lab_plan": "PL2"}})

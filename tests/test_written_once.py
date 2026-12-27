@@ -113,12 +113,13 @@ class TestDerivations(unittest.TestCase):
     def test_planning(self):
         d = load("submission-from-lab.json")
         tested = next(c for c in d["claims"] if V.claim_test(d, c))
-        self.assertIn(V.claim_planning(d, tested), ("confirmatory", "confirmatory_with_deviations"))
+        self.assertEqual(V.claim_planning(d, tested), "confirmatory")
         d["limitations"] = [x for x in d["limitations"] if x["category"] != "deviation"]
         self.assertEqual(V.claim_planning(d, tested), "confirmatory")
         d["limitations"].append({"id": "L9", "category": "deviation", "statement": "A run differed from the plan.",
                                  "affects": [tested["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
-        self.assertEqual(V.claim_planning(d, tested), "confirmatory_with_deviations")
+        self.assertEqual(V.claim_planning(d, tested), "confirmatory")
+        self.assertEqual(V.planning_words(d, tested), "confirmatory with deviations")
         self.assertEqual(V.claim_limitations(d, tested)[-1], "L9")
         tested.pop("plan")
         self.assertEqual(V.claim_planning(d, tested), "exploratory")

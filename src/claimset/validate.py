@@ -149,7 +149,7 @@ ENUM = {
              "lab_events_withheld", "unanchored_plan", "availability_not_stated",
              "support_material_withheld"},
     "outcome": {"supported", "not_supported", "inconclusive"},
-    "planning": {"confirmatory", "confirmatory_with_deviations", "planned_estimate", "exploratory"},
+    "planning": {"confirmatory", "exploratory"},
     "anchor": {"platform", "rfc3161", "registry", "git_remote", "none"},
     "framework": {"frequentist", "equivalence", "bayesian", "deterministic", "formal", "qualitative"},
     "interval_kind": {"confidence", "credible", "prediction"},
@@ -1462,8 +1462,7 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
                     linked |= {_h(x) for x in as_list(ev.get("lab_runs"))}
             if linked & lab["withheld"]:
                 exp_flags.add("lab_events_withheld")
-            if c.get("planning") in ("confirmatory", "confirmatory_with_deviations", "planned_estimate") \
-                    and c.get("planned_at_anchor") == "none":
+            if c.get("planning") == "confirmatory" and c.get("planned_at_anchor") == "none":
                 exp_flags.add("unanchored_plan")
         r.computed[cid] = {"verifiability": exp_v, "verifiability_flags": sorted(exp_flags)}
         for n in notes:
@@ -2394,7 +2393,7 @@ def check_estimate_bindings(r, claims, evidence_by_id):
     an estimand listed in not_obtained binds none (§3.3.3)."""
     for cid, c in claims.items():
         est = c.get("estimate")
-        if c.get("planning") != "planned_estimate" or not isinstance(est, dict) \
+        if c.get("planning") != "confirmatory" or not isinstance(est, dict) \
                 or not isinstance(est.get("estimands"), dict):
             continue
         w = f"claims:{cid}.estimate.estimands"
@@ -3895,7 +3894,7 @@ def check_v032(r, head, coll, claims, by_id, ids, converted, published):
     # ----- a planned estimate still in the words export drafted (warning 71; §3.3.3, from v0.45 as amended 2026-11-30) -----
     for cid, c in (claims.items() if isinstance(claims, dict) else []):
         c = as_dict(c)
-        if c.get("planning") == "planned_estimate" and isinstance(c.get("statement"), str) \
+        if isinstance(c.get("estimate"), dict) and isinstance(c.get("statement"), str) \
                 and re.match(r"^Under plan PL\d+(?:\.R\d+)?, ", c["statement"]):
             r.warn("W71", f"claims:{cid}.statement", "still the draft claimset lab export wrote: rewrite it as a "
                                                      "sentence a reader understands alone, saying what the values "
@@ -5087,19 +5086,28 @@ def has_no_planning(doc, c):
 
 
 def derived_planning(doc, c, deviated=None):
-    """How a claim was planned, from its record (§3.3.3, from v0.48): `planned_estimate` with `estimate`;
-    `confirmatory` with `test`, or `confirmatory_with_deviations` when a limitation of category `deviation` affects
-    it; otherwise `exploratory`. None for a claim that has no planning (`has_no_planning`: an assumption; from v0.50 a
-    formal claim, and an interpretive claim with no test or estimate)."""
+    """How a claim was planned, from its record (§3.3.3): `confirmatory` when its plan fixed a `test` or an
+    `estimate` before the evidence; otherwise `exploratory`. None for a claim that has no planning
+    (`has_no_planning`: an assumption, a formal claim, and an interpretive claim with no test or estimate).
+    `deviated` is no longer read: a departure from the plan is the claim's limitation of category `deviation`."""
     c = as_dict(c)
     if has_no_planning(doc, c):
         return None
-    if claim_estimate(doc, c) is not None:
-        return "planned_estimate"
-    if claim_test(doc, c) is not None:
-        deviated = _deviated(doc) if deviated is None else deviated
-        return "confirmatory_with_deviations" if c.get("id") in deviated else "confirmatory"
+    if claim_estimate(doc, c) is not None or claim_test(doc, c) is not None:
+        return "confirmatory"
     return "exploratory"
+
+
+def planning_words(doc, c):
+    """A claim's planning as a reader is told it (reading view §2.3): `exploratory`; `confirmatory`, with
+    `estimate` when its plan fixed an estimate and not a test, and `with deviations` when a limitation of category
+    `deviation` affects it. None for a claim with no planning."""
+    planning = claim_planning(doc, c)
+    if planning != "confirmatory":
+        return planning
+    c = as_dict(c)
+    return ("confirmatory" + (" estimate" if claim_estimate(doc, c) is not None and claim_test(doc, c) is None else "")
+            + (" with deviations" if c.get("id") in _deviated(doc) else ""))
 
 
 UNPUBLISHED_RE = re.compile(r"\bunpublished\b", re.IGNORECASE)
@@ -6051,8 +6059,8 @@ def check_platform_values(r, doc, published):
 DERIVED_WHY = {
     "role": "principal when study.contributions lists the claim, supporting when a principal claim rests on it, "
             "otherwise secondary",
-    "planning": "planned_estimate with estimate; confirmatory with test (with deviations when a limitation of "
-                "category deviation affects the claim); otherwise exploratory; none for a formal claim, or an "
+    "planning": "confirmatory with a test or an estimate (a departure from the plan is a limitation of "
+                "category deviation); otherwise exploratory; none for a formal claim, or an "
                 "interpretive claim with no test or estimate (from v0.50)",
     "limitations": "the limitations whose affects names the claim",
     "support.kind": "the kind what the entry points to gives: its evidence's profile, argument for a warrant, cited "
@@ -6644,14 +6652,14 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
         r.err("117", f"{w}.planned_at", "when a plan was recorded, so only on a claim that gives what the plan fixed: "
                                         "its test (confirmatory), its estimate (a planned estimate) or its "
                                         "exploration; give it, or remove planned_at and planned_at_anchor (§3.3.3)")
-    if "estimate" in c and c.get("planning") != "planned_estimate":
-        r.err("95", f"{w}.estimate", "only a planned estimate has estimate: set planning to planned_estimate, or "
-                                     "remove it (§3.3.3)")
+    if "estimate" in c and c.get("planning") != "confirmatory":
+        r.err("95", f"{w}.estimate", "only a claim whose plan fixed the estimate has estimate, and its planning is "
+                                     "confirmatory: remove estimate (§3.3.3)")
     if c.get("planning") is not None:
         check_enum(r, "42", f"{w}.planning", c.get("planning"), "planning")
     # a test fixed in a plan: a confirmatory claim's, or (from v0.50) a formal claim's, which has no planning
     if c.get("planning") is not None or (c.get("type") == "formal" and c.get("test") is not None):
-        if c.get("planning") in ("confirmatory", "confirmatory_with_deviations") or c.get("type") == "formal":
+        if (c.get("planning") == "confirmatory" and "estimate" not in c) or c.get("type") == "formal":
             registered = c.get("planned_at_anchor") == "registry" and as_dict(c.get("test")).get("registration")
             if not c.get("planned_at") and not registered:
                 r.err("43", f"{w}.planned_at", "required for confirmatory claims, unless the test names its "
@@ -6662,12 +6670,8 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
             check_enum(r, "43", f"{w}.planned_at_anchor", c.get("planned_at_anchor"), "anchor", required=True)
             check_test(r, c.get("test"), f"{w}.test")
             check_plan(r, c, w, by_id)
-        if c.get("planning") == "planned_estimate":
+        if c.get("planning") == "confirmatory" and "estimate" in c:
             check_estimate(r, c, w, by_id)
-        if c.get("planning") == "confirmatory_with_deviations" and not any(
-                as_dict(by_id(l, "limitations")).get("category") == "deviation" for l in as_list(c.get("limitations"))):
-            r.warn("W34", w, "confirmatory with deviations, but no limitation of category deviation: record each "
-                             "departure from the plan as a limitation and list it on the claim")
     ver = c.get("verification")
     checks = [as_dict(x) for x in as_list(c.get("checks"))]
     if checks and is_assumption(c):

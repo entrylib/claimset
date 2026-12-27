@@ -18,13 +18,10 @@ import json
 
 from .legacy import read_by
 from .validate import (MAX_SHORT_CHARS, cited_label, claimset_text, column_parts, inherited_assumptions, other_claimsets,
-                       shorten_term, study_of, with_derived_values)
+                       planning_words, shorten_term, study_of, with_derived_values)
 
 
 
-#: A claim's planning as the reading view writes it, first in the claim's bracket (§2.3, from v0.46).
-PLANNING_WORDS = {"confirmatory": "confirmatory", "confirmatory_with_deviations": "confirmatory with deviations",
-                  "planned_estimate": "planned estimate", "exploratory": "exploratory"}
 
 def _s(x):
     return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
@@ -374,9 +371,9 @@ def _assumption(c):
     return [f"{c.get('id')}{name} [{head}] {' '.join(str(c.get('statement', '')).split())}{_ext(c)}"]
 
 
-def _claim(c, inherited=()):
+def _claim(c, inherited=(), planning=None):
     # the planning first, in words (§2.3, from v0.46): whether the claim was tested or found, before anything else
-    planning = PLANNING_WORDS.get(c.get("planning"))
+    planning = planning or c.get("planning")
     head = ([planning] if planning else []) + [c.get("type"), c.get("role")]
     if c.get("novelty") and c.get("novelty") != "no_prior_found":
         head.append(c["novelty"])
@@ -748,7 +745,7 @@ def render(doc):
                            f"printed {corr.get('printed')}")
             return out
         return lines
-    claim_lines = marked(lambda c: _claim(c, inherited(c)))
+    claim_lines = marked(lambda c: _claim(c, inherited(c), planning_words(doc, c)))
     if in_section:
         listed = [x for head, mine in in_section for x in [head] + mine]
         listed += (["== Claims in no section"] + main) if main else []

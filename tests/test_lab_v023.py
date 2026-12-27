@@ -337,7 +337,7 @@ class TestReadingView(Case):
         self.lab.append("note", {"text": "Seed chosen at random.", "refers_to": [run]}, by=self.owner)
         ids = lab_view.plan_trail_ids(self.lab.read(), pl)
         self.assertEqual([i[:2] for i in ids], ["Q2", "PL", "PL", "RN", "NT"])
-        claimset = {"claims": [{"id": "C1", "planning": "planned_estimate", "estimate": {"lab_plan": pl}}]}
+        claimset = {"claims": [{"id": "C1", "planning": "confirmatory", "estimate": {"lab_plan": pl}}]}
         text = lab_view.claim_trail(self.lab.read(), claimset, "C1")
         self.assertIn(f"TRAIL OF {first} (claim C1; plan as revised in {pl})", text)
         self.assertIn("estimands: d", text)

@@ -280,5 +280,61 @@ class TestTheViewForEarlierPages(unittest.TestCase):
         self.assertEqual(view["study"]["published_as"]["corrections"][0]["printed"], "a")
 
 
+
+class TestPlanning(unittest.TestCase):
+    """A planning has two values (§3.3.3): what the plan fixed and whether it was followed are recorded elsewhere."""
+
+    @staticmethod
+    def file():
+        """The lab example with one of its two tested claims reporting a planned estimate instead."""
+        from shapes import inlined, planned
+        d = inlined(copy.deepcopy(LAB))
+        c4 = next(c for c in d["claims"] if c["id"] == "C4")
+        for f in ("hypothesis", "test"):
+            del c4[f]
+        c4["estimate"] = {"estimands": {"d": {"variable": "mean relative MASE reduction, method M vs seasonal naive",
+                                              "conditions": {"frequency": "weekly"}}}, "runs": 1, "lab_plan": "PL4"}
+        return planned(d)
+
+    def test_a_planned_estimate_and_a_deviated_test_are_confirmatory(self):
+        d = self.file()
+        self.assertEqual(V.validate(d).errors, [])
+        estimated = next(c for c in d["claims"] if V.claim_estimate(d, c) is not None)
+        tested = next(c for c in d["claims"] if V.claim_test(d, c) is not None)
+        self.assertEqual(V.claim_planning(d, estimated), "confirmatory")
+        self.assertEqual(V.planning_words(d, estimated), "confirmatory estimate")
+        self.assertEqual(V.planning_words(d, tested), "confirmatory")
+        d["limitations"].append({"id": "L98", "category": "deviation", "statement": "A run differed from the plan.",
+                                 "affects": [tested["id"], estimated["id"]], "impact": "could_bias_magnitude",
+                                 "mitigation": "none"})
+        self.assertEqual(V.claim_planning(d, tested), "confirmatory")
+        self.assertEqual(V.planning_words(d, tested), "confirmatory with deviations")
+        self.assertEqual(V.planning_words(d, estimated), "confirmatory estimate with deviations")
+        view = render(d)
+        self.assertIn(f"{tested['id']} ", view)
+        self.assertIn("[confirmatory with deviations; ", view)
+        self.assertIn("[confirmatory estimate with deviations; ", view)
+
+    def test_the_values_of_earlier_versions_are_not_plannings(self):
+        self.assertEqual(V.ENUM["planning"], {"confirmatory", "exploratory"})
+        d = self.file()
+        estimated = next(c for c in d["claims"] if V.claim_estimate(d, c) is not None)
+        for old in ("planned_estimate", "confirmatory_with_deviations"):
+            bad = copy.deepcopy(d)
+            next(c for c in bad["claims"] if c["id"] == estimated["id"])["planning"] = old
+            self.assertTrue(V.validate(bad).errors, old)            # refused in a submission as any derived value
+            self.assertIsNone(V.claim_planning(bad, {"id": "X", "type": "formal"}))
+
+    def test_migrate_maps_them(self):
+        from claimset.migrate import _two_plannings
+        for old in ("planned_estimate", "confirmatory_with_deviations"):
+            c, done = {"id": "C1", "planning": old, "planning_changed": {"from": old, "reason": "x"}}, []
+            _two_plannings(c, "claims:C1", done)
+            self.assertEqual((c["planning"], c["planning_changed"]["from"]), ("confirmatory", "confirmatory"))
+            self.assertEqual(len(done), 2)
+        c = {"id": "C1", "planning": "exploratory"}
+        _two_plannings(c, "claims:C1", [])
+        self.assertEqual(c, {"id": "C1", "planning": "exploratory"})
+
 if __name__ == "__main__":
     unittest.main()

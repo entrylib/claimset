@@ -43,10 +43,11 @@ class TestRule111(unittest.TestCase):
     def test_a_change_of_planning_keeps_where_it_started_and_why(self):
         d = copy.deepcopy(EXAMPLE)
         c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
-        c["planning_changed"] = {"from": "planned_estimate", "reason": "the plan was abandoned after a pilot run"}
+        c["planning_changed"] = {"from": "confirmatory", "reason": "the plan was abandoned after a pilot run"}
         self.assertEqual(rules(validate(d)), [])
         for bad in ({"from": "exploratory", "reason": "x"},              # the same as its planning now
                     {"from": "tested", "reason": "x"},                   # not a planning
+                    {"from": "planned_estimate", "reason": "x"},         # nor this, from v0.60: confirmatory
                     {"from": "confirmatory"},                            # no reason
                     {"from": "confirmatory", "reason": "x", "when": 1},  # not a field of it
                     "confirmatory"):

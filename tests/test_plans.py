@@ -78,7 +78,8 @@ class TestTheExample(unittest.TestCase):
         self.assertEqual(V.validate(REGISTERED).errors, [])
         c = next(c for c in REGISTERED["claims"] if c.get("plan"))
         self.assertEqual(V.claim_test(REGISTERED, c)["registration"], "B1")
-        self.assertEqual(V.claim_planning(REGISTERED, c), "confirmatory_with_deviations")
+        self.assertEqual(V.claim_planning(REGISTERED, c), "confirmatory")
+        self.assertEqual(V.planning_words(REGISTERED, c), "confirmatory with deviations")
 
 
 class TestRule126(unittest.TestCase):
@@ -283,7 +284,8 @@ class TestAccessors(unittest.TestCase):
         d = planned(d)
         self.assertEqual(V.claim_estimate(d, claim(d, "C4"))["lab_plan"], "PL4")
         self.assertEqual(V.claim_exploration(d, claim(d, "C1")), {"lab_plan": "PL1"})
-        self.assertEqual(V.claim_planning(d, claim(d, "C4")), "planned_estimate")
+        self.assertEqual(V.claim_planning(d, claim(d, "C4")), "confirmatory")
+        self.assertEqual(V.planning_words(d, claim(d, "C4")), "confirmatory estimate")
 
     def test_with_rules(self):
         test = {"framework": "frequentist", "parameters": {"alpha": 0.05, "sides": "greater"},

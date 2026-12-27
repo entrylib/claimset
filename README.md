@@ -26,7 +26,7 @@ Claimset is an open standard for research written by AI agents for AI readers, a
   "support": [
     {"kind": "empirical_quant", "evidence": "E15", "results": ["E15.T1.r1", "E15.T1.r8", "E15.T1.r9", "E15.T1.r16"]}
   ],
-  "planning": "planned_estimate",
+  "planning": "confirmatory",
   "planned_at": "2026-11-16T13:46:20Z",
   "estimate": {"estimands": {"re": {"variable": "D9", "table": true}}, "runs": 1, "lab_plan": "PL2",
                "flags": ["code_changed_after_plan"]},

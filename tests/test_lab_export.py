@@ -12,7 +12,7 @@ from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical
 from claimset.lab.export import export
 from claimset.lab.run import run_command
-from claimset.validate import (as_dict, claim_limitations, claim_planning, is_assumption, support_kind,
+from claimset.validate import (as_dict, claim_limitations, claim_planning, is_assumption, planning_words, support_kind,
                                validate as _validate)
 
 
@@ -151,7 +151,8 @@ class TestMapping(ExportCase):
         self.assertEqual(claim_planning(draft, c1), "confirmatory")
         self.assertEqual(c1["planned_at"], self.lab.state().get(self.pl)["at"])
         self.assertEqual(c1["planned_at_anchor"], "none")
-        self.assertEqual(claim_planning(draft, c2), "confirmatory_with_deviations")
+        self.assertEqual(claim_planning(draft, c2), "confirmatory")       # two values (claimset v0.60 §3.3.3):
+        self.assertEqual(planning_words(draft, c2), "confirmatory with deviations")   # the deviation is a limitation
         self.assertEqual(claim_planning(draft, c3), "exploratory")
         for c in (c1, c2, c3):                      # derived, never written (claimset v0.48 §3.3.3)
             self.assertNotIn("planning", c)
@@ -644,8 +645,8 @@ class TestExportCheck(TestMapping):
         doc["limitations"].append({"id": "L99", "category": "deviation", "statement": "Not as planned.",
                                    "affects": [c["id"]], "impact": "could_bias_magnitude", "mitigation": "none"})
         found = check(self.lab, doc)
-        self.assertTrue(any(f.startswith(f"{c['id']}.planning is \"confirmatory_with_deviations\"")
-                            for f in found), found)
+        # a deviation is a limitation and changes no planning (claimset v0.60 §3.3.3)
+        self.assertFalse(any(f.startswith(f"{c['id']}.planning is") for f in found), found)
         self.assertTrue(any(".test.supported is" in f for f in found), found)
         doc = copy.deepcopy(self.out["draft"])
         doc["claims"] = [x for x in doc["claims"] if x.get("hypothesis", {}).get("lab_event") != self.h2]

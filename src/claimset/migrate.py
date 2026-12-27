@@ -489,6 +489,23 @@ SCOPE_KEY_WORDS = {"population": "population", "setting": "setting", "period": "
                    "language": "language", "data_type": "data type"}
 
 
+#: The values of `planning` before v0.60 that said, beside confirmatory, what another field records (§3.3.3).
+PLANNED_BEFORE_V060 = ("confirmatory_with_deviations", "planned_estimate")
+
+
+def _two_plannings(c, w, done):
+    """v0.60: a claim's planning is `confirmatory` or `exploratory`. What the two other values added is recorded
+    where it always was: the plan's `estimate`, and the limitation of category `deviation`. A `planning_changed`
+    that then names the planning the claim has says nothing and goes."""
+    if c.get("planning") in PLANNED_BEFORE_V060:
+        done.append(f"{w}: planning {c['planning']} -> confirmatory")
+        c["planning"] = "confirmatory"
+    pc = c.get("planning_changed")
+    if isinstance(pc, dict) and pc.get("from") in PLANNED_BEFORE_V060:
+        pc["from"] = "confirmatory"
+        done.append(f"{w}: planning_changed.from -> confirmatory")
+
+
 def v060(out, done, todo):
     """v0.60: a claim's `assessments` become its one `strength`; `provenance` and `field_provenance` go, a field a
     conversion inferred becoming a departure; `study.corrections` is `study.departures`; a scope is two lists,
@@ -511,6 +528,7 @@ def v060(out, done, todo):
         if not isinstance(c, dict):
             continue
         w = f"claims:{c.get('id')}"
+        _two_plannings(c, w, done)
         # strength
         if "assessments" in c:
             found = [a for a in as_list(c.pop("assessments")) if isinstance(a, dict)]
@@ -1088,9 +1106,9 @@ def written_once(out, done, todo):
         _keep_or_drop(c, "role", roles.get(c.get("id")), w, todo, done,
                       "principal when listed in study.contributions, supporting when a principal claim rests on it, "
                       "otherwise secondary")
+        _two_plannings(c, w, done)
         _keep_or_drop(c, "planning", derived_planning(out, c), w, todo, done,
-                      "planned_estimate with estimate, confirmatory with test, with deviations when a limitation of "
-                      "category deviation affects it, otherwise exploratory")
+                      "confirmatory with a test or an estimate, otherwise exploratory")
         given = relation_novelty(c)
         if "novelty" in c and not is_assumption(c):
             if given is not None:
