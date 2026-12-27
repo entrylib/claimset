@@ -1,4 +1,4 @@
-"""The lab record at v0.60: the tool writes records of its own version only (L29); each event names the release
+"""The lab record at v0.60: the tool writes records of the baseline and later versions only (L29); each event names the release
 that wrote it (§4.1); what the tool refused or warned of is kept beside the record (§4.8); the record is pushed at
 the points that must be anchored, and committed otherwise (§7.1)."""
 
@@ -29,6 +29,16 @@ class TestOneVersion(unittest.TestCase):
         lab = Lab.create(Path(self.tmp.name) / "lab", "Study")
         self.assertEqual(lab.read()[0]["body"]["lab_spec_version"], LAB_SPEC_VERSION)
         self.assertEqual(LAB_SPEC_VERSION, ".".join(__version__.split(".")[:2]))
+
+    def test_a_record_begun_under_the_baseline_is_continued_by_a_later_tool(self):
+        # the first version after the baseline: a study begun under v0.60 is carried on, by the rules of v0.60
+        from unittest import mock
+        begun = Lab.create(Path(self.tmp.name) / "begun", "Begun")
+        with mock.patch.object(core, "LAB_SPEC_VERSION", "0.61"):
+            later = Lab(begun.root)
+            later.append("actor", {"kind": "human", "name": "A. Researcher"}, by="AC1")
+            self.assertTrue(later.state().current)
+            self.assertEqual(later.read()[0]["body"]["lab_spec_version"], "0.60")
 
     def test_L29_a_record_of_an_earlier_version_is_read_and_not_written(self):
         old = Lab.create(Path(self.tmp.name) / "old", "Old", lab_spec_version="0.27")

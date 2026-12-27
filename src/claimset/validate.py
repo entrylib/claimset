@@ -752,16 +752,19 @@ def _validate(doc, published=False, local_root=None, revision=False, file_name=N
         return r
 
     got = doc.get("schema_version")
-    if got != SCHEMA_VERSION:
-        # Rule 79 (spec §2.6): every version from the baseline is checked by its own rules, by a frozen copy of
-        # that version's validator; a later version is unknown here.
-        gv = schema_version_tuple(got)
+    gv = schema_version_tuple(got)
+    if gv is None or not schema_version_tuple(baseline_version()) <= gv <= schema_version_tuple(SCHEMA_VERSION):
+        # Rule 79 (spec §2.6): a file of any version from the baseline to the validator's own is checked, a rule
+        # added by a later version applying only to files of that version or later; a later version is unknown here.
         if gv is not None and gv > schema_version_tuple(SCHEMA_VERSION):
             r.err("79", "schema_version", f"the file follows specification {got}, newer than this validator "
                   f"({SCHEMA_VERSION}), which does not know its rules. The file may be valid: check it with a "
                   f"current validator (update the claimset package)")
             return r
-        r.err("79", "schema_version", f"must be {SCHEMA_VERSION}, the current specification version" + (
+        accepted = (f"{SCHEMA_VERSION}, the current specification version" if baseline_version() == SCHEMA_VERSION
+                    else f"a specification version from {baseline_version()} (the baseline) to {SCHEMA_VERSION} "
+                         f"(the current one)")
+        r.err("79", "schema_version", f"must be {accepted}" + (
             f"; the file follows specification {got}, an earlier version with different rules. Bring it to the "
             f"current one (`claimset migrate`), read the current specification (`claimset spec`) and update the "
             f"skills (`claimset skill install`). An entry published under an earlier version stays readable as it "

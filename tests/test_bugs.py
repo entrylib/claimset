@@ -98,6 +98,27 @@ class TestWrongTypes(unittest.TestCase):
         self.assertIn("unhashable type", r.errors[0]["message"])
 
 
+class TestVersionsFromTheBaseline(unittest.TestCase):
+    """Rule 79 (§2.6): a file of any version from the baseline to the validator's own is checked. The validator
+    refused every version but its own, which the first version after the baseline would have turned into
+    refusing every published file of v0.60."""
+
+    def setUp(self):
+        self.doc = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
+
+    def test_a_file_of_the_baseline_stays_valid_under_a_later_validator(self):
+        self.assertEqual(self.doc["schema_version"], current.BASELINE_VERSION)
+        with mock.patch.object(current, "SCHEMA_VERSION", "0.61"):
+            self.assertEqual([e for e in current.validate(self.doc).errors], [])
+
+    def test_versions_outside_the_range_are_refused_by_rule_79(self):
+        with mock.patch.object(current, "SCHEMA_VERSION", "0.61"):
+            for version in ("0.51", "0.62", None, "x"):
+                report = current.validate(dict(self.doc, schema_version=version))
+                self.assertEqual([e["rule"] for e in report.errors], ["79"], version)
+            self.assertIn("from 0.60", current.validate(dict(self.doc, schema_version="0.51")).errors[0]["message"])
+
+
 class TestPercentages(unittest.TestCase):
     def test_a_percentage_matches_a_value_in_percent_or_as_a_fraction(self):
         for v in VERSIONS:
