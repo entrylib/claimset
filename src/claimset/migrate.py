@@ -1298,7 +1298,15 @@ CITES_RULE = re.compile(r"\b(?:rule|warning) \d+\b")
 def _validation(doc, files_root=None):
     """The report of a submission (or of a correction or revision, when it names the claimset it changes);
     `files_root`: the folder its tables held in files are read from."""
-    from .validate import validate
+    from . import legacy
+    if legacy.is_legacy(doc):
+        # what the file had under its own rules: release 0.51.4's validator knows those of v0.51; an earlier file
+        # has no rules left to compare with, so nothing is counted as there before
+        from .legacy.validate import Report, validate
+        if doc.get("schema_version") != ".".join(map(str, legacy.LAST)):
+            return Report()
+    else:
+        from .validate import validate
     entry = entry_of(doc)
     return validate(doc, revision=bool(entry.get("id")) and not entry.get("correction_reason"), files_root=files_root)
 
@@ -1319,8 +1327,9 @@ def report(original, migrated, todo=(), files_root=None):
     the current version (spec §2.6): {"from", "to", "must_change": the errors the current version raises that the
     file did not have, "should_change": the new warnings, "to_decide": the to-do items no rule checks (what needs
     the writer's or the guarantor's judgement), "already": {"errors", "warnings"} the file had before, which the
-    migration did not cause, "errors": whether the migrated file has errors}. A file of a version before the
-    baseline has no rules to compare with: everything the current version reports is new. `files_root`: the folder
+    migration did not cause, "errors": whether the migrated file has errors}. A file of v0.51 is compared with
+    what release 0.51.4 reported of it; an earlier one has no rules to compare with: everything the current version
+    reports is new. `files_root`: the folder
     of both files, from which tables held in files are read (§3.4)."""
     before, after = _validation(original, files_root), _validation(migrated, files_root)
     old = {_key(f) for f in before.errors + before.warnings if f.get("rule") != "79"}

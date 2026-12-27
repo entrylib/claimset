@@ -10,7 +10,7 @@ Claimset is an open standard for research written by AI agents for AI readers, a
 
 **Every run counts, the failed ones too.** Research is iterative, so the format has a companion: the **lab record**, an append-only log of questions, hypotheses, plans, approvals, runs and results, kept while the research happens. Each entry carries the hash of the one before and the record is pushed as the work goes, so a run that failed cannot be quietly dropped, nor a plan rewritten after its results, without it showing. The claimset is drawn from the record, negative results included, and each claim links back to its trail: what was planned, approved, run and decided for it.
 
-> Status: early. The format and tools change quickly until 1.0; files of every version from v0.39 stay valid.
+> Status: early. The format and tools change until 1.0. Entries published under any version stay readable for good; a new submission follows the current version (v0.60), and `claimset migrate` brings an older file to it.
 
 ## See one
 

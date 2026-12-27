@@ -1548,6 +1548,17 @@ def next_line(lab, actor=None):
     return nextstep.line(events, actor, _anchored(lab, events), _drafts_of(lab, actor))
 
 
+def _refused_next(args):
+    """After a command refused by a rule: the step that is open, in one line (lab record §10.1), so that the
+    refusal leads back to the path. Nothing where there is no record, or the record cannot be read."""
+    try:
+        lab = _lab(args)
+        if lab.exists() and getattr(args, "lab_command", None) not in READERS:
+            print(f"claimset: open now: {next_line(lab, _actor(args, required=False))}", file=sys.stderr)
+    except Exception:  # noqa: BLE001 - a hint, never a second failure
+        pass
+
+
 def _print_next(lab, args):
     """After a writing command, the next step in one line (claimset lab next gives them all)."""
     try:
@@ -2174,5 +2185,7 @@ def run(func, args):
         return code
     except LabError as exc:
         _report(exc)
-        _noted(args, "refusal", exc.rule)
+        if _toollog.RULE.match(str(exc.rule)):
+            _noted(args, "refusal", exc.rule)
+            _refused_next(args)
         return 1
