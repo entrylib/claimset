@@ -315,6 +315,22 @@ class TestPlanning(unittest.TestCase):
         self.assertIn("[confirmatory with deviations; ", view)
         self.assertIn("[confirmatory estimate with deviations; ", view)
 
+    def test_pages_are_given_the_words(self):
+        """What a page needs to tell a planned estimate and a deviated test from a test is the format's to give
+        (`claimset.pages.FORMAT`), for a file of any version."""
+        from claimset.pages import FORMAT
+        d = self.file()
+        estimated = next(c for c in d["claims"] if V.claim_estimate(d, c) is not None)
+        self.assertEqual(FORMAT.planning_words(d, estimated), "confirmatory estimate")
+        view = FORMAT.with_derived_values(d)
+        seen = next(c for c in view["claims"] if c["id"] == estimated["id"])
+        self.assertEqual(seen["planning"], "confirmatory")                  # the file's value, as it is
+        self.assertEqual(FORMAT.planning_words(view, seen), "confirmatory estimate")
+        for old, words in (("planned_estimate", "confirmatory estimate"),
+                           ("confirmatory_with_deviations", "confirmatory with deviations")):
+            legacy = {"schema_version": "0.46", "claims": [{"id": "C1", "type": "descriptive", "planning": old}]}
+            self.assertEqual(V.planning_words(legacy, legacy["claims"][0]), words)
+
     def test_the_values_of_earlier_versions_are_not_plannings(self):
         self.assertEqual(V.ENUM["planning"], {"confirmatory", "exploratory"})
         d = self.file()
