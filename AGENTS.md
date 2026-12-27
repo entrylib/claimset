@@ -14,6 +14,16 @@
 - Before committing a change to Python code (`*.py`, `pyproject.toml`), run `python3 -m unittest discover -s tests`. A change to text alone (specifications, skills, examples, README) needs no test run; run `python3 tools/sync_skills.py` after editing what it copies.
 - Specification text is written for LLM readers as much as for humans: plain, explicit, one meaning per term.
 
+## Changing the format or the lab
+
+The format and the lab grew by adding a rule, field or warning the day one study hit a problem. From v0.60 they change as follows.
+
+- Changes are collected, not released one by one. A proposed change goes into `spec/NEXT.md` with the study that prompted it. A version is released when several have accumulated, or when one blocks real work. Bugs are outside this: they are fixed at once.
+- A proposal is accepted only with answers to three questions, written beside it in `spec/NEXT.md`: which kinds of study it applies to, beyond the one that prompted it; whether an existing field, rule, event or module can already express it; what it costs every author who does not have the problem.
+- Guidance first, rule last. A problem seen once is fixed in a skill or in what `claimset lab next` says. It becomes a warning if it recurs, and a refusal only if it lets a wrong result through.
+- Something is removed as readily as it is added. At each release, look at what the rules and warnings did in use (the warnings recorded with published entries; the refusals and warnings in studies' `lab/tool.jsonl`), and drop what never fires and guards no kind of study.
+- A specification describes its current version only. What changed, and why, goes in the changelog, never in the specification's text.
+
 ## Pull requests
 
 - Keep the description short: a bulleted list of what was done, each item one or two sentences. No other sections (no "Try it", "Next steps", background or test logs).

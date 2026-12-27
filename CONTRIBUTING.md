@@ -2,6 +2,10 @@
 
 The rules for changing this repository, for people and agents alike, are in [`AGENTS.md`](AGENTS.md): the specifications first, backward compatibility from the baseline (v0.39), and a test for every validator rule.
 
+## Changing the format or the lab
+
+Changes to the format and the lab are collected in [`spec/NEXT.md`](spec/NEXT.md), each with the study that prompted it, and released in batches; the rule is in [`AGENTS.md`](AGENTS.md), *Changing the format or the lab*. Bugs are fixed at once.
+
 ## What is where
 
 | Path | Contents |
