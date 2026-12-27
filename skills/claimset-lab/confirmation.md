@@ -42,6 +42,8 @@ A confirmatory test needs data that did not inform the hypothesis. A new seed is
 
 ## Rehearse the plan
 
+Check the script on other data first, with exploratory runs (`claimset lab run --exploratory …`), and have it write, as results, the diagnostics the plan names and those a reader needs: the model form actually fitted, whether each optimisation converged, failures and exclusions.
+
 A deciding run counts once, whatever happens in it (*One attempt per plan*), so try the plan's exact command first on data the exploration may read: `claimset lab run --plan PL1 --rehearse --data data/2015-2019.csv --by AC1 -- python3 confirm.py data/2015-2019.csv`. A rehearsal is an exploratory run under the plan: it may not read the held-out data (L41), it is never a deciding run, and a plan may be rehearsed as often as needed. The tool checks it as if it were a deciding run and says at once whether a deciding run like it could decide the plan: that the command ended well and wrote results, that each quantity or estimand binds exactly one result, that every diagnostic and exclusion count the plan names is there, and that the rule can be evaluated. It shows the value each quantity binds on the rehearsal's data, never the verdict. Fix what it names (the script, then rehearse again; the plan, by a correction before it is approved) before the deciding run. `claimset lab next` asks for a rehearsal of each plan that has neither one nor a deciding run. What a rehearsal shows is exploration: it decides nothing, and a hypothesis it suggests is from exploration.
 
 ## One attempt per plan
@@ -54,7 +56,7 @@ The tool checks that the rule is complete (L15). After that, only two things are
 Three things are flagged, not refused, and readers see the flags: analysis code that changed after the plan was written (commit the analysis code first: the plan records the commit), held-out data used by other runs (declare it with `--holdout FILE`, and pass inputs to runs with `--data`), and a deciding result identical to the result that suggested the hypothesis.
 ## Approvals
 
-When the study has a supervisor, write every confirmatory plan with `--requires-approval`; the tool then refuses confirmatory runs under it until the supervisor's approval is recorded. A plan agreed in a draft gets its approval when the draft is recorded (*Drafts*, on the first page). A plan written directly to the record, or corrected after it was recorded:
+When the study has a supervisor, write every confirmatory plan with `--requires-approval`; the tool then refuses confirmatory runs under it until the supervisor's approval is recorded. A plan agreed in a draft gets its approval when the draft is recorded (`exploring.md`, *Drafts*). A plan written directly to the record, or corrected after it was recorded:
 1. Show the supervisor the plan (its hypotheses, design, analysis and decision rule) and ask, in one message, whether they approve it as written.
 2. Wait for their answer. Do not run the plan meanwhile; exploratory runs may continue.
 3. Record the answer yourself: `claimset lab approve PL1 --by <you> --on-behalf-of <their actor ID> --words "<their reply, verbatim>" The record then says who approved, when, in what words, and which agent (with its model, from its actor record) wrote it down. The supervisor never has to run the command, though they may (`--by` their own ID, without `--on-behalf-of`).
@@ -89,6 +91,8 @@ claimset lab status H2 supported --plan PL1 --evidence RN3.1 RN3.2 --why "Rule o
 Citing RN1.1 as evidence for H2 would be refused: RN1 suggested H2.
 
 ## Finishing
+
+The study is finished when `claimset lab next` says nothing is left but export (a study may end after either stage: an exploration that found nothing to test is published as one). Then check that every goal of the brief is met (`exploring.md`, *Fit the brief*), and that `claimset lab verify` reports OK; anchor if the record is not on a study branch (`claimset lab anchor`).
 
 **Claimsets.** A study may give one claimset or several (the method, later its implementation). Decide with the human before exporting, and record each claimset with the questions it reports: `claimset lab claimset eigen-checker --questions Q1 --by AC1`, `claimset lab claimset eigen-checker-cpp --questions Q2 --by AC1`. A question is reported in one claimset, and a claimset takes whole questions, never chosen hypotheses: results are never split so that some go unreported. If a claimset needs only part of a question's hypotheses, the question was too broad; record a narrower question and say so in a note. With one claimset, recording it is optional. `claimset lab verify` names hypotheses with a result that no paper reports.
 

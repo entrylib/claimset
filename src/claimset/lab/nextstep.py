@@ -78,16 +78,16 @@ def steps(events, actor=None, anchored=True, drafts=None):
                         f'claimset lab question "<the question>" --work data --stage exploration '
                         f'--on-behalf-of {human} --words "<their reply>" --draft {dname} {by}'))
             out.append((f"then ask {human} the stage the question begins in: {STAGES}. Then {CHOSEN}. Show the "
-                        f"draft and revise it until they agree (claimset-lab, Drafts and Stages)",
+                        f"draft and revise it until they agree (claimset-lab, exploring.md, Drafts and Stages)",
                         f"claimset lab draft show {dname}"))
         else:
             out.append((f"agree the research question with the supervisor in a draft, with its hypotheses and how "
-                        f"each is tested; show the draft and revise it until they agree (claimset-lab, Drafts)",
+                        f"each is tested; show the draft and revise it until they agree (claimset-lab, exploring.md, Drafts)",
                         f'claimset lab question "<the question>" --draft {dname} {by}'))
     if asked_question and not ran and not _brief(events):
         out.append(("before any code, list in a note every requirement of the brief you were given (methods and "
                     "settings, data, measures, what to count or report), or say that the brief is the question "
-                    "alone; once the script exists, name the line that meets each (claimset-lab, path step 2)",
+                    "alone; once the script exists, name the line that meets each (claimset-lab, exploring.md, Fit the brief)",
                     f'claimset lab note "Brief requirements: <each, or: none beyond the question>" {by}'))
     for name, d in drafts:
         kinds = {}
@@ -96,7 +96,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
         held = ", ".join(f"{n} {t}{'s' if n > 1 else ''}" for t, n in kinds.items())
         out.append((f"show the draft {name} ({held}) to {human}, one topic at a time, and revise it (--draft {name} "
                     f"--supersedes ID) until they agree; commit the analysis code its plans will run before you "
-                    f"record it, and run none of its plans before (claimset-lab, Drafts)",
+                    f"record it, and run none of its plans before (claimset-lab, exploring.md, Drafts)",
                     f"claimset lab draft show {name}; once they agree: claimset lab draft record {name} {by} "
                     f'--on-behalf-of {human} --words "<their reply>"'))
     asked = {h["question"] for h in s["hypotheses"]} | {p["question"] for p in s["plans"] if p["kind"] == "estimation"}
@@ -120,7 +120,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
                             f"they want one, record it (claimset lab plan --kind exploratory …); if not, go on. "
                             f"Then: exploratory runs, and notes on what they suggest; when {human} agrees "
                             f"a hypothesis is ready to test, move {q['id']} to confirmation with their words "
-                            f"(claimset-lab, Exploring)",
+                            f"(claimset-lab, exploring.md)",
                             f"claimset lab run {by} -- <the analysis>; later: claimset lab stage {q['id']} {by} "
                             f'--on-behalf-of {human} --words "<their reply>"'))
             continue
@@ -128,7 +128,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
             out.append((f"state what you expect for {q['id']}" + (
                             ", and whether a run suggested it (rule L31)" if ran else
                             ", before any run informs it; or plan an estimate to report a value instead "
-                            "(claimset lab plan --kind estimation)") + " (claimset-lab, path step 5)",
+                            "(claimset lab plan --kind estimation)") + " (claimset-lab, exploring.md, Hypotheses)",
                         f'claimset lab hypothesis "<the statement>" --question {q["id"]} --draft {dname} '
                         f'--subject <what it is about> --relation "<what it says of it>" --object <the outcome> '
                         + (('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
@@ -151,7 +151,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
                     f"confirmation, for a planned test on data the exploration did not see, or whether the study ends "
                     f"with the exploration" + ("" if searched else f". The search of the wider literature waited: ask "
                                                                   f"now how it is searched (claimset lab protocol)")
-                    + " (claimset-lab, Stages)",
+                    + " (claimset-lab, exploring.md, Stages)",
                     f'claimset lab stage {q} {by} --on-behalf-of {human} --words "<their reply>" --summary "<what '
                     f'the exploration found>"'))
     loose = [h for h in loose if h not in {x for hs in exploring.values() for x in hs}]
@@ -161,7 +161,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
             lacks = " and ".join(w for w, k in (("what it rests on (--basis)", "basis"),
                                                 ("its atom, what it is about (--subject, --relation, --object)",
                                                  "atom")) if k in needs)
-            out.append((f"{h} cannot be planned yet: give it {lacks} (claimset-lab, path step 5)",
+            out.append((f"{h} cannot be planned yet: give it {lacks} (claimset-lab, exploring.md, Hypotheses)",
                         f'claimset lab hypothesis "<its statement>" --supersedes {h} '
                         + ('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
                            if "basis" in needs else "")

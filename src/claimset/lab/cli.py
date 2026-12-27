@@ -1650,6 +1650,49 @@ def lab_parents():
     return common, writer
 
 
+#: The lab's commands as `claimset lab --help` lists them: the core path first, in the order a study meets it, then
+#: the modules a study uses only when it needs them (each a part of the claimset-lab skill), then the tools that
+#: set a record up and protect it. Every command is in one group.
+COMMAND_GROUPS = (
+    ("The core path", (
+        ("The pipeline: what is open now, and the record to read", ("next", "summary", "view", "show", "list")),
+        ("Starting", ("init", "actor", "question", "stage")),
+        ("Exploring: always open (claimset-lab, exploring.md)",
+         ("run", "note", "term", "hypothesis", "assume", "decide", "artefact", "draft")),
+        ("Confirmation: a planned test or estimate (claimset-lab, confirmation.md)",
+         ("plan", "approve", "deviate", "verdict", "status", "void")),
+        ("Finishing", ("claimset", "verify", "export")),
+    )),
+    ("Modules, used when a study needs them", (
+        ("Sources and what EntryLib publishes (claimset-lab, sources.md)", ("capture", "quote", "moved")),
+        ("Literature review (review extension; sources.md)", ("protocol", "search", "screen", "extract")),
+        ("Coding sources (qualitative extension; sources.md)", ("code", "count", "extension")),
+        ("Collaboration (claimset-lab, collaboration.md)", ("start", "merge", "contribute", "check")),
+    )),
+    ("Set-up and protection, also without `lab` (claimset anchor, …)", (
+        ("", ("anchor", "guard", "protect", "move")),
+    )),
+)
+
+
+def grouped_help(lab, lab_sub):
+    """The help of `claimset lab`: its commands by COMMAND_GROUPS, each with its one-line help."""
+    import textwrap
+    helps = {a.dest: a.help or "" for a in lab_sub._choices_actions}
+    lines = ["usage: claimset lab <command> [options]      (claimset lab <command> --help for its options)", "",
+             "Keep a lab record of research as it happens. Run `claimset lab next` and do the step it names."]
+    for title, groups in COMMAND_GROUPS:
+        lines += ["", title.upper() if not title.startswith("Set-up") else title]
+        for name, commands in groups:
+            if name:
+                lines += ["", f"  {name}"]
+            for c in commands:
+                text = textwrap.wrap(helps.get(c, ""), 76) or [""]
+                lines.append(f"    {c:<11} {text[0]}")
+                lines += [f"    {'':<11} {t}" for t in text[1:]]
+    return "\n".join(lines) + "\n"
+
+
 def add_parser(subparsers):
     record_tools(subparsers, *lab_parents())        # claimset guard, protect, move, anchor
     lab = subparsers.add_parser("lab", help="keep a lab record of research as it happens")
@@ -2163,6 +2206,7 @@ def add_parser(subparsers):
     p.set_defaults(func=cmd_draft)
 
     lab.set_defaults(func=lab_help)
+    lab.format_help = lambda: grouped_help(lab, lab_sub)
     return lab
 
 

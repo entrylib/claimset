@@ -52,6 +52,9 @@ One version number from here on: the format, the lab record, the revision specif
 - **`next` and the rules of order read one description** of what stands in the way of a plan, a deciding run or
   a verdict, so a step `next` offers is never one a rule refuses. A plan of several runs is offered its remaining
   runs before its verdict, and a hypothesis without a basis or an atom is asked for it before its test is planned.
+- **The lab skill is the rules and `next`.** Its first page (3,100 words, from 7,200) says how to work with
+  `claimset lab next`, the rules, starting and refusals; exploring is a part of its own (`exploring.md`); `claimset
+  lab --help` lists the commands by the core path and the modules.
 - **A planned test names what it tests** (L49): a confirmatory or estimation plan has a setup, and each
   hypothesis it names an atom with a subject; a plan decided by proof alone is exempt. A repeat of a void
   plan keeps the setup as it keeps the analysis and the rule (L37).
