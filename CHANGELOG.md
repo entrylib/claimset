@@ -49,6 +49,9 @@ One version number from here on: the format, the lab record, the revision specif
 - **The first step asks the kind of work, then the stage.** A question records `work` (data, review, proofs,
   design, replication, other) with the person's reply in their words, or `unconfirmed`, which begins in
   exploration (L48). `next` proposes an optional plan of the exploration.
+- **`next` and the rules of order read one description** of what stands in the way of a plan, a deciding run or
+  a verdict, so a step `next` offers is never one a rule refuses. A plan of several runs is offered its remaining
+  runs before its verdict, and a hypothesis without a basis or an atom is asked for it before its test is planned.
 - **A planned test names what it tests** (L49): a confirmatory or estimation plan has a setup, and each
   hypothesis it names an atom with a subject; a plan decided by proof alone is exempt. A repeat of a void
   plan keeps the setup as it keeps the analysis and the rule (L37).

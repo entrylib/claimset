@@ -226,3 +226,70 @@ class TestOptionsExist(unittest.TestCase):
         for path in files:
             named = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*[a-z0-9]", path.read_text(encoding="utf-8")))
             self.assertEqual(sorted(named - known), [], path.name)
+
+
+from test_lab_export import ExportCase, rule  # noqa: E402
+
+
+class TestNextAgreesWithTheRules(ExportCase):
+    """The steps `next` offers and the rules of order are read from one description of what stands in the way of
+    an action (`run_gaps`, `plan_gaps`, `verdict_gaps`), so a step offered is never one a rule refuses."""
+
+    def steps(self):
+        return nextstep.steps(self.lab.read(), self.agent)
+
+    def offered(self, word):
+        return [(what, command) for what, command in self.steps() if word in what]
+
+    def assertOfferedIsNotRefused(self):
+        """Every run and every verdict that `next` offers now passes the rule that would refuse it."""
+        import re
+        from claimset.lab.core import run_gaps, verdict_gaps
+        st = self.lab.state()
+        for what, command in self.steps():
+            run = re.match(r"claimset lab run --plan (\S+) --by", command)
+            if run:
+                self.assertEqual(run_gaps(st, run.group(1)), [], what)
+            verdict = re.search(r"claimset lab status (\S+) <the verdict> --plan (\S+)", command)
+            if verdict:
+                self.assertEqual(verdict_gaps(st, verdict.group(2), verdict.group(1)), [], what)
+
+    def test_a_plan_of_two_runs_is_run_twice_before_its_verdict_is_read(self):
+        two = rule()
+        two["quantities"]["d"]["run"] = 1
+        pl = self.plan(runs=2, decision=two)
+        self.run_(0.1, "monthly", plan=pl)
+        self.assertTrue(self.offered(f"run the test {pl}"))                 # one run made, one to make
+        self.assertIn("runs still to make", self.offered(f"run the test {pl}")[0][0])
+        self.assertFalse(self.offered("read the verdict"))                  # a verdict now would be refused (L17)
+        self.assertOfferedIsNotRefused()
+        self.run_(0.1, "monthly", plan=pl)
+        self.assertFalse(self.offered(f"run the test {pl}"))                # a third run would be refused (L16)
+        self.assertTrue(self.offered(f"read the verdict of {pl}"))
+        self.assertOfferedIsNotRefused()
+
+    def test_a_plan_awaiting_approval_is_approved_before_it_is_run(self):
+        pl = self.plan(requires_approval=True)
+        self.assertTrue(self.offered(f"show {pl}"))
+        self.assertFalse(self.offered(f"run the test {pl}"))                # a run now would be refused (L23)
+        self.add("approval", {"target": pl}, by=self.human)
+        self.assertFalse(self.offered(f"show {pl}"))
+        self.assertTrue(self.offered(f"run the test {pl}"))
+        self.assertOfferedIsNotRefused()
+
+    def test_a_hypothesis_without_its_atom_gets_one_before_its_test_is_planned(self):
+        h = self.hyp("Z helps.", about=None)
+        step = self.offered(f"{h} cannot be planned yet")
+        self.assertTrue(step)                                               # a plan now would be refused (L49)
+        self.assertIn("--subject", step[0][1])
+        self.assertNotIn("--basis", step[0][1])                             # it has a basis
+        self.assertFalse([w for w, _ in self.steps() if "agree the design" in w and h in w])
+        self.add("hypothesis", {"statement": "Z helps.", "question": self.q, "origin": "a_priori"}, supersedes=h)
+        self.assertFalse(self.offered(f"{h} cannot be planned yet"))
+        self.assertTrue([w for w, _ in self.steps() if "agree the design" in w and h in w])
+
+    def test_a_void_plan_is_not_run_and_a_decided_one_is_not_run_again(self):
+        pl = self.plan()
+        self.run_(0.1, "monthly", plan=pl)
+        self.assertFalse(self.offered(f"run the test {pl}"))
+        self.assertOfferedIsNotRefused()
