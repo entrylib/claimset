@@ -81,15 +81,53 @@ class TestSkillMatchesTool(unittest.TestCase):
     def test_the_first_page_names_its_parts_and_each_part_points_back(self):
         first = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         parts = sorted(f.stem for f in SKILL.glob("*.md") if f.name != "SKILL.md")
-        self.assertEqual(parts, ["collaboration", "confirmation", "sources"])
+        self.assertEqual(parts, ["collaboration", "confirmation", "exploring", "sources"])
         for part in parts:
             self.assertIn(f"`{part}.md`", first)
             text = (SKILL / f"{part}.md").read_text(encoding="utf-8")
             self.assertFalse(text.startswith("---"), "a part has no front matter: it is not a skill of its own")
             self.assertIn("claimset guide claimset-lab", text.split("\n\n")[1])
-        # the short form comes first: a run needs no plan, and its paragraph comes before any planning
-        self.assertLess(first.index("## The short form"), first.index("## The path, in order"))
+        # the first page is the pipeline and the rules: `next` comes first, and a run needs no plan
+        self.assertLess(first.index("## How to work: run `claimset lab next`"), first.index("## Rules you never break"))
         self.assertIn("claimset lab run --by AC1 -- python3 explore.py", first)
+        self.assertNotIn("## The path, in order", first)         # the path is what `next` prints, not a list here
+
+    def test_what_next_points_to_is_in_the_skill(self):
+        """Each step of `claimset lab next` names the part of the skill that says more: that part, and the section
+        of it the step names, exist."""
+        source = (ROOT / "src" / "claimset" / "lab" / "nextstep.py").read_text(encoding="utf-8")
+        source = re.sub(r'"\s*\n\s*f?"', "", source)                # a pointer split over two string literals
+        pointers = set(re.findall(r"\(claimset-lab, ([^)]*)\)", source))
+        self.assertGreater(len(pointers), 5)
+        for pointer in pointers:
+            page, _, sections = pointer.partition(", ")
+            if not page.endswith(".md"):
+                page, sections = "SKILL.md", pointer
+            self.assertTrue((SKILL / page).is_file(), pointer)
+            text = (SKILL / page).read_text(encoding="utf-8")
+            for section in filter(None, sections.split(" and ")):
+                self.assertTrue(f"## {section}\n" in text or f"**{section}.**" in text, pointer)
+
+
+class TestLabHelp(unittest.TestCase):
+    """`claimset lab --help` lists the commands by the core path and the modules; each is in one group."""
+
+    def test_every_command_is_in_one_group(self):
+        from claimset.lab.cli import COMMAND_GROUPS
+        grouped = [c for _, groups in COMMAND_GROUPS for _, commands in groups for c in commands]
+        self.assertEqual(sorted(grouped), sorted(lab_subparsers()))
+        self.assertEqual(len(grouped), len(set(grouped)))
+
+    def test_the_help_starts_with_the_pipeline(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            build_parser().parse_args(["lab", "--help"])
+        text = out.getvalue()
+        self.assertLess(text.index("THE CORE PATH"), text.index("MODULES"))
+        self.assertLess(text.index("    next "), text.index("    plan "))
+        self.assertIn("Run `claimset lab next`", text)
         self.assertIn("--rehearse", (SKILL / "confirmation.md").read_text(encoding="utf-8"))
 
     def test_frontmatter(self):

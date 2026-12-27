@@ -215,14 +215,34 @@ class LabError(Exception):
         self.ask = ask
 
 
+class Gap:
+    """One thing that stands in the way of an action on the record now (§6, the rules of order): the rule that
+    refuses it, the refusal in words, the question for the person when the way on is theirs (`ask`), and `need`,
+    what supplies it, by which `claimset lab next` chooses its step. Each condition is written once, in a function
+    named `<action>_gaps`: a check raises the first gap, and `next` offers the action when there is none."""
+
+    __slots__ = ("rule", "text", "ask", "need", "about")
+
+    def __init__(self, rule, text, need, ask=None, about=None):
+        self.rule, self.text, self.need, self.ask, self.about = rule, text, need, ask, about
+
+    def __repr__(self):
+        return f"Gap({self.rule}, {self.need}, {self.about})"
+
+
+def refuse(gaps):
+    """Raise the first of `gaps` as the refusal it is; return when there is none."""
+    for g in gaps:
+        raise LabError(g.rule, g.text, ask=g.ask)
+
+
 #: Questions for the person, where a refusal's way on is theirs to decide (LabError.ask).
-ASK_WORK = ("Before I record this research question I need two choices from you. First, the kind of work that answers "
-            "it: analysis of data (experiments, simulations, benchmarks, observational data); a review of the "
-            "literature; proofs; the design of a method; a replication of an earlier result; or something else. "
-            "Second, where the kind leaves a choice, the stage: exploration, where I look and what I find is a "
-            "candidate, not a tested result (the default); or confirmation, where a hypothesis fixed in advance is "
-            "tested by a plan you approve before the data that decide it. Please answer in your own words; I "
-            "record them as you give them.")
+ASK_FIRST_STAGE = ("Before I record this research question I need one choice from you: the stage it begins in. "
+                   "Exploration, the default: I look, and what I find is a candidate, not a tested result. "
+                   "Confirmation: a hypothesis or an estimate is fixed in a plan you approve before the data that "
+                   "decide it. Or both in turn: I explore now, with the data for the test set aside. A question "
+                   "answered by proof or by argument alone is not decided on data and has no stage to choose. "
+                   "Please answer in your own words; I record them as you give them.")
 ASK_APPROVAL = ("This test needs your approval of its plan before I run it. I will describe the plan: the test, the "
                 "data and the rule that decides the outcome. Do you approve it? Please answer in your own words; I "
                 "record them as you give them.")
@@ -1168,7 +1188,7 @@ def check_question(state, body, by, eid):
             raise LabError("L38", f"question: {state.root(sup)} is in {now}, and a correction keeps the stage its "
                                   f"question is in; a question moves to confirmation by a stage event (`claimset lab "
                                   f"stage`), and never back")
-    check_question_work(state, body, by, stage)
+    check_question_word(state, body, by, stage)
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
         kept = set()                            # a correction keeps what its question already held out
@@ -1180,34 +1200,20 @@ def check_question(state, body, by, eid):
                                       f"the exploration has seen cannot be held out of it")
 
 
-#: The kinds of work that answer a question (§5.3), and the stage each begins in when it leaves no choice.
-WORK_KINDS = ("data", "review", "proofs", "design", "replication", "other")
-WORK_STAGE = {"proofs": "exploration", "design": "exploration", "replication": "confirmation"}
-QUESTION_FIELDS = ("text", "work", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
+QUESTION_FIELDS = ("text", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
 
 
-def check_question_work(state, body, by, stage):
-    """Rule L48 (§5.3, from v0.60): a question's `work`, the kind of work that answers it, when given, is one of
-    WORK_KINDS, agrees with the stage, and comes with the person's word that chose it (a human actor's, or an
-    agent's `on_behalf_of` with `words`) or with `unconfirmed: true`, which only a question in exploration may
-    give. A question without `work` is asked for it by `claimset lab next` until it is recorded."""
-    given = [f for f in ("work", "on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
+def check_question_word(state, body, by, stage):
+    """Rule L48 (§5.3): the stage a question begins in is the choice of the person who supervises. When the question
+    says how it was chosen, that is their word (a human actor's, or an agent's `on_behalf_of` with `words`) or
+    `unconfirmed: true`, which only a question in exploration may give. A question that says neither is asked for
+    it by `claimset lab next` until it is recorded or the first run is made."""
+    given = [f for f in ("on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
     if not given:
         return
     if not state.current:
         raise LabError("schema", f"question: {', '.join(given)} are from lab record v0.60; this record was begun "
                                  f"under an earlier version")
-    work = body.get("work")
-    if work is None:
-        raise LabError("L48", f"question: {', '.join(given)} record how the kind of work was chosen: give the kind "
-                              f"too (--work {'|'.join(WORK_KINDS)})")
-    if work not in WORK_KINDS:
-        raise LabError("L48", f"question: work is one of {', '.join(WORK_KINDS)}")
-    if work in WORK_STAGE and stage is not None and stage != WORK_STAGE[work]:
-        raise LabError("L48", f"question: a question answered by {work} begins in {WORK_STAGE[work]}" + (
-            ": a proof may be planned in either stage, and testing a finished design is a question of its own, "
-            "answered by data" if WORK_STAGE[work] == "exploration" else
-            ": a replication tests a result obtained before"))
     unconfirmed = body.get("unconfirmed")
     if unconfirmed is not None and unconfirmed is not True:
         raise LabError("L48", "question: unconfirmed is true, or left out")
@@ -1215,19 +1221,30 @@ def check_question_work(state, body, by, stage):
     human = actor is not None and not is_withheld(actor) and actor["body"].get("kind") == "human"
     if unconfirmed:
         if body.get("on_behalf_of") is not None or body.get("words") is not None or human:
-            raise LabError("L48", "question: unconfirmed says nobody chose the kind of work and the stage; a "
-                                  "person's choice is recorded with their words instead")
+            raise LabError("L48", "question: unconfirmed says nobody chose the stage; a person's choice is recorded "
+                                  "with their words instead")
         if stage != "exploration":
-            raise LabError("L48", "question: a question whose kind of work nobody confirmed begins in exploration; "
-                                  "moving it to confirmation is the supervisor's decision (claimset lab stage)")
+            raise LabError("L48", "question: a question whose stage nobody confirmed begins in exploration; moving "
+                                  "it to confirmation is the supervisor's decision (claimset lab stage)")
         return
     try:
-        _persons_word(state, body, by, "L48", "question", "the choices of the kind of work and the stage",
-                      ask=ASK_WORK)
+        _persons_word(state, body, by, "L48", "question", "the choice of the stage", ask=ASK_FIRST_STAGE)
     except LabError as exc:
         raise LabError("L48", exc.message + ". If nobody answers, record the question with --unconfirmed: it then "
                                             "begins in exploration, and the record says the choice was not "
                                             "confirmed", ask=exc.ask) from None
+
+
+def stage_gaps(state, q):
+    """What stands in the way of moving a question to confirmation (L38): it is in exploration, and moves once."""
+    moved = stage_moves(state, q)
+    if moved:
+        return [Gap("L38", f"stage: {state.root(q)} was already moved to confirmation by {moved[0]['id']}", "moved",
+                    about=state.root(q))]
+    if question_stage(state, q) == "confirmation":
+        return [Gap("L38", f"stage: {state.root(q)} began in confirmation; only a question in exploration moves",
+                    "moved", about=state.root(q))]
+    return []
 
 
 def check_stage(state, body, by, eid):
@@ -1242,11 +1259,7 @@ def check_stage(state, body, by, eid):
         raise LabError("schema", "stage: summary must be non-empty text")
     if state.checking.get("supersedes") is not None:
         raise LabError("L38", "stage: a stage event is not corrected; a question moves once, and never back")
-    moved = stage_moves(state, q)
-    if moved:
-        raise LabError("L38", f"stage: {state.root(q)} was already moved to confirmation by {moved[0]['id']}")
-    if question_stage(state, q) == "confirmation":
-        raise LabError("L38", f"stage: {state.root(q)} began in confirmation; only a question in exploration moves")
+    refuse(stage_gaps(state, q))
     _persons_word(state, body, by, "L38", "stage", "stage events", ask=ASK_STAGE)
 
 
@@ -1567,35 +1580,57 @@ def check_status(state, body, by, eid):
                                      f"hypothesis {target}; confirm it with a new run", ask=ASK_L6)
 
 
-def _check_confirmatory_run(state, plan_id, plan):
-    """Rule L16 for a new confirmatory run under a plan."""
+def run_gaps(state, plan_id, version=None):
+    """What stands in the way of a confirmatory run under a plan (L5, L16, L45, L23), in the order the rules are
+    read. `version`: the plan version the run names; the latest when none."""
+    plan = state.get(version) if version is not None else state.latest(plan_id)
+    if plan is None or is_withheld(plan):
+        return []       # the plan's kind is withheld (§8); the run was checked when it was written
+    if plan["body"].get("kind") not in PLANNED_KINDS:
+        return [Gap("L5", f"run: {plan_id} is not a confirmatory or estimation plan, so the run is exploratory",
+                    "exploratory", about=plan_id)]
+    out = []
+    if state.strict:
+        out += _confirmatory_run_gaps(state, plan_id)
+    if plan["body"].get("requires_approval") and not plan_approved(state, plan["id"]):
+        out.append(Gap("L23", f"run: plan {plan['id']} requires approval and has none since it was written: ask "
+                              f"the supervisor, wait for their answer, and record it (`claimset lab approve "
+                              f"{state.root(plan['id'])} --on-behalf-of … --words \"…\"`)", "approval",
+                       ask=ASK_APPROVAL, about=plan["id"]))
+    return out
+
+
+def _confirmatory_run_gaps(state, plan_id):
+    """Rules L16 and L45 for a new confirmatory run under a plan."""
     if state.owner is not None and not state.root(plan_id).startswith(state.owner + "."):
-        raise LabError("L16", f"run: a confirmatory run in the agent log of {state.owner} is made under a plan "
-                              f"written in that log; {plan_id} is not")
+        return [Gap("L16", f"run: a confirmatory run in the agent log of {state.owner} is made under a plan "
+                           f"written in that log; {plan_id} is not", "own_plan", about=plan_id)]
     voids = void_decisions(state)
     if state.root(plan_id) in voids:
-        raise LabError("L16", f"run: plan {plan_id} is void ({voids[state.root(plan_id)]['id']}); its repeat "
-                              f"{voids[state.root(plan_id)]['body']['void'].get('repeated_by')} is run instead")
+        return [Gap("L16", f"run: plan {plan_id} is void ({voids[state.root(plan_id)]['id']}); its repeat "
+                           f"{voids[state.root(plan_id)]['body']['void'].get('repeated_by')} is run instead",
+                    "void", about=plan_id)]
     stopped = state.stopped_runs(plan_id)
     if stopped and state.v027 and not state.deciding_runs(plan_id):
         names = ", ".join(r["id"] for r in stopped)
-        raise LabError("L45", f"run: deciding run {names} of plan {plan_id} failed without writing a result, so the "
-                              f"plan could be decided only with that result missing. Repeat it instead: record what "
-                              f"went wrong (claimset lab deviate --plan {plan_id} --run {stopped[0]['id']} --text … --reason …), plan "
-                              f"the repeat (claimset lab plan --repeat-of {plan_id} …), make its runs, and make "
-                              f"{plan_id} void on the supervisor's word (claimset lab void {plan_id} --repeated-by PL… "
-                              f"--defect DV… --why …)",
-                       ask=f"A planned run of {plan_id} failed before it wrote any result, so nothing about the "
-                           f"outcome was seen. Shall I record the defect, fix it and repeat the plan, and make "
-                           f"{plan_id} void once the repeat is done? I need your word for the void.")
+        return [Gap("L45", f"run: deciding run {names} of plan {plan_id} failed without writing a result, so the "
+                           f"plan could be decided only with that result missing. Repeat it instead: record what "
+                           f"went wrong (claimset lab deviate --plan {plan_id} --run {stopped[0]['id']} --text … --reason …), plan "
+                           f"the repeat (claimset lab plan --repeat-of {plan_id} …), make its runs, and make "
+                           f"{plan_id} void on the supervisor's word (claimset lab void {plan_id} --repeated-by PL… "
+                           f"--defect DV… --why …)", "repeat",
+                    ask=f"A planned run of {plan_id} failed before it wrote any result, so nothing about the "
+                        f"outcome was seen. Shall I record the defect, fix it and repeat the plan, and make "
+                        f"{plan_id} void once the repeat is done? I need your word for the void.", about=plan_id)]
     d = state.deciding_runs(plan_id)
     if d:
-        raise LabError("L16", f"run: plan {plan_id} already has its deciding runs "
-                              f"({', '.join(r['id'] for r in d[1])}); to test again, write a new plan, or "
-                              f"run it as exploratory",
-                       ask="This planned test has already been run, and a planned test gets one attempt. Shall I plan "
-                           "a new test on new data, or run this again only as exploration, which cannot confirm the "
-                           "hypothesis?")
+        return [Gap("L16", f"run: plan {plan_id} already has its deciding runs "
+                           f"({', '.join(r['id'] for r in d[1])}); to test again, write a new plan, or "
+                           f"run it as exploratory", "decided",
+                    ask="This planned test has already been run, and a planned test gets one attempt. Shall I plan "
+                        "a new test on new data, or run this again only as exploration, which cannot confirm the "
+                        "hypothesis?", about=plan_id)]
+    return []
 
 
 # A review comment's global ID (revision spec §2.2), named by plans that run its resolution test (§5.7.7)
@@ -1949,6 +1984,17 @@ def _cited_runs(state, evidence):
     return out
 
 
+def verdict_gaps(state, plan_id, target):
+    """What stands in the way of a verdict on a hypothesis under a plan (L17): the plan names it and has had its
+    deciding runs."""
+    if state.root(plan_id) in state.decided_plans_for(target) or state.has_withheld:
+        return []
+    pv = state.plan_rule_version(plan_id)
+    if pv is not None and not state.names(pv, target):
+        return [Gap("L17", f"status: plan {plan_id} does not name {target}", "other_plan", about=plan_id)]
+    return [Gap("L17", f"status: plan {plan_id} has not had its deciding runs yet", "runs", about=plan_id)]
+
+
 def _check_verdict(state, body, target, to, evidence):
     """Rule L17: a status reporting a planned test agrees with the plan's rule."""
     named = body.get("plan")
@@ -1961,12 +2007,8 @@ def _check_verdict(state, body, target, to, evidence):
                                       f"plan {root}; this status is its verdict, so name the plan (--plan {root})")
         return
     if state.root(named) not in decided:
-        if state.has_withheld:
-            return  # withheld runs may decide plans this check cannot see (§8)
-        pv = state.plan_rule_version(named)
-        if pv is not None and not state.names(pv, target):
-            raise LabError("L17", f"status: plan {named} does not name {target}")
-        raise LabError("L17", f"status: plan {named} has not had its deciding runs yet")
+        refuse(verdict_gaps(state, named, target))
+        return  # withheld runs may decide plans this check cannot see (§8)
     if to not in _decision.OUTCOMES:
         raise LabError("L17", f"status: a verdict on plan {named} is supported, not_supported or inconclusive")
     pv, runs = decided[state.root(named)]
@@ -2544,8 +2586,8 @@ def check_plan(state, body, by, eid):
                                                   f"codebook (a term with --include)")
         else:
             _req(body, "criterion", "plan")
-    if state.v025 and kind in PLANNED_KINDS:
-        check_plan_stage(state, body, kind, hyps)
+    if kind in PLANNED_KINDS:
+        refuse(plan_gaps(state, body, kind, hyps))
     if kind != "estimation" and (body.get("estimands") is not None or body.get("question") is not None):
         raise LabError("schema", f"plan: estimands and question belong to an estimation plan, not a {kind} one")
     for d in body.get("data") or []:
@@ -2604,24 +2646,15 @@ def check_plan(state, body, by, eid):
 
 
 def check_plan_names_what_it_tests(state, body, kind, hyps):
-    """Rule L49: a confirmatory or estimation plan names its setup, and each hypothesis it tests has an atom with
-    a subject, so that a later change of what is studied, measured or compared is seen. A plan decided by proof
-    alone is exempt: a proof studies no cases and takes no measures."""
+    """Rule L49, the plan's part: a confirmatory or estimation plan names its setup, so that a later change of what
+    is studied, measured or compared is seen. A plan decided by proof alone is exempt: a proof studies no cases and
+    takes no measures. (That each hypothesis it names has its atom is a matter of the record: `plan_gaps`.)"""
     if not state.current or kind not in PLANNED_KINDS or decided_by_proof(state, body, hyps):
         return
     if not body.get("setup"):
         raise LabError("L49", "plan: a plan that tests or estimates names its setup, the parts of the test as terms "
                               "by role (--studied, --cases, --procedure, --lens, --context): record each part with "
                               "`claimset lab term`, then name it here")
-    for h in hyps:
-        hv = state.latest(h)
-        if hv is None or is_withheld(hv):
-            continue
-        about = hv["body"].get("about")
-        if not isinstance(about, dict) or not about.get("subject"):
-            raise LabError("L49", f"plan: {h} has no atom, so the plan cannot say what it tests: revise it with what "
-                                  f"it is about (`claimset lab hypothesis '<its statement>' --supersedes {h} --subject … --relation '…' --object …`), "
-                                  f"then plan the test")
 
 
 def decided_by_proof(state, body, hyps):
@@ -2632,43 +2665,59 @@ def decided_by_proof(state, body, hyps):
     return all(_decision.effective(d, h, state.same_hypothesis).get("framework") == "formal" for h in hyps)
 
 
-def check_plan_stage(state, body, kind, hyps):
-    """Rules L39 and L40 for a confirmatory or estimation plan in a record begun under v0.25 or later."""
-    ask = ("This question is still being explored. A planned test or estimate answers a question in confirmation, "
-           "and moving it there is your decision. I will describe what the exploration found and what I propose to "
-           "test. Shall I move it to confirmation? Please answer in your own words; I record them as you give them.")
+ASK_CONFIRMATION = ("This question is still being explored. A planned test or estimate answers a question in confirmation, "
+            "and moving it there is your decision. I will describe what the exploration found and what I propose to "
+            "test. Shall I move it to confirmation? Please answer in your own words; I record them as you give them.")
+
+
+def plan_gaps(state, body, kind, hyps):
+    """What in the record stands in the way of a confirmatory or estimation plan (L39, L44, L40, L49): the stage of
+    its question, and what the hypotheses it names must have first. What the plan itself must hold (its rule, its
+    setup) is checked on the plan."""
+    out = []
     if kind == "estimation":
         q = body.get("question")
-        if isinstance(q, str) and question_stage(state, q) == "exploration":
-            raise LabError("L39", f"plan: {state.root(q)} is in exploration; an estimation plan answers a question in "
+        if state.v025 and isinstance(q, str) and state.get(q) is not None \
+                and question_stage(state, q) == "exploration":
+            out.append(Gap("L39", f"plan: {state.root(q)} is in exploration; an estimation plan answers a question in "
                                   f"confirmation. Move it with the supervisor's word (`claimset lab stage "
                                   f"{state.root(q)} --on-behalf-of … --words \"…\"`), or estimate in an exploratory "
-                                  f"plan", ask=ask)
-        return
-    if state.v026:
+                                  f"plan", "stage", ask=ASK_CONFIRMATION, about=state.root(q)))
+        return out
+    if kind != "confirmatory":
+        return out
+    if state.v025 and state.v026:
         again = tested_on_obtained(state, dict(body, kind="confirmatory", hypotheses=hyps))
         if again:
-            raise LabError("L44", f"plan: {', '.join(again)} {'states a result' if len(again) == 1 else 'state results'} "
+            out.append(Gap("L44", f"plan: {', '.join(again)} {'states a result' if len(again) == 1 else 'state results'} "
                                   f"obtained before the record (basis.obtained). Testing it again on the data that "
                                   f"obtained it confirms nothing. Test it on new data (say what is new: --new-data "
                                   f"\"…\"), re-derive it (a formal rule), or cite it as a premise instead (claimset "
-                                  f"lab capture --cite …, then name it in a status)")
+                                  f"lab capture --cite …, then name it in a status)", "new_data", about=again[0]))
     if decided_by_proof(state, body, hyps):
-        return
+        return out
     for h in hyps:
-        hyp = state.latest(h)
+        hyp = state.latest(h) if isinstance(h, str) and state.get(h) is not None else None
         if hyp is None or is_withheld(hyp):
             continue
         q = hyp["body"].get("question")
-        if isinstance(q, str) and question_stage(state, q) == "exploration":
-            raise LabError("L39", f"plan: {h} answers {state.root(q)}, which is in exploration; a confirmatory plan "
+        if state.v025 and isinstance(q, str) and question_stage(state, q) == "exploration":
+            out.append(Gap("L39", f"plan: {h} answers {state.root(q)}, which is in exploration; a confirmatory plan "
                                   f"tests hypotheses of a question in confirmation. Move it with the supervisor's "
                                   f"word (`claimset lab stage {state.root(q)} --on-behalf-of … --words \"…\"`), or "
-                                  f"run the analysis as exploration (--kind exploratory)", ask=ask)
-        if hyp["body"].get("basis") is None:
-            raise LabError("L40", f"plan: {h} gives no basis; a hypothesis tested in confirmation says what it rests "
+                                  f"run the analysis as exploration (--kind exploratory)", "stage", ask=ASK_CONFIRMATION,
+                           about=state.root(q)))
+        if state.v025 and hyp["body"].get("basis") is None:
+            out.append(Gap("L40", f"plan: {h} gives no basis; a hypothesis tested in confirmation says what it rests "
                                   f"on. Correct it with --basis (`claimset lab hypothesis … --supersedes "
-                                  f"{hyp['id']} --basis …`)")
+                                  f"{hyp['id']} --basis …`)", "basis", about=hyp["id"]))
+        about = hyp["body"].get("about")
+        if state.current and (not isinstance(about, dict) or not about.get("subject")):
+            out.append(Gap("L49", f"plan: {h} has no atom, so the plan cannot say what it tests: revise it with what "
+                                  f"it is about (`claimset lab hypothesis '<its statement>' --supersedes {h} "
+                                  f"--subject … --relation '…' --object …`), then plan the test", "atom",
+                           about=hyp["id"]))
+    return out
 
 
 def check_estimation_plan(state, body):
@@ -2948,18 +2997,7 @@ def check_run(state, body, by, eid):
     if label == "confirmatory":
         if plan_id is None:
             raise LabError("L5", "run: a confirmatory run names the confirmatory or estimation plan it carries out")
-        plan = state.get(version) if version is not None else state.latest(plan_id)
-        if is_withheld(plan):
-            return  # the plan's kind is withheld (§8); the run was checked when it was written
-        if plan["body"].get("kind") not in PLANNED_KINDS:
-            raise LabError("L5", f"run: {plan_id} is not a confirmatory or estimation plan, so the run is "
-                                 f"exploratory")
-        if state.strict:
-            _check_confirmatory_run(state, plan_id, plan)
-        if plan["body"].get("requires_approval") and not plan_approved(state, plan["id"]):
-            raise LabError("L23", f"run: plan {plan['id']} requires approval and has none since it was written: ask "
-                                  f"the supervisor, wait for their answer, and record it (`claimset lab approve "
-                                  f"{state.root(plan['id'])} --on-behalf-of … --words \"…\"`)", ask=ASK_APPROVAL)
+        refuse(run_gaps(state, plan_id, version))
 
 
 def check_result(state, body, by, eid):

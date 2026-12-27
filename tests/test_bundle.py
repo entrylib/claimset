@@ -52,11 +52,11 @@ class TestSkillParts(unittest.TestCase):
 
     def test_the_first_page_names_the_parts(self):
         out = bundle.guide("claimset-lab")
-        self.assertIn("claimset guide claimset-lab/PART`: collaboration, confirmation, sources", out.split("\n")[0])
+        self.assertIn("claimset guide claimset-lab/PART`: collaboration, confirmation, exploring, sources", out.split("\n")[0])
         self.assertNotIn("PART", bundle.guide("claimset-submit").split("\n")[0])
 
     def test_an_unknown_part_is_refused_with_the_parts(self):
-        with self.assertRaisesRegex(ValueError, "its parts are collaboration, confirmation, sources"):
+        with self.assertRaisesRegex(ValueError, "its parts are collaboration, confirmation, exploring, sources"):
             bundle.guide("claimset-lab/plans")
         with self.assertRaisesRegex(ValueError, "it is one page"):
             bundle.guide("claimset-submit/plans")
@@ -121,7 +121,7 @@ class TestSkills(unittest.TestCase):
         bundle.install(self.dir, "claimset-lab")
         bundle.install(self.dir, "claimset-submit")
         self.assertEqual(sorted(f.name for f in (self.dir / "claimset-lab").iterdir()),
-                         ["SKILL.md", "collaboration.md", "confirmation.md", "sources.md"])
+                         ["SKILL.md", "collaboration.md", "confirmation.md", "exploring.md", "sources.md"])
         self.assertEqual([f.name for f in (self.dir / "claimset-submit").iterdir()], ["SKILL.md"])
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
 

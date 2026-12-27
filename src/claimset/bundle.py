@@ -35,7 +35,7 @@ def spec_path(lab=False, revision=False, part=None):
 
 def parts(name):
     """The parts of a skill beyond its first page: the names of the Markdown files kept beside its SKILL.md
-    (claimset-lab: confirmation, sources, collaboration), each read when the work reaches it."""
+    (claimset-lab: exploring, confirmation, sources, collaboration), each read when the work reaches it."""
     if name not in SKILLS:
         raise ValueError(f"unknown skill '{name}': the skills are {', '.join(SKILLS)}")
     return [f.stem for f in sorted((DATA / "skills" / name).glob("*.md")) if f.name != "SKILL.md"]

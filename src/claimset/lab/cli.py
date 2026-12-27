@@ -8,7 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from .core import (REVISION_RE, WORK_KINDS, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
+from .core import (REVISION_RE, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
                    first_run_notice, is_table_estimand,
                    missing_diagnostics, plan_flags, plan_warnings, rehearsal, uncounted_exclusions, verify)
 from . import summary as _summary
@@ -330,7 +330,7 @@ def cmd_question(args):
         sup = getattr(args, "supersedes", None)
         stage = (question_stage(st, sup) if isinstance(sup, str) and st.get(sup) is not None else None) \
             or "exploration"
-    return _write(args, "question", {"text": args.text, "work": args.work, "stage": stage,
+    return _write(args, "question", {"text": args.text, "stage": stage,
                                      "holdout": _held_files(args.holdout), "on_behalf_of": args.on_behalf_of,
                                      "words": args.words, "unconfirmed": True if args.unconfirmed else None})
 
@@ -1650,6 +1650,49 @@ def lab_parents():
     return common, writer
 
 
+#: The lab's commands as `claimset lab --help` lists them: the core path first, in the order a study meets it, then
+#: the modules a study uses only when it needs them (each a part of the claimset-lab skill), then the tools that
+#: set a record up and protect it. Every command is in one group.
+COMMAND_GROUPS = (
+    ("The core path", (
+        ("The pipeline: what is open now, and the record to read", ("next", "summary", "view", "show", "list")),
+        ("Starting", ("init", "actor", "question", "stage")),
+        ("Exploring: always open (claimset-lab, exploring.md)",
+         ("run", "note", "term", "hypothesis", "assume", "decide", "artefact", "draft")),
+        ("Confirmation: a planned test or estimate (claimset-lab, confirmation.md)",
+         ("plan", "approve", "deviate", "verdict", "status", "void")),
+        ("Finishing", ("claimset", "verify", "export")),
+    )),
+    ("Modules, used when a study needs them", (
+        ("Sources and what EntryLib publishes (claimset-lab, sources.md)", ("capture", "quote", "moved")),
+        ("Literature review (review extension; sources.md)", ("protocol", "search", "screen", "extract")),
+        ("Coding sources (qualitative extension; sources.md)", ("code", "count", "extension")),
+        ("Collaboration (claimset-lab, collaboration.md)", ("start", "merge", "contribute", "check")),
+    )),
+    ("Set-up and protection, also without `lab` (claimset anchor, …)", (
+        ("", ("anchor", "guard", "protect", "move")),
+    )),
+)
+
+
+def grouped_help(lab, lab_sub):
+    """The help of `claimset lab`: its commands by COMMAND_GROUPS, each with its one-line help."""
+    import textwrap
+    helps = {a.dest: a.help or "" for a in lab_sub._choices_actions}
+    lines = ["usage: claimset lab <command> [options]      (claimset lab <command> --help for its options)", "",
+             "Keep a lab record of research as it happens. Run `claimset lab next` and do the step it names."]
+    for title, groups in COMMAND_GROUPS:
+        lines += ["", title.upper() if not title.startswith("Set-up") else title]
+        for name, commands in groups:
+            if name:
+                lines += ["", f"  {name}"]
+            for c in commands:
+                text = textwrap.wrap(helps.get(c, ""), 76) or [""]
+                lines.append(f"    {c:<11} {text[0]}")
+                lines += [f"    {'':<11} {t}" for t in text[1:]]
+    return "\n".join(lines) + "\n"
+
+
 def add_parser(subparsers):
     record_tools(subparsers, *lab_parents())        # claimset guard, protect, move, anchor
     lab = subparsers.add_parser("lab", help="keep a lab record of research as it happens")
@@ -1705,13 +1748,8 @@ def add_parser(subparsers):
     p.add_argument("--holdout", action="append", default=[], metavar="FILE",
                    help="a data file kept out of the question's exploration (hashed): no exploratory run may read "
                         "it (rule L41); repeat for several")
-    p.add_argument("--work", choices=list(WORK_KINDS),
-                   help="the kind of work that answers the question, which the supervisor chooses with the stage: "
-                        "data (analysis of data: experiments, simulations, benchmarks, observational data), review "
-                        "(a review of the literature), proofs, design (the design of a method), replication (of a "
-                        "result obtained before), other. With --on-behalf-of and --words, or --unconfirmed (L48)")
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
-                   help="the human actor who chose the kind of work and the stage (the agent writes with --by)")
+                   help="the human actor who chose the stage (the agent writes with --by; L48)")
     p.add_argument("--words", help="their reply, as they gave it")
     p.add_argument("--unconfirmed", action="store_true",
                    help="nobody answered: the question begins in exploration, and the record says the choice was "
@@ -2163,6 +2201,7 @@ def add_parser(subparsers):
     p.set_defaults(func=cmd_draft)
 
     lab.set_defaults(func=lab_help)
+    lab.format_help = lambda: grouped_help(lab, lab_sub)
     return lab
 
 

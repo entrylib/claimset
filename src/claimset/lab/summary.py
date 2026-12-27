@@ -176,7 +176,7 @@ def build(events):
         # the stage of each question, in records begun under lab record v0.25 or later (§5.3)
         # and the kind of work that answers it, with whether a person confirmed it (§5.3, from v0.60)
         "questions": [dict(q, stage=question_stage(st, q["id"]) if st.v025 else None,
-                           **_question_work(st, q["id"])) for q in items("question")],
+                           **_question_word(st, q["id"])) for q in items("question")],
         "hypotheses": hypotheses,
         "open_hypotheses": [h["id"] for h in hypotheses if h["status"] in OPEN_STATUSES],
         "assumptions": [{"id": a["id"], "statement": _text(st.latest(a["id"])),
@@ -200,11 +200,17 @@ def build(events):
     }
 
 
-def _question_work(st, qid):
-    """{work, unconfirmed} of a question's latest version, as far as it gives them (lab record §5.3)."""
+def _question_word(st, qid):
+    """How the stage of a question's latest version was chosen (lab record §5.3, L48): `chosen` when a person's
+    word says so (theirs, or an agent's on their behalf), `unconfirmed` when the record says nobody answered."""
     e = st.latest(qid)
     body = {} if e is None or is_withheld(e) else e["body"]
-    return {k: body[k] for k in ("work", "unconfirmed") if body.get(k) is not None}
+    writer = st.latest(e["by"]) if e is not None and isinstance(e.get("by"), str) else None
+    human = writer is not None and not is_withheld(writer) and writer["body"].get("kind") == "human"
+    out = {"unconfirmed": True} if body.get("unconfirmed") else {}
+    if human or (body.get("on_behalf_of") and body.get("words")):
+        out["chosen"] = True
+    return out
 
 
 def render(s):
@@ -230,7 +236,7 @@ def render(s):
     if not s["questions"]:
         out.append("No questions yet.")
     for q in s["questions"]:
-        tags = [x for x in (q.get("work"), q.get("stage"), "unconfirmed" if q.get("unconfirmed") else None) if x]
+        tags = [x for x in (q.get("stage"), "unconfirmed" if q.get("unconfirmed") else None) if x]
         out.append(f"{q['id']}" + (f" [{', '.join(tags)}]" if tags else "") + f": {q['text']}")
         for h in [h for h in s["hypotheses"] if h["question"] == q["id"]]:
             extra = f" -> {h['revised_to']}" if h["revised_to"] else ""

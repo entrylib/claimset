@@ -42,6 +42,7 @@ COPIES = {
         ("skills/claimset-submit/SKILL.md", "src/claimset/data/skills/claimset-submit/SKILL.md"),
         ("skills/claimset-from-paper/SKILL.md", "src/claimset/data/skills/claimset-from-paper/SKILL.md"),
         ("skills/claimset-lab/SKILL.md", "src/claimset/data/skills/claimset-lab/SKILL.md"),
+        ("skills/claimset-lab/exploring.md", "src/claimset/data/skills/claimset-lab/exploring.md"),
         ("skills/claimset-lab/confirmation.md", "src/claimset/data/skills/claimset-lab/confirmation.md"),
         ("skills/claimset-lab/sources.md", "src/claimset/data/skills/claimset-lab/sources.md"),
         ("skills/claimset-lab/collaboration.md", "src/claimset/data/skills/claimset-lab/collaboration.md"),
