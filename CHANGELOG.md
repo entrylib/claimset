@@ -50,8 +50,8 @@ One version number from here on: the format, the lab record, the revision specif
   design, replication, other) with the person's reply in their words, or `unconfirmed`, which begins in
   exploration (L48). `next` proposes an optional plan of the exploration.
 - **A planned test names what it tests** (L49): a confirmatory or estimation plan has a setup, and each
-  hypothesis it names an atom with a subject; a plan decided by proof alone is exempt. A repeat copies the setup of
-  the plan it repeats.
+  hypothesis it names an atom with a subject; a plan decided by proof alone is exempt. A repeat of a void
+  plan keeps the setup as it keeps the analysis and the rule (L37).
 - **One form for a person's word.** `--given-at` and `--channel` are gone (L22).
 - **`lab/tool.jsonl`** keeps one short line per refusal by a rule, warning shown and failed anchor, outside the
   hash chain; `claimset lab summary --tool` counts them. Each event names the release that wrote it.

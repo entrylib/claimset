@@ -110,6 +110,8 @@ class TestRule37(VoidCase):
                              ("runs", {"runs": 2, "decision": two}),
                              ("data", {"data": [{"description": "other series"}]}),
                              ("exclusions", {"exclusions": [{"name": "short", "rule": "fewer than 24 points"}]}),
+                             ("setup", {"setup": {"studied": [self.add("term", {
+                                 "term": "Z", "kind": "method", "definition": "Another method."})]}}),
                              ("hypotheses", {"hypotheses": [self.hyp("Z helps.", independence="The brief.")]})):
             pl = self.plan(**dict({"design": "A changed repeat.", "analysis": "Mean relative reduction."}, **extra))
             for _ in range(extra.get("runs", 1)):
@@ -381,8 +383,9 @@ class TestVoidCli(VoidCase):
         self.assertEqual(code, 0, err)
         st = self.lab.state()
         new, old = st.get(out)["body"], st.get(self.pl1)["body"]
-        for f in ("kind", "hypotheses", "analysis", "decision"):
+        for f in ("kind", "hypotheses", "analysis", "decision", "setup"):
             self.assertEqual(new.get(f), old.get(f), f)
+        self.assertTrue(new["setup"])
         self.assertEqual(new["design"], "The script fixed.")
         self.run_(0.1, "monthly", plan=out)
         self.add("decision", {"text": WHY, "affects": [self.pl1, out],
@@ -394,6 +397,10 @@ class TestVoidCli(VoidCase):
                                     "--lab", str(self.dir), "--by", self.agent)
         self.assertEqual(code, 1)
         self.assertIn("leave out --analysis", err)
+        code, _, err = self.run_cli("lab", "plan", "--repeat-of", self.pl1, "--design", "d", "--studied", self.part(),
+                                    "--lab", str(self.dir), "--by", self.agent)
+        self.assertEqual(code, 1)                       # the setup is kept, as the analysis is (L37)
+        self.assertIn("leave out --studied", err)
         open_plan = self.plan(design="Not run yet.", analysis="Mean relative reduction.")
         code, _, err = self.run_cli("lab", "plan", "--repeat-of", open_plan, "--design", "d",
                                     "--lab", str(self.dir), "--by", self.agent)

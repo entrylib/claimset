@@ -813,7 +813,7 @@ def _choices(given):
 
 #: What `plan --repeat-of` copies from the plan it repeats: what rule L37 compares (lab record §5.7.4, *Void plans*).
 REPEAT_COPIED = ("kind", "hypotheses", "question", "estimands", "analysis", "decision", "runs", "data", "holdout",
-                 "exclusions", "diagnostics", "criterion", "ext")
+                 "exclusions", "diagnostics", "criterion", "ext", "setup")
 
 
 def _repeat_of(args):
@@ -826,11 +826,12 @@ def _repeat_of(args):
                             ("--supported", args.supported), ("--not-supported", args.not_supported),
                             ("--runs", args.runs), ("--data", args.data), ("--holdout", args.holdout),
                             ("--exclusion", args.exclusion), ("--diagnostic", args.diagnostic),
-                            ("--criterion", args.criterion), ("--comment", args.comment)) if v]
+                            ("--criterion", args.criterion), ("--comment", args.comment),
+                            *((f"--{role}", getattr(args, role)) for role in _claimset.SETUP_ROLES)) if v]
     if given:
         raise LabError("schema", f"plan --repeat-of copies what a repeat keeps from {args.repeat_of}; leave out "
-                                 f"{', '.join(given)}. Give the design (and choices) anew; the setup is copied "
-                                 f"unless you name another")
+                                 f"{', '.join(given)}. Give the design (and choices) anew. A test of other parts, or "
+                                 f"by another analysis or rule, is a new plan, not a repeat")
     st = _view(args)
     if st.get(args.repeat_of) is None or st.get(args.repeat_of).get("type") != "plan":
         raise LabError("L12", f"plan --repeat-of: no plan '{args.repeat_of}'")
@@ -886,8 +887,6 @@ def cmd_plan(args):
     commit, dirty = code_version(os.getcwd(), _lab(args).root)
     setup = {role: list(getattr(args, role)) for role in ("studied", "cases", "procedure", "lens", "context")
              if getattr(args, role)}
-    if not setup and args.repeat_of:              # a repeat tests the same parts, unless it names others (L37, L49)
-        setup = dict(_view(args).latest(args.repeat_of)["body"].get("setup") or {})
     estimands = {}
     for q in args.estimand:
         if "=" not in q:
@@ -1995,7 +1994,7 @@ def add_parser(subparsers):
     p.add_argument("--repeat-of", dest="repeat_of", metavar="PLAN",
                    help="repeat a decided plan whose runs a defect made meaningless: copies its kind, hypotheses or "
                         "question and estimands, analysis, decision rule, runs, data, holdout, exclusions and "
-                        "diagnostics; give --design (and choices) anew, and the setup if it changed; then claimset lab void")
+                        "diagnostics; give --design (and choices) anew; then claimset lab void")
     p.add_argument("--kind", choices=["confirmatory", "estimation", "exploratory"],
                    help="confirmatory: tests hypotheses by a decision rule; estimation: fixes values to estimate, "
                         "with no rule; exploratory: anything else")

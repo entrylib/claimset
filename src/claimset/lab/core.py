@@ -2175,8 +2175,8 @@ def final_repeat(state, plan_id, voids=None):
     return cur
 
 
-#: The parts of a plan its repeat keeps (L37): what is tested, on what, by which analysis and rule. Only the design,
-#: setup, choices and the code may differ. A plan's extension block holds part of its rule (the qualitative
+#: The parts of a plan its repeat keeps (L37): what is tested, on what, by which analysis and rule, and, in a
+#: record of the current version, the setup that names its parts. Only the design, choices and the code may differ. A plan's extension block holds part of its rule (the qualitative
 #: extension's counts), so it is compared too.
 REPEAT_FIELDS = ("analysis", "decision", "runs", "data", "holdout", "exclusions", "diagnostics", "ext")
 
@@ -2211,6 +2211,11 @@ def repeat_differences(state, original, repeat):
         if norm("estimands", a) != norm("estimands", b):
             out.append("estimands")
     out += [f for f in REPEAT_FIELDS if norm(f, a) != norm(f, b)]
+    if state.current:                       # a repeat studies and measures the same parts, each by its term (L49)
+        parts = [{role: roots(ids) for role, ids in (x.get("setup") or {}).items()} if isinstance(x.get("setup"), dict)
+                 else None for x in (a, b)]
+        if parts[0] != parts[1]:
+            out.append("setup")
     return out
 
 
@@ -2287,7 +2292,7 @@ def check_void(state, body, by):
         if diffs:
             raise LabError("L37", f"decision: {state.label(r)} does not repeat {state.label(pv['id'])}: its "
                                   f"{', '.join(diffs)} differ{'s' if len(diffs) == 1 else ''}. A repeat asks the same "
-                                  f"question of the same data in the same way: only the design, setup, choices and the "
+                                  f"question of the same data in the same way: only the design, choices and the "
                                   f"code may differ. A different test is a new plan, and the void plan's verdict stays "
                                   f"a claim")
     voids = void_decisions(state, skip=state.checking.get("supersedes"))
