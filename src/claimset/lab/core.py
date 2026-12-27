@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .. import LAB_SPEC_VERSION, __version__
 from .. import validate as _claimset
+BASELINE_VERSION = _claimset.BASELINE_VERSION
 from . import decision as _decision
 from . import results as _results
 
@@ -434,9 +435,10 @@ class State:
 
     @property
     def current(self):
-        """Whether the record was begun under the tool's version of the specification (v0.60): what that version
-        added applies (a question's kind of work, L48; the one form of a person's word, L22)."""
-        return self.spec_version is not None and self.spec_version >= version_tuple(LAB_SPEC_VERSION)
+        """Whether the record was begun under the baseline (v0.60) or a later version: what the baseline added
+        applies (the stage the person chooses, L48; the one form of a person's word, L22), and the tool writes to
+        it. A rule a later version adds is asked of the records begun under that version (§5.1)."""
+        return self.spec_version is not None and self.spec_version >= version_tuple(BASELINE_VERSION)
 
     @property
     def v022(self):
@@ -3339,10 +3341,10 @@ class Lab:
         version on purpose (`Lab.create(lab_spec_version=…)`: tests of how such records are read and checked)."""
         if not main or st.spec_version is None or self.writes_earlier:
             return
-        if st.spec_version < version_tuple(LAB_SPEC_VERSION):
+        if st.spec_version < version_tuple(BASELINE_VERSION):
             begun = ".".join(map(str, st.spec_version))
             raise LabError("L29", f"the record was begun under lab record specification {begun}; this tool writes "
-                                  f"records of v{LAB_SPEC_VERSION} only. Continue the study with the release that "
+                                  f"records of v{BASELINE_VERSION} and later only. Continue the study with the release that "
                                   f"wrote it (`pip install 'claimset=={LAST_EARLIER_RELEASE}'`), and export it "
                                   f"there; `claimset migrate` then brings the exported claimset to the current "
                                   f"format. The record stays readable here: `claimset lab view`, `summary`, "

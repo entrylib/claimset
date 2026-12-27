@@ -4,6 +4,14 @@ What changed between versions of the Claimset format, the lab record, the revisi
 and why. The specifications describe their current version only (`spec/`); the last ones before v0.60 are in
 `spec/archive/`, and earlier ones in the repository's history.
 
+## 0.60.1
+
+- **Fix: every version from the baseline is accepted.** The validator refused any file whose `schema_version` was
+  not its own, and the lab tool refused to write to a record begun under any version but its own. The first
+  version after v0.60 would have made every file and record of v0.60 unusable, against rule 79, §2.6 and L29.
+  A file of any version from the baseline to the validator's own is now checked, and a record begun under the
+  baseline or later is continued. Nothing changes while v0.60 is the only version.
+
 ## 0.60.0
 
 One version number from here on: the format, the lab record, the revision specification and the package are all

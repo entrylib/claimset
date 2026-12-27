@@ -266,13 +266,13 @@ def _prior_result(basis):
 
 
 def _current(events):
-    """Whether the record was begun under the tool's version of the specification: only such a record takes a
+    """Whether the record was begun under the baseline or a later version: only such a record takes a
     question's kind of work (L48)."""
-    from .. import LAB_SPEC_VERSION
+    from ..validate import BASELINE_VERSION
     from .core import version_tuple
     init = next((e for e in events if isinstance(e, dict) and e.get("type") == "init"), None)
     v = (init.get("body") or {}).get("lab_spec_version") if init else None
-    return v is not None and version_tuple(v) >= version_tuple(LAB_SPEC_VERSION)
+    return v is not None and version_tuple(v) >= version_tuple(BASELINE_VERSION)
 
 
 def _brief(events):
