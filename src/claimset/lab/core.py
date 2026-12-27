@@ -237,13 +237,12 @@ def refuse(gaps):
 
 
 #: Questions for the person, where a refusal's way on is theirs to decide (LabError.ask).
-ASK_WORK = ("Before I record this research question I need two choices from you. First, the kind of work that answers "
-            "it: analysis of data (experiments, simulations, benchmarks, observational data); a review of the "
-            "literature; proofs; the design of a method; a replication of an earlier result; or something else. "
-            "Second, where the kind leaves a choice, the stage: exploration, where I look and what I find is a "
-            "candidate, not a tested result (the default); or confirmation, where a hypothesis fixed in advance is "
-            "tested by a plan you approve before the data that decide it. Please answer in your own words; I "
-            "record them as you give them.")
+ASK_FIRST_STAGE = ("Before I record this research question I need one choice from you: the stage it begins in. "
+                   "Exploration, the default: I look, and what I find is a candidate, not a tested result. "
+                   "Confirmation: a hypothesis or an estimate is fixed in a plan you approve before the data that "
+                   "decide it. Or both in turn: I explore now, with the data for the test set aside. A question "
+                   "answered by proof or by argument alone is not decided on data and has no stage to choose. "
+                   "Please answer in your own words; I record them as you give them.")
 ASK_APPROVAL = ("This test needs your approval of its plan before I run it. I will describe the plan: the test, the "
                 "data and the rule that decides the outcome. Do you approve it? Please answer in your own words; I "
                 "record them as you give them.")
@@ -1189,7 +1188,7 @@ def check_question(state, body, by, eid):
             raise LabError("L38", f"question: {state.root(sup)} is in {now}, and a correction keeps the stage its "
                                   f"question is in; a question moves to confirmation by a stage event (`claimset lab "
                                   f"stage`), and never back")
-    check_question_work(state, body, by, stage)
+    check_question_word(state, body, by, stage)
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
         kept = set()                            # a correction keeps what its question already held out
@@ -1201,34 +1200,20 @@ def check_question(state, body, by, eid):
                                       f"the exploration has seen cannot be held out of it")
 
 
-#: The kinds of work that answer a question (§5.3), and the stage each begins in when it leaves no choice.
-WORK_KINDS = ("data", "review", "proofs", "design", "replication", "other")
-WORK_STAGE = {"proofs": "exploration", "design": "exploration", "replication": "confirmation"}
-QUESTION_FIELDS = ("text", "work", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
+QUESTION_FIELDS = ("text", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
 
 
-def check_question_work(state, body, by, stage):
-    """Rule L48 (§5.3, from v0.60): a question's `work`, the kind of work that answers it, when given, is one of
-    WORK_KINDS, agrees with the stage, and comes with the person's word that chose it (a human actor's, or an
-    agent's `on_behalf_of` with `words`) or with `unconfirmed: true`, which only a question in exploration may
-    give. A question without `work` is asked for it by `claimset lab next` until it is recorded."""
-    given = [f for f in ("work", "on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
+def check_question_word(state, body, by, stage):
+    """Rule L48 (§5.3): the stage a question begins in is the choice of the person who supervises. When the question
+    says how it was chosen, that is their word (a human actor's, or an agent's `on_behalf_of` with `words`) or
+    `unconfirmed: true`, which only a question in exploration may give. A question that says neither is asked for
+    it by `claimset lab next` until it is recorded or the first run is made."""
+    given = [f for f in ("on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
     if not given:
         return
     if not state.current:
         raise LabError("schema", f"question: {', '.join(given)} are from lab record v0.60; this record was begun "
                                  f"under an earlier version")
-    work = body.get("work")
-    if work is None:
-        raise LabError("L48", f"question: {', '.join(given)} record how the kind of work was chosen: give the kind "
-                              f"too (--work {'|'.join(WORK_KINDS)})")
-    if work not in WORK_KINDS:
-        raise LabError("L48", f"question: work is one of {', '.join(WORK_KINDS)}")
-    if work in WORK_STAGE and stage is not None and stage != WORK_STAGE[work]:
-        raise LabError("L48", f"question: a question answered by {work} begins in {WORK_STAGE[work]}" + (
-            ": a proof may be planned in either stage, and testing a finished design is a question of its own, "
-            "answered by data" if WORK_STAGE[work] == "exploration" else
-            ": a replication tests a result obtained before"))
     unconfirmed = body.get("unconfirmed")
     if unconfirmed is not None and unconfirmed is not True:
         raise LabError("L48", "question: unconfirmed is true, or left out")
@@ -1236,15 +1221,14 @@ def check_question_work(state, body, by, stage):
     human = actor is not None and not is_withheld(actor) and actor["body"].get("kind") == "human"
     if unconfirmed:
         if body.get("on_behalf_of") is not None or body.get("words") is not None or human:
-            raise LabError("L48", "question: unconfirmed says nobody chose the kind of work and the stage; a "
-                                  "person's choice is recorded with their words instead")
+            raise LabError("L48", "question: unconfirmed says nobody chose the stage; a person's choice is recorded "
+                                  "with their words instead")
         if stage != "exploration":
-            raise LabError("L48", "question: a question whose kind of work nobody confirmed begins in exploration; "
-                                  "moving it to confirmation is the supervisor's decision (claimset lab stage)")
+            raise LabError("L48", "question: a question whose stage nobody confirmed begins in exploration; moving "
+                                  "it to confirmation is the supervisor's decision (claimset lab stage)")
         return
     try:
-        _persons_word(state, body, by, "L48", "question", "the choices of the kind of work and the stage",
-                      ask=ASK_WORK)
+        _persons_word(state, body, by, "L48", "question", "the choice of the stage", ask=ASK_FIRST_STAGE)
     except LabError as exc:
         raise LabError("L48", exc.message + ". If nobody answers, record the question with --unconfirmed: it then "
                                             "begins in exploration, and the record says the choice was not "

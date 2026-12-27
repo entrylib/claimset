@@ -81,47 +81,47 @@ class TestSteps(unittest.TestCase):
         self.assertFalse(any("agree the design" in step for step in steps), steps)
         self.assertTrue(any(f"show {pl} to AC2" in step for step in steps), steps)
 
-    def test_the_person_is_asked_the_question_then_the_kind_of_work_then_the_stage(self):
-        """The first thing asked of the person who supervises is the research question, then the kind of work that
-        answers it, each kind in a few words, then the stage, where the kind leaves a choice, exploration being the
-        default; the person's reply is recorded with the question, or the question says nobody confirmed it (lab
-        record §5.3, L48)."""
+    def test_the_person_is_asked_the_question_then_the_stage(self):
+        """The first thing asked of the person who supervises is the research question, then the stage it begins
+        in, each stage in a few words, exploration being the default; the person's reply is recorded with the
+        question, or the question says nobody confirmed it (lab record §5.3, L48). No kind of work is asked."""
         lab = Lab.create(Path(self.tmp.name) / "staged", "Study", clock=ticking_clock())
         lab.append("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M", "version": "1"}]},
                    by="AC1")
         what, command = nextstep.steps(lab.read())[0]
         ask = what.index("what the research question is")
-        kind = what.index("the kind of work that answers it")
-        self.assertLess(ask, kind)
-        self.assertLess(kind, what.index("their name and ORCID iD"))
-        for k in ("data (", "review (", "proofs (", "design (", "replication (", "other ("):
-            self.assertIn(k, what)
+        stage = what.index("the stage it begins in")
+        self.assertLess(ask, stage)
+        self.assertLess(stage, what.index("their name and ORCID iD"))
+        self.assertNotIn("kind of work", what)
         self.assertIn("claimset lab actor --kind human", command)
         lab.append("actor", {"kind": "human", "name": "R", "words": "I am R."},
                    by="AC1")
         (what, command), (then, _) = nextstep.steps(lab.read())[:2]
         self.assertIn("draft the research question as AC2 gave it", what)
-        self.assertIn("data (", what)                                   # the kind of work first
-        for flag in ("--work", "--stage exploration", "--on-behalf-of AC2", "--words", "--draft"):
+        for flag in ("--stage exploration", "--on-behalf-of AC2", "--words", "--draft"):
             self.assertIn(flag, command)
-        self.assertIn("then ask AC2 the stage", then)                   # then the stage, each in a few words
-        self.assertIn("exploration, the default (", then)
+        self.assertNotIn("--work", command)
+        self.assertIn("ask AC2 the stage the question begins in", then)
+        self.assertIn("exploration, the default (", then)               # each stage in a few words
         self.assertIn("confirmation (", then)
         self.assertIn("both in turn (", then)
+        self.assertIn("by proof or by argument alone: no stage to choose", then)
         self.assertIn("--unconfirmed", then)                            # if nobody answers
+        self.assertLessEqual(len(then), 520)
 
-    def test_a_question_without_its_kind_of_work_is_asked_for_it_until_the_first_run(self):
+    def test_a_question_that_does_not_say_who_chose_its_stage_is_asked_until_the_first_run(self):
         lab = Lab.create(Path(self.tmp.name) / "asked", "Study", clock=ticking_clock())
         agent = lab.append("actor", {"kind": "agent", "name": "A",
                                      "models": [{"provider": "P", "name": "M", "version": "1"}]}, by="AC1")["id"]
         human = lab.append("actor", {"kind": "human", "name": "R", "words": "I am R."}, by=agent)["id"]
         q = lab.append("question", {"text": "Q?", "stage": "exploration"}, by=agent)["id"]
-        asked = [w for w, _ in nextstep.steps(lab.read()) if "has no kind of work recorded" in w]
+        asked = [w for w, _ in nextstep.steps(lab.read()) if "does not say who chose its stage" in w]
         self.assertEqual(len(asked), 1)
         self.assertFalse(nextstep.steps(lab.read())[0][0].startswith(q))       # after the step the work is at
-        lab.append("question", {"text": "Q?", "stage": "exploration", "work": "data", "on_behalf_of": human,
-                                "words": "Data analysis; explore first."}, by=agent, supersedes=q)
-        self.assertFalse([w for w, _ in nextstep.steps(lab.read()) if "has no kind of work recorded" in w])
+        lab.append("question", {"text": "Q?", "stage": "exploration", "on_behalf_of": human,
+                                "words": "Explore first."}, by=agent, supersedes=q)
+        self.assertFalse([w for w, _ in nextstep.steps(lab.read()) if "does not say who chose its stage" in w])
 
     def test_the_brief_step_is_met_by_a_note_and_gone_once_runs_exist(self):
         self.add("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M", "version": "1"}]})

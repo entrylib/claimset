@@ -8,7 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from .core import (REVISION_RE, WORK_KINDS, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
+from .core import (REVISION_RE, Lab, LabError, bind_estimands, duplicate_runs, estimand_matches, file_hash,
                    first_run_notice, is_table_estimand,
                    missing_diagnostics, plan_flags, plan_warnings, rehearsal, uncounted_exclusions, verify)
 from . import summary as _summary
@@ -330,7 +330,7 @@ def cmd_question(args):
         sup = getattr(args, "supersedes", None)
         stage = (question_stage(st, sup) if isinstance(sup, str) and st.get(sup) is not None else None) \
             or "exploration"
-    return _write(args, "question", {"text": args.text, "work": args.work, "stage": stage,
+    return _write(args, "question", {"text": args.text, "stage": stage,
                                      "holdout": _held_files(args.holdout), "on_behalf_of": args.on_behalf_of,
                                      "words": args.words, "unconfirmed": True if args.unconfirmed else None})
 
@@ -1748,13 +1748,8 @@ def add_parser(subparsers):
     p.add_argument("--holdout", action="append", default=[], metavar="FILE",
                    help="a data file kept out of the question's exploration (hashed): no exploratory run may read "
                         "it (rule L41); repeat for several")
-    p.add_argument("--work", choices=list(WORK_KINDS),
-                   help="the kind of work that answers the question, which the supervisor chooses with the stage: "
-                        "data (analysis of data: experiments, simulations, benchmarks, observational data), review "
-                        "(a review of the literature), proofs, design (the design of a method), replication (of a "
-                        "result obtained before), other. With --on-behalf-of and --words, or --unconfirmed (L48)")
     p.add_argument("--on-behalf-of", dest="on_behalf_of", metavar="AC",
-                   help="the human actor who chose the kind of work and the stage (the agent writes with --by)")
+                   help="the human actor who chose the stage (the agent writes with --by; L48)")
     p.add_argument("--words", help="their reply, as they gave it")
     p.add_argument("--unconfirmed", action="store_true",
                    help="nobody answered: the question begins in exploration, and the record says the choice was "

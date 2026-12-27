@@ -46,9 +46,9 @@ One version number from here on: the format, the lab record, the revision specif
 ### Lab
 
 - **`claimset lab next` leads.** A command refused by a rule ends with the step that is open.
-- **The first step asks the kind of work, then the stage.** A question records `work` (data, review, proofs,
-  design, replication, other) with the person's reply in their words, or `unconfirmed`, which begins in
-  exploration (L48). `next` proposes an optional plan of the exploration.
+- **The first step asks the stage, and the person chooses it.** A question records the stage with the person's
+  reply in their words, or `unconfirmed`, which begins in exploration (L48). A question answered by proof or by
+  argument alone has no stage to choose. `next` proposes an optional plan of the exploration.
 - **`next` and the rules of order read one description** of what stands in the way of a plan, a deciding run or
   a verdict, so a step `next` offers is never one a rule refuses. A plan of several runs is offered its remaining
   runs before its verdict, and a hypothesis without a basis or an atom is asked for it before its test is planned.

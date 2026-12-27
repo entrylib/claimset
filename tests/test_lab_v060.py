@@ -3,6 +3,8 @@ that wrote it (§4.1); what the tool refused or warned of is kept beside the rec
 the points that must be anchored, and committed otherwise (§7.1)."""
 
 import json
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -56,8 +58,9 @@ class TestOneVersion(unittest.TestCase):
         self.assertNotIn("tool", core.header_of(event))
 
 
-class TestKindOfWork(unittest.TestCase):
-    """§5.3, L48: a question's kind of work, chosen by the person who supervises with the stage, or unconfirmed."""
+class TestWhoChoseTheStage(unittest.TestCase):
+    """§5.3, L48: the stage a question begins in is chosen by the person who supervises, in their words, or the
+    question says that nobody confirmed it."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -78,42 +81,35 @@ class TestKindOfWork(unittest.TestCase):
         return cm.exception
 
     def test_with_the_persons_words(self):
-        q = self.question(work="data", on_behalf_of=self.human, words="Analysis of data; explore first.")
-        self.assertEqual(q["body"]["work"], "data")
+        q = self.question(on_behalf_of=self.human, words="Explore first.")
+        self.assertEqual(q["body"]["words"], "Explore first.")
         self.assertTrue(core.verify_events(self.lab.read())["ok"])
+        self.question(stage="confirmation", on_behalf_of=self.human, words="We test the result of Smith (2020).")
 
     def test_a_person_writes_their_own_choice(self):
-        self.question(by=self.human, work="review")
-        self.refused(by=self.human, work="review", on_behalf_of=self.human, words="x")
+        self.question(by=self.human, stage="confirmation")
+        self.refused(by=self.human, on_behalf_of=self.human, words="x")
 
-    def test_an_agent_does_not_choose_it_alone(self):
-        exc = self.refused(work="data")
+    def test_a_word_is_a_persons(self):
+        exc = self.refused(on_behalf_of=self.human)                 # no words
         self.assertIn("--unconfirmed", exc.message)
-        self.assertIn("kind of work", exc.ask)                  # the question to put to the person
-        self.refused(work="data", on_behalf_of=self.human)      # no words
-        self.refused(work="data", on_behalf_of=self.agent, words="Yes.")
+        self.assertIn("the stage it begins in", exc.ask)            # the question to put to the person
+        self.refused(on_behalf_of=self.agent, words="Yes.")         # an agent's word is not a person's
 
     def test_unconfirmed_begins_in_exploration(self):
-        q = self.question(work="data", unconfirmed=True)
+        q = self.question(unconfirmed=True)
         self.assertIs(q["body"]["unconfirmed"], True)
-        self.refused(work="data", unconfirmed=True, stage="confirmation")
-        self.refused(work="data", unconfirmed=True, on_behalf_of=self.human, words="x")
-        self.refused(work="data", unconfirmed=False)
+        self.refused(unconfirmed=True, stage="confirmation")
+        self.refused(unconfirmed=True, on_behalf_of=self.human, words="x")
+        self.refused(unconfirmed=False)
 
-    def test_the_kind_limits_the_stage(self):
-        said = {"on_behalf_of": self.human, "words": "As you propose."}
-        for work in core.WORK_KINDS:
-            self.assertEqual(self.question(work=work, stage=core.WORK_STAGE.get(work, "exploration"),
-                                           **said)["body"]["work"], work)
-        self.refused(work="proofs", stage="confirmation", **said)
-        self.refused(work="design", stage="confirmation", **said)
-        self.refused(work="replication", stage="exploration", **said)
-        self.refused(work="experiment", **said)
-
-    def test_the_word_comes_with_the_kind(self):
-        self.refused(on_behalf_of=self.human, words="Explore.")
-        self.refused(unconfirmed=True)
-        self.question()                                 # neither: `claimset lab next` asks for the kind
+    def test_a_question_records_no_kind_of_work(self):
+        """What a result rests on is recorded on each hypothesis and its plan, not declared for the question."""
+        from claimset.cli import build_parser
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            build_parser().parse_args(["lab", "question", "Q?", "--work", "data"])
+        self.assertNotIn("work", core.QUESTION_FIELDS)
+        self.question()                                 # says neither: `claimset lab next` asks who chose the stage
 
     def test_one_form_of_a_persons_word(self):
         """L22: a person's word is their words; no event of a record of v0.60 gives `given_at` or `channel`."""
@@ -125,10 +121,11 @@ class TestKindOfWork(unittest.TestCase):
 
     def test_the_summary_shows_it(self):
         from claimset.lab import summary
-        self.question(work="data", unconfirmed=True)
+        self.question(unconfirmed=True)
+        self.question(on_behalf_of=self.human, words="Explore.")
         s = summary.build(self.lab.read())
-        self.assertEqual((s["questions"][0]["work"], s["questions"][0]["unconfirmed"]), ("data", True))
-        self.assertIn("Q1 [data, exploration, unconfirmed]", summary.render(s))
+        self.assertEqual([(q.get("chosen"), q.get("unconfirmed")) for q in s["questions"]], [(None, True), (True, None)])
+        self.assertIn("Q1 [exploration, unconfirmed]", summary.render(s))
 
 
 class TestPlannedTestNamesWhatItTests(unittest.TestCase):

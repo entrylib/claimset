@@ -17,19 +17,15 @@ from .summary import build
 
 FINAL = ("supported", "not_supported", "inconclusive", "revised", "abandoned")
 
-#: The kinds of work that answer a question, each in a few words, as the person is asked to choose between them
-#: (lab record §5.3): asked first, since the kind says which stages are open.
-KINDS = ("data (experiments, simulations, benchmarks, observed data), review (of the literature, by a protocol), "
-         "proofs (derived, not tested on data), design (of a method, from published results or proofs), "
-         "replication (an earlier result on new data), or other (they say what)")
-#: The stages, each in a few words, asked second and only where the kind of work leaves a choice.
-STAGES = ("exploration, the default (you look; what is found is a candidate, not a tested result); confirmation (a "
-          "hypothesis or estimate is fixed in a plan they approve before the data that decide it); or both in turn "
-          "(explore now, with the test's data set aside: --holdout). Not asked for proofs and design, which begin "
-          "in exploration, or for a replication, which begins in confirmation")
+#: The stages a question may begin in, each in a few words, as the person who supervises is asked to choose
+#: (lab record §5.3): a stage is a matter of data, so a question with none has no choice to make.
+STAGES = ("exploration, the default (you look; a finding is a candidate, not a tested result); confirmation (a "
+          "hypothesis or estimate fixed in a plan they approve before the data that decide it); or both in turn "
+          "(explore now, the test's data set aside: --holdout). Answered by proof or by argument alone: no stage to "
+          "choose, it begins in exploration")
 #: How the person's choice is recorded with the question (L48).
-CHOSEN = ('record their reply in their words (--on-behalf-of, --words); if nobody answers, record the question '
-          "with --unconfirmed: it then begins in exploration")
+CHOSEN = ("record their reply in their words (--on-behalf-of, --words), or --unconfirmed if nobody answers (it then "
+          "begins in exploration)")
 
 #: A note that lists the brief's requirements (the lab skill's path, step 2) begins with these words.
 _BRIEF = re.compile(r"^\s*brief\b", re.I)
@@ -65,20 +61,20 @@ def steps(events, actor=None, anchored=True, drafts=None):
                     '--model "<provider>|<model name>|<version>|<identifier>" --record-source self_reported'))
     if not humans:
         first = "" if asked_question else (
-            f"ask the person who supervises, one at a time: (1) what the research question is; (2) the kind of "
-            f"work that answers it: {KINDS}; (3) their name and ORCID iD. Then ")
+            "ask the person who supervises, one at a time: (1) what the research question is; (2) the stage it "
+            "begins in (the next step gives the choices); (3) their name and ORCID iD. Then ")
         out.append((first + "register the person who supervises with their reply giving their name (claimset-lab, "
                     "Starting)",
                     f'claimset lab actor --kind human --name "<their name>" --orcid <iD> --words "<their reply, '
                     f'verbatim>" {by}'))
     if not asked_question:
         if staged:
-            out.append((f"draft the research question as {human} gave it, with the kind of work that answers it "
-                        f"(--work); if you have not asked them the kind, ask now: {KINDS} (claimset-lab, Starting)",
-                        f'claimset lab question "<the question>" --work data --stage exploration '
+            out.append((f"draft the research question as {human} gave it, in exploration until they choose its "
+                        f"stage (the next step) (claimset-lab, Starting)",
+                        f'claimset lab question "<the question>" --stage exploration '
                         f'--on-behalf-of {human} --words "<their reply>" --draft {dname} {by}'))
-            out.append((f"then ask {human} the stage the question begins in: {STAGES}. Then {CHOSEN}. Show the "
-                        f"draft and revise it until they agree (claimset-lab, exploring.md, Drafts and Stages)",
+            out.append((f"ask {human} the stage the question begins in: {STAGES}. Then {CHOSEN}. Show the draft "
+                        f"and revise it until they agree (claimset-lab, exploring.md, Drafts and Stages)",
                         f"claimset lab draft show {dname}"))
         else:
             out.append((f"agree the research question with the supervisor in a draft, with its hypotheses and how "
@@ -237,12 +233,12 @@ def steps(events, actor=None, anchored=True, drafts=None):
             out.append((f"read the verdict of {p['id']} and record it for {', '.join(open_)}, whatever it is",
                         f"claimset lab verdict {p['id']}; then claimset lab status {open_[0]} <the verdict> "
                         f'--plan {p["id"]} --evidence {" ".join(p["runs"]) or "<its runs>"} --why "…" {by}'))
-    if out and not ran and _current(events):    # the kind of work, asked until the first run (lab record §5.3, L48)
+    if out and not ran and _current(events):    # who chose the stage, asked until the first run (lab record §5.3, L48)
         for q in s["questions"]:
-            if not q.get("work"):
-                out.append((f"{q['id']} has no kind of work recorded: ask {human} which answers it ({KINDS}), "
-                            f"and {CHOSEN} (claimset-lab, Starting)",
-                            f'claimset lab question "<its text>" --supersedes {q["id"]} --work data {by} '
+            if not q.get("chosen") and not q.get("unconfirmed"):
+                out.append((f"{q['id']} does not say who chose its stage ({q.get('stage')}): ask {human} whether it "
+                            f"is the stage they want, and {CHOSEN} (claimset-lab, exploring.md, Stages)",
+                            f'claimset lab question "<its text>" --supersedes {q["id"]} {by} '
                             f'--on-behalf-of {human} --words "<their reply>"'))
     if not anchored:
         out.append(("anchor the record, so its time is attested", "claimset lab anchor"))
