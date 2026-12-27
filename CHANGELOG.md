@@ -1,0 +1,71 @@
+# Changelog
+
+What changed between versions of the Claimset format, the lab record, the revision specification and the package,
+and why. The specifications describe their current version only (`spec/`); the last ones before v0.60 are in
+`spec/archive/`, and earlier ones in the repository's history.
+
+## 0.60.0
+
+One version number from here on: the format, the lab record, the revision specification and the package are all
+0.60. The release makes the format and the lab smaller, after 24 published entries showed which parts were used.
+
+### What happens to files and records written before
+
+- **Published entries are not changed.** A file of v0.39 to v0.51 is read as release 0.51.4 read it, by
+  `claimset.legacy` (`claimset render`, the split views and claim bundles call it). The twelve per-version
+  validators are gone.
+- **A new submission follows v0.60.** A file of an earlier version is refused as a submission (rule 79), and
+  `claimset migrate` brings it to v0.60: authors do this when they next correct or revise an entry.
+- **A lab record begun before v0.60 is read, not written.** `claimset lab view`, `summary` and `verify` read it;
+  writing commands and export refuse it and name the release that continues it (`pip install 'claimset==0.51.4'`).
+
+### Format
+
+- **Each fact once.** Values the platform derives are refused in a submission and written into the published
+  file: a claim's `role`, `planning`, `limitations`, `verification`, a derived `novelty`, `study.origin`, a model's
+  `weights`, and now a support entry's `kind` where what it points to gives it (rule 137).
+- **One strength.** A claim's `assessments` list becomes `strength: {level, rationale}` (rule 139). Every one of
+  the 235 assessments in published entries was the authors' own.
+- **Scope is two lists.** `scope: {conditions, excludes}`, each item a definition's ID or short text (rule 138).
+  The six named keys and `about.conditions` are items of `conditions`.
+- **`about`** keeps `subject`, `object` and `comparator`; `relation` is optional text; it has no `conditions`.
+- **`planning` has two values**, `confirmatory` and `exploratory`. A planned estimate is confirmatory, and its
+  plan's `estimate` says it is an estimate; a departure from a plan is a limitation of category `deviation`. The
+  reading view writes `confirmatory estimate` and `with deviations` in words. Warning 34 is removed.
+- **Numbers are cells of tables.** No result entry holds what a table can (rule 131); a single number is a table of
+  one row. Result entries remain for excerpts, limits, ranges, values read off a figure and extension blocks.
+- **No `provenance`.** `study.corrections` is `study.departures`, with a third kind, `inferred`, for a field a
+  conversion inferred (rule 119).
+- **Advice apart from warnings.** Warnings 12, 22 and 24 judge by wording; they are advice, shown by
+  `claimset lean` and not recorded with an entry. Warnings 13, 40 and 42 and rules 4, 33, 36, 40, 46, 49, 52, 53,
+  100 and 110 are removed: derived values and tables left them nothing to find. Rule and warning numbers are
+  unchanged.
+- **The specification is split.** The reading view and packaging are documents of their own
+  (`claimset spec --reading-view`, `--packaging`), and the text describes the current version only.
+
+### Lab
+
+- **`claimset lab next` leads.** A command refused by a rule ends with the step that is open.
+- **The first step asks the kind of work, then the stage.** A question records `work` (data, review, proofs,
+  design, replication, other) with the person's reply in their words, or `unconfirmed`, which begins in
+  exploration (L48). `next` proposes an optional plan of the exploration.
+- **A planned test names what it tests** (L49): a confirmatory or estimation plan has a setup, and each
+  hypothesis it names an atom with a subject; a plan decided by proof alone is exempt. A repeat of a void
+  plan keeps the setup as it keeps the analysis and the rule (L37).
+- **One form for a person's word.** `--given-at` and `--channel` are gone (L22).
+- **`lab/tool.jsonl`** keeps one short line per refusal by a rule, warning shown and failed anchor, outside the
+  hash chain; `claimset lab summary --tool` counts them. Each event names the release that wrote it.
+- **Pushes at anchor points.** The tool commits after every command and pushes the study branch when a study is
+  set up, a plan is recorded, a question moves to confirmation, before a deciding run and at export; a push that
+  fails is made with the next command, and `claimset anchor` pushes at any time.
+- **`claimset guard`, `protect`, `move` and `anchor`** are top-level commands; their names under `claimset lab`
+  still work.
+
+### Skills and package
+
+- **A skill is its texts.** The skills use the installed package and bundle no copy of it, of a specification or
+  of an example (27 MB less). `claimset spec --extension NAME` and `claimset example` print what they used to carry.
+
+### Agreed and not in this release
+
+Listed in `spec/NEXT.md` under *Later*: requiring a planned test's atom and setup; one description of the record's state for both `next` and the refusals; RFC 3161 anchoring.

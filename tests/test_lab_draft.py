@@ -24,7 +24,7 @@ from claimset.validate import validate as _validate
 
 from test_lab import LabCase, TestCli
 from test_lab_export import ExportCase, validate
-from shapes import with_plans
+from shapes import with_plans, ATOM  # noqa: E402
 
 DECISION = {"framework": "deterministic", "quantities": {"q": {"variable": "q"}},
             "supported": "q > 0", "not_supported": "q < 0"}
@@ -36,6 +36,10 @@ class TestDrafts(LabCase):
     def draft(self, etype, body, supersedes=None, name="plan"):
         if etype == "hypothesis" and "basis" not in body:          # its question is in confirmation (LabCase.add)
             body = {**body, "basis": {"kind": "brief"}}
+        if etype == "hypothesis" and "about" not in body:          # a planned test names what it tests (L49)
+            body = {**body, "about": dict(ATOM)}
+        if etype == "plan" and body.get("kind") == "confirmatory" and "setup" not in body:
+            body = {**body, "setup": {"studied": [self.part()]}}
         return _draft.add(self.lab, name, etype, body, self.agent, supersedes)[0]["id"]
 
     def drafted(self, name="plan"):
@@ -85,8 +89,7 @@ class TestDrafts(LabCase):
         self.hyp("Y helps.")
         before = len(self.lab.read())
         written, approvals = _draft.record(self.lab, "plan", self.agent,
-                                           {"on_behalf_of": self.human, "words": "Agreed, record it.",
-                                            "given_at": "2026-11-17T09:20:47Z", "channel": "conversation"},
+                                           {"on_behalf_of": self.human, "words": "Agreed, record it."},
                                            code=("abc123", False))
         self.assertEqual(written, [("TM1", "TM2"), ("H1", "H2"), ("PL1", "PL1")])
         st = self.lab.state()

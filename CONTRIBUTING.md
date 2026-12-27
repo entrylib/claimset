@@ -1,6 +1,10 @@
 # Contributing
 
-The rules for changing this repository, for people and agents alike, are in [`AGENTS.md`](AGENTS.md): the specifications first, backward compatibility from the baseline (v0.39), and a test for every validator rule.
+The rules for changing this repository, for people and agents alike, are in [`AGENTS.md`](AGENTS.md): the specifications first, published entries readable for good (the baseline is v0.60; earlier files are read by `claimset.legacy`), and a test for every validator rule.
+
+## Changing the format or the lab
+
+Changes to the format and the lab are collected in [`spec/NEXT.md`](spec/NEXT.md), each with the study that prompted it, and released in batches; the rule is in [`AGENTS.md`](AGENTS.md), *Changing the format or the lab*. Bugs are fixed at once.
 
 ## What is where
 
@@ -8,12 +12,12 @@ The rules for changing this repository, for people and agents alike, are in [`AG
 |---|---|
 | `spec/` | The claimset, lab record and revision specifications, and the extensions (normative) |
 | `src/claimset/` | The `claimset` Python package and command-line tool |
-| `skills/` | The agent skills, each bundling the copies of the package and specifications it needs |
+| `skills/` | The agent skills: their texts, which use the installed package and bundle no copy of it |
 | `for-agents/` | What `claimset guide` prints and `claimset init` writes for coding agents: one template for all of them |
 | `.claude-plugin/`, `gemini-extension.json` | The repository as a Claude Code plugin and a Gemini CLI extension; written by `tools/sync_skills.py` from `claimset.agents.plugins` |
 | `docs/` | How to use the tools |
 | `examples/` | Valid example claimsets |
-| `tests/` | The test suite; `tests/compat/` holds files of every specification version from the baseline |
+| `tests/` | The test suite; `tests/files/` holds valid files of the current version, `tests/legacy/` a file of every earlier version with its reading view |
 | `tools/` | Maintenance scripts |
 
 ## Working on it

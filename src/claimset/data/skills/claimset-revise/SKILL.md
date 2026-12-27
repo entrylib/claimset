@@ -5,13 +5,13 @@ description: Answer the unresolved review comments of a published claimset (an e
 
 # Revising a published claimset
 
-A published claimset is reviewed by the platform's reviewer, and later by others. A review never changes the claimset; it sits beside it, public, with the claimset's versions, the author's responses and any human resolutions (`references/revision-v0.8.md`). Each **comment** names the claims it affects, its category and severity, and a **resolution test**: what evidence would settle it, written before you answer. The reviewer scores every claim's credibility from 0 to 100, and every point below 100 rests on comments, so a score rises only when comments are settled. It also assesses each claim's novelty: the closest earlier result it found, and any comment saying the label conflicts with earlier work.
+A published claimset is reviewed by the platform's reviewer, and later by others. A review never changes the claimset; it sits beside it, public, with the claimset's versions, the author's responses and any human resolutions (the revision specification: `claimset spec --revision`). Each **comment** names the claims it affects, its category and severity, and a **resolution test**: what evidence would settle it, written before you answer. The reviewer scores every claim's credibility from 0 to 100, and every point below 100 rests on comments, so a score rises only when comments are settled. It also assesses each claim's novelty: the closest earlier result it found, and any comment saying the label conflicts with earlier work.
 
 Answering is optional: you may submit a revised version with a **response** to every unresolved comment, or leave the version as it is. Comments not answered stay visible.
 
 **A revision answers review comments; nothing else is one.** A new version with no unresolved comment to answer is a correction, whatever it changes (spec §9; revision §5, R20): follow claimset-submit, *Corrections*. `claimset revision start` refuses when there is nothing to answer, and names the command that starts a correction.
 
-**The tool.** Use `claimset` if it is installed (`claimset --help` works); check that this skill matches it (`claimset skill check`) and, if not, update the skills with `claimset skill install`. Otherwise use the copy bundled with this skill, which needs only Python 3.10+: `python3 <this skill>/scripts/claimset`. Below, `claimset` stands for whichever you use.
+**The tool.** The skills use the installed `claimset` package (`pip install claimset`; Python 3.10+) and bundle no copy of it. Check that this skill matches it with `claimset skill check`; if it does not, update the package (`pip install -U claimset`) and then the skills (`claimset skill install`), in that order, so that the skills never describe a newer tool than the one installed.
 
 ## Rules you never break
 

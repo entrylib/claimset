@@ -79,8 +79,9 @@ class TestInit(Project):
         self.assertIn("\n@AGENTS.md\n", claude)
         self.assertNotIn("Claimset lab records", claude)                    # imported, never copied
         self.assertIn("@./AGENTS.md", (self.root / "GEMINI.md").read_text())
-        for d in (".agents/skills", ".claude/skills"):
-            self.assertTrue((self.root / d / "claimset-lab" / "scripts" / "claimset").exists(), d)
+        for d in (".agents/skills", ".claude/skills"):         # a skill is its texts: it bundles no copy of the tool
+            self.assertTrue((self.root / d / "claimset-lab" / "SKILL.md").exists(), d)
+            self.assertFalse((self.root / d / "claimset-lab" / "scripts").exists(), d)
 
     def test_a_claude_only_project_points_at_its_own_skills(self):
         self.init("claude")

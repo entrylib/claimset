@@ -17,6 +17,9 @@ os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib 
 from claimset import validate as _cv  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
+from shapes import entries_allowed  # noqa: E402
+
+validate = entries_allowed(validate)          # these tests write observations as result entries
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 
@@ -145,7 +148,7 @@ class TestWarrantOnce(unittest.TestCase):
         c = next(c for c in d["claims"] if c["id"] == "C1")
         c2 = copy.deepcopy(principal(d))
         c2.update({"id": "C9", "role": "secondary", "type": "interpretive", "novelty": "not_applicable",
-                   "support": [{"kind": "argument", "warrant": "W1"}],
+                   "support": [{"warrant": "W1"}],
                    "statement": "The gain of [[D2:method M]] reflects the seasonality of [[D4:UK monthly retail sales]]."})
         for k in ("about", "strength", "limitations", "scope"):
             c2.pop(k, None)

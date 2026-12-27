@@ -119,19 +119,15 @@ class TestBinding(unittest.TestCase):
 
 
 class TestEarlierVersions(unittest.TestCase):
-    def test_v040_files_are_warned_not_refused(self):
-        d = doc({"m": cell("D2"), "n": {"variable": "mean MASE", "conditions": {"method": "naive"}}},
-                version="0.40")
-        self.assertEqual((found(d, "91"), len(found(d, "W41"))), ([], 1))
-        d = doc({"m": cell("D2"), "n": cell("D3")}, supported="m > n", not_supported="m <= n", version="0.40")
-        self.assertEqual((found(d, "92"), len(found(d, "W42"))), ([], 1))
 
-    def test_v039_files_keep_their_rules(self):
-        d = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-from-lab.json").read_text())
+    def test_a_file_of_v039_is_read_not_checked(self):
+        # until v0.51 a file of v0.39 kept its own rules, which did not bind quantities; from v0.60 it is read as it
+        # was published (claimset.legacy) and no longer accepted as a submission (rule 79)
+        d = json.loads((ROOT / "tests" / "legacy" / "0.39" / "submission-from-lab.json").read_text())
         c2 = next(c for c in d["claims"] if c["id"] == "C2")
         c2["test"]["quantities"]["lower"]["variable"] = "gone"
         rep = V.validate(d)
-        self.assertEqual([x for x in rep.errors + rep.warnings if x["rule"] in ("91", "92", "W41", "W42")], [])
+        self.assertEqual([x["rule"] for x in rep.errors], ["79"])
 
     def test_migrate_lists_the_quantities_to_rebind(self):
         d = doc({"m": cell("D2"), "n": {"variable": "mean MASE", "conditions": {"method": "naive"}}},

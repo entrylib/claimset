@@ -21,24 +21,16 @@ SKILLS = ("claimset-submit", "claimset-from-paper", "claimset-lab", "claimset-re
 DEFAULT_DIR = ".claude/skills"
 
 
-def spec_path(lab=False, revision=False):
-    name = f"claimset-revision-v{REVISION_SPEC_VERSION}.md" if revision else \
-        f"lab-record-v{LAB_SPEC_VERSION}.md" if lab else f"claimset-v{SPEC_VERSION}.md"
+def spec_path(lab=False, revision=False, part=None):
+    """The file of a specification this package carries: the claimset specification, or the lab record's, the
+    revision's, or a part kept in its own document (`reading-view`, `packaging`)."""
+    name = f"{part}-v{SPEC_VERSION}.md" if part else f"claimset-revision-v{REVISION_SPEC_VERSION}.md" if revision \
+        else f"lab-record-v{LAB_SPEC_VERSION}.md" if lab else f"claimset-v{SPEC_VERSION}.md"
     path = DATA / "spec" / name
     if not path.exists():
         raise FileNotFoundError(f"this copy of claimset ({__version__}) carries no specification texts; install "
                                 f"the package (pip install claimset)")
     return path
-
-
-def _extension_specs():
-    """{path inside a skill: source} for the specifications of the extensions (spec §2.7)."""
-    return {f"references/extensions/{f.name}": f for f in sorted((DATA / "spec" / "extensions").glob("*.md"))}
-
-
-def _package_modules():
-    """The package's Python files, relative to the package directory."""
-    return [f.relative_to(PACKAGE) for f in sorted(PACKAGE.rglob("*.py")) if "__pycache__" not in f.parts]
 
 
 def parts(name):
@@ -58,38 +50,11 @@ def files(name):
 
 
 def _files(name):
-    spec, lab, rev = spec_path(), spec_path(lab=True), spec_path(revision=True)
-    rev_name = f"references/{rev.name.replace('claimset-revision-v', 'revision-v')}"
-    if name == "claimset-submit":
-        out = {"SKILL.md": DATA / "skills" / name / "SKILL.md",
-               "scripts/validate.py": PACKAGE / "validate.py",
-               "scripts/subfields.py": PACKAGE / "subfields.py",   # the validator reads it beside itself
-               "scripts/lean.py": PACKAGE / "lean.py",
-               f"references/{spec.name.replace('claimset-v', 'spec-v')}": spec,
-               f"references/{lab.name}": lab}
-        for ex in sorted((DATA / "examples").glob("*.json")):
-            out[f"examples/{ex.name}"] = ex
-        for sub in ("extensions", "versions"):            # imported by the validator beside it
-            for f in sorted((PACKAGE / sub).glob("*.py")):
-                out[f"scripts/{sub}/{f.name}"] = f
-        out.update(_extension_specs())
-        return out
-    if name == "claimset-from-paper":                    # adds to claimset-submit, installed with it
-        return {"SKILL.md": DATA / "skills" / name / "SKILL.md",
-                f"references/{spec.name.replace('claimset-v', 'spec-v')}": spec,
-                "examples/submission-native.json": DATA / "examples" / "submission-native.json"}
-    if name in ("claimset-lab", "claimset-revise", "claimset-review"):
-        out = {"SKILL.md": DATA / "skills" / name / "SKILL.md",
-               "scripts/claimset": DATA / "skills" / "claimset-lab" / "claimset",
-               f"references/{lab.name}": lab,
-               rev_name: rev}
-        if name in ("claimset-revise", "claimset-review"):
-            out[f"references/{spec.name.replace('claimset-v', 'spec-v')}"] = spec
-        out.update(_extension_specs())
-        for rel in _package_modules():
-            out[f"scripts/lib/claimset/{rel.as_posix()}"] = PACKAGE / rel
-        return out
-    raise ValueError(f"unknown skill '{name}': the skills are {', '.join(SKILLS)}")
+    """A skill is its texts: the tool, the specifications and the examples are the installed package's
+    (`claimset …`, `claimset spec`, `claimset example`), never copies kept beside the skill."""
+    if name not in SKILLS:
+        raise ValueError(f"unknown skill '{name}': the skills are {', '.join(SKILLS)}")
+    return {"SKILL.md": DATA / "skills" / name / "SKILL.md"}
 
 
 def _is_claimset_skill(directory, name):
@@ -133,8 +98,6 @@ def install(directory, name, force=False):
             dst = staging / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
-        if name in ("claimset-lab", "claimset-revise", "claimset-review"):
-            (staging / "scripts" / "claimset").chmod(0o755)
         existed = target.exists()
         if existed:
             shutil.rmtree(target)
@@ -145,9 +108,42 @@ def install(directory, name, force=False):
             shutil.rmtree(staging)
 
 
+def extension_spec_path(name):
+    """The specification of an extension: `NAME` (its latest version), `NAME@VERSION`, or `list` (the registry)."""
+    folder = DATA / "spec" / "extensions"
+    if name in ("list", "README"):
+        return folder / "README.md"
+    from . import extensions
+    ext, _, version = name.partition("@")
+    version = version or extensions.latest(ext)
+    path = folder / f"{ext}-v{version}.md"
+    if version is None or not path.exists():
+        known = ", ".join(f"{n} ({', '.join(sorted(v))})" for n, v in sorted(extensions.KNOWN.items()))
+        raise FileNotFoundError(f"no specification of the extension '{name}': the extensions are {known}; "
+                                f"`claimset spec --extension list` prints the registry")
+    return path
+
+
+EXAMPLES = {"native": "submission-native.json", "published": "published-native.json",
+            "from-lab": "submission-from-lab.json"}
+
+
+def cmd_example(args):
+    path = DATA / "examples" / EXAMPLES[args.name]
+    if not path.exists():
+        print(f"ERROR: this copy of claimset ({__version__}) carries no examples; install the package "
+              f"(pip install claimset)", file=sys.stderr)
+        return 1
+    sys.stdout.write(path.read_text(encoding="utf-8"))
+    return 0
+
+
 def cmd_spec(args):
     try:
-        path = spec_path(lab=args.lab, revision=args.revision)
+        path = extension_spec_path(args.extension) if getattr(args, "extension", None) else spec_path(
+            lab=args.lab, revision=args.revision,
+            part="reading-view" if getattr(args, "reading_view", False) else
+            "packaging" if getattr(args, "packaging", False) else None)
     except FileNotFoundError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -438,8 +434,20 @@ def add_parsers(sub):
     s.add_argument("--lab", action="store_true", help="the lab record specification instead")
     s.add_argument("--revision", action="store_true",
                    help="the revision specification (reviews, responses, revised versions, scores) instead")
+    s.add_argument("--reading-view", action="store_true",
+                   help="the reading view for models instead (how a claimset is written out as text)")
+    s.add_argument("--packaging", action="store_true",
+                   help="files in a repository and the submission package instead")
+    s.add_argument("--extension", metavar="NAME",
+                   help="the specification of an extension of the format instead: its name (linguistics, "
+                        "qualitative, review), NAME@VERSION, or `list` for the registry of extensions")
     s.add_argument("-o", "--output", help="write it to this file")
     s.set_defaults(func=cmd_spec)
+
+    x = sub.add_parser("example", help="print an example claimset: a valid submission (native), a published file "
+                                       "(published), or a submission exported from a lab record (from-lab)")
+    x.add_argument("name", nargs="?", default="native", choices=sorted(EXAMPLES))
+    x.set_defaults(func=cmd_example)
 
     k = sub.add_parser("skill", help="install or check the agent skills that match this package")
     k.add_argument("action", choices=["install", "check"])

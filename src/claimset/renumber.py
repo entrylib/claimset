@@ -98,11 +98,14 @@ def definition_order(doc, claims):
     for c in claims:
         uses = named(c.get("statement"))
         about = c.get("about") if isinstance(c.get("about"), dict) else {}
-        for key in ("subject", "object", "comparator", "conditions"):
+        for key in ("subject", "object", "comparator"):
             v = about.get(key)
             uses += [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x in defs]
+        scope = c.get("scope") if isinstance(c.get("scope"), dict) else {}
+        for key in ("conditions", "excludes"):                  # definitions a scope names (§3.3.2)
+            uses += [x for x in scope.get(key) or [] if isinstance(x, str) and x in defs]
         for sp in c.get("support") or []:
-            e = evidence.get(sp.get("evidence")) if isinstance(sp, dict) and sp.get("kind") == "formal_proof" else None
+            e = evidence.get(sp.get("evidence")) if isinstance(sp, dict) else None     # steps: formal evidence
             for st in (e or {}).get("steps") or []:
                 uses += named(st.get("statement") if isinstance(st, dict) else None)
         for did in uses:

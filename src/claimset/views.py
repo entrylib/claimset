@@ -10,7 +10,8 @@ in a folder. The claimset itself holds no address.
 
 import re
 
-from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, study_of, with_derived_values
+from .legacy import read_by
+from .validate import cited, cited_label, claim_limitations, claim_warrants, entry_of, planning_words, study_of, with_derived_values
 from .render import (_artefact, _cited_claim, _cited_definition, _claim, _column, _corrections, _declarations, _definition,
                      _evidence, _key, _keyed, _is_assumption, _join, _limitation, _open_question, _s, _warrant,
                      inherited_assumptions, key_labels)
@@ -67,7 +68,9 @@ class _Claimset:
                 f"references Bn in references.txt, overview.txt; the whole reading view: {self.whole}")
 
     def corrected(self, oid):
-        return [f"  corrected from {self.against} ({_join([c.get('kind'), c.get('where')])}): printed {c.get('printed')}"
+        return [f"  inferred, not stated by {self.against} ({_join([c['field'].split('.', 1)[-1], c.get('where')])})"
+                if c.get("kind") == "inferred" else
+                f"  corrected from {self.against} ({_join([c.get('kind'), c.get('where')])}): printed {c.get('printed')}"
                 for c in self.corrections if c["field"].split(".")[0] == oid]
 
     def ids_in_text(self, *texts):
@@ -126,6 +129,7 @@ def _text_of_claim(c):
     return [x for x in out if isinstance(x, str)]
 
 
+@read_by("views")
 def overview(doc, base="", whole=None, score=None, claim_scores=None):
     """What a claimset contains, in a few lines: its title, summary and declarations, its claims section by section
     (one line each: ID and name; principal claims marked *), its assumptions, the terms it defines, how much else it
@@ -193,7 +197,7 @@ def overview(doc, base="", whole=None, score=None, claim_scores=None):
     if isinstance(nc, list) and nc:
         counts.append(_count(len(nc), "result") + " not claimed")
     if P.corrections:
-        counts.append(_count(len(P.corrections), "correction") + f" of {P.against}")
+        counts.append(_count(len(P.corrections), "departure") + f" from {P.against}")
     for objs, noun in ((P.cited_claims, "cited claim"), (P.cited_defs, "cited definition")):
         if objs:                    # another entry's, shown in the files of the claims that name them (§3.15)
             counts.append(_count(len(objs), noun) + " of other entries")
@@ -303,6 +307,7 @@ def _evidence_part(P, eid, parts):
     return lines
 
 
+@read_by("views")
 def claim_view(doc, claim_id, base="", whole=None):
     """One claim with what a reader needs to read it: the claim, its limitations, its warrant and the references it
     cites, in full; its assumptions, the definitions its texts name and the evidence it cites (each table by title with
@@ -315,7 +320,7 @@ def claim_view(doc, claim_id, base="", whole=None):
     # the support line names the evidence; what of it the claim cites is under EVIDENCE, by table and rows
     brief = dict(c, support=[{k: v for k, v in x.items() if k != "results"} if isinstance(x, dict) and x.get("evidence")
                              in P.evid else x for x in c.get("support") or []])
-    out += _claim(brief, inherited) + P.corrected(claim_id)
+    out += _claim(brief, inherited, planning_words(doc, c)) + P.corrected(claim_id)
     assumed = list(dict.fromkeys(a for a in list(c.get("assumptions") or []) + list(inherited) if a in P.claims))
     if assumed:                     # each in its own file: an assumption can be long, and many claims share one
         out += ["", "ASSUMPTIONS (each in its own file)"] + [f"  {_label(P, a)}: {P.url(a)}" for a in assumed]
@@ -379,6 +384,7 @@ def _reference(b):
     return f"{b.get('id')} {b.get('target')}"
 
 
+@read_by("views")
 def evidence_view(doc, evidence_id, base="", whole=None):
     """One evidence object whole: its design, results and tables, the files it names, the terms it names (by name,
     each in its own file), the references it cites, and the claims that rest on it."""
@@ -402,6 +408,7 @@ def evidence_view(doc, evidence_id, base="", whole=None):
     return _finish(P, out)
 
 
+@read_by("views")
 def definition_view(doc, definition_id, base="", whole=None):
     """One definition, with the reference it is taken from and the claims that name it."""
     P = _Claimset(doc, base, whole)
@@ -418,6 +425,7 @@ def definition_view(doc, definition_id, base="", whole=None):
     return _finish(P, out)
 
 
+@read_by("views")
 def references_view(doc, base="", whole=None):
     """The references, each with the claims that cite it."""
     P = _Claimset(doc, base, whole)
@@ -430,6 +438,7 @@ def references_view(doc, base="", whole=None):
     return _finish(P, out)
 
 
+@read_by("views")
 def files(doc, base="", whole=None, score=None, claim_scores=None):
     """Every split view of a claimset, as {file name: text}."""
     P = _Claimset(doc, base, whole)

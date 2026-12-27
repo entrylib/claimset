@@ -25,6 +25,7 @@ def older(tmp, version):
     lab.root.mkdir(parents=True)
     (lab.root / "runs").mkdir()
     (lab.root / "agents").mkdir()
+    lab.writes_earlier = True           # a record of an earlier version, to test how it is read (L29)
     lab.append("init", {"lab_spec_version": version, "working_title": "t"}, by=None)
     lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")
     lab.append("question", {"text": "Q?"}, by="AC1")
@@ -114,7 +115,7 @@ class TestEstimationPlans(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None, "conditions": []}
+        c["about"] = {"subject": "X", "relation": "changes", "object": "Y", "comparator": None}
         c["scope"] = {"conditions": ["monthly series"]}
         draft["study"]["contributions"] = [c["id"]]
         self.assertEqual(validate(draft).errors, [])

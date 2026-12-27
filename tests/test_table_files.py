@@ -131,7 +131,7 @@ class TestValidator(unittest.TestCase):
         c = next(c for c in self.d["claims"] if c["id"] == "C2")
         for f in ("hypothesis", "test"):
             c.pop(f)
-        c["planning"] = "planned_estimate"
+        c["planning"] = "confirmatory"
         c["estimate"] = {"estimands": {"errors": {"variable": "D1", "statistic": "mean", "table": True}},
                          "runs": 1, "lab_plan": "PL2"}
         self.assertEqual(errors(self.d, rule="96"), [])

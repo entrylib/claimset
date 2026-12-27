@@ -2,7 +2,7 @@
 
 The page is drawn by `entrylib-pages`, the package EntryLib's own site draws its pages with, so the preview is the page
 that will be published (its write-up and its record), without the scores. It is claimset's one dependency, imported
-here alone, so that the rest of the package (and the copies bundled with the skills) runs on the standard library; the
+here alone, so that the rest of the package runs on the standard library; the
 format package itself draws no page.
 
     preview(path, folder=".", open_pages=False) -> {"page": path, "fingerprint": hex, "warnings": n, "entrylib":

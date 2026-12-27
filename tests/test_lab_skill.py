@@ -1,4 +1,4 @@
-"""The claimset-lab skill: its bundled tool runs on its own, and its instructions match the tool."""
+"""The claimset-lab skill: it uses the installed tool, and its instructions match the tool."""
 
 import argparse
 import importlib.util
@@ -17,7 +17,7 @@ from claimset.lab import guard
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "claimset-lab"
-LAUNCHER = SKILL / "scripts" / "claimset"
+LAUNCHER = ROOT / "tests" / "claimset-launcher"            # a tool run by its path: written by the test that needs it
 
 
 def lab_subparsers():
@@ -30,10 +30,13 @@ def lab_subparsers():
 class TestBundledTool(unittest.TestCase):
     def test_runs_without_installation(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "CLAIMSET_LAB", "CLAIMSET_ACTOR")}
+            # the skill bundles no copy of the tool (v0.60): the package's command is the tool
+            self.assertFalse((SKILL / "scripts").exists())
+            env = {k: v for k, v in os.environ.items() if k not in ("CLAIMSET_LAB", "CLAIMSET_ACTOR")}
+            env["PYTHONPATH"] = str(ROOT / "src")
 
             def run(*args):
-                return subprocess.run([sys.executable, "-I", str(LAUNCHER), "lab", *args], cwd=tmp, env=env,
+                return subprocess.run([sys.executable, "-m", "claimset", "lab", *args], cwd=tmp, env=env,
                                       capture_output=True, text=True)
 
             self.assertEqual(run("init", "--study", "demo", "--title", "T").returncode, 0)
@@ -44,6 +47,8 @@ class TestBundledTool(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
     def test_guard_config_points_at_the_running_tool(self):
+        LAUNCHER.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+        self.addCleanup(LAUNCHER.unlink)
         cmd = guard.guard_command(argv0=str(LAUNCHER), installed="")
         self.assertIn(str(LAUNCHER.resolve()), cmd)
         self.assertTrue(cmd.endswith(" lab guard"))
@@ -100,7 +105,7 @@ class TestSyncDirectories(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("sync_skills", ROOT / "tools" / "sync_skills.py")
         sync = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sync)
-        extra = SKILL / "scripts" / "lib" / "claimset" / "zz_removed_module.py"
+        extra = ROOT / "src" / "claimset" / "data" / "spec" / "zz-removed-v0.1.md"
         extra.write_text("")
         try:
             self.assertIn((None, extra), sync.differences())

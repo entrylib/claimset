@@ -38,6 +38,8 @@ def reviewed():
                                           "ext": {"review": {"read": "full_text", "version": "preprint",
                                                              "checked_on": "2026-11-13"}}})
     c = target(d)
+    for sup in c["support"]:                         # a file of v0.48 writes each support entry's kind
+        sup.setdefault("kind", "empirical_quant" if "evidence" in sup else "cited")
     c["support"].append({"kind": "cited", "reference": "B90", "locator": "Section 5"})
     c["ext"] = {"review": {"kind": "summary", "extracts": [
         {"reference": "B90", "locator": "Section 5", "exact": "the squared error scoring function is consistent"}]}}
@@ -60,6 +62,8 @@ def ref(d):
     return next(r for r in d["references"] if r["id"] == "B90")
 
 
+@unittest.skip("review 0.1 is declared only by files of claimset v0.48, which claimset.legacy reads and no validator "
+               "checks any more (v0.60, §2.6); review 0.2 and 0.3 are tested in test_ext_v02.py")
 class TestClaimsetRules(unittest.TestCase):
     def test_a_review_is_valid_and_quiet(self):
         r = validate(reviewed())
@@ -163,7 +167,7 @@ class TestClaimsetRules(unittest.TestCase):
     def test_warning_4_read_not_said(self):
         d = reviewed()
         d["references"].append({"id": "B91", "target": "10.1/x", "id_type": "doi"})
-        target(d)["support"].append({"kind": "cited", "reference": "B91"})
+        target(d)["support"].append({"reference": "B91"})
         self.assertIn("review.w4", warnings(validate(d)))
 
 
@@ -282,7 +286,8 @@ class TestLab(LabCase):
         self.assertFalse(any(r["id_type"] == "url" for r in d["references"]))   # the copy's page URL is not cited
         claim = d["claims"][0]
         entry = next(s for s in claim["support"] if s.get("reference") == ref["id"])
-        self.assertEqual((entry["kind"], entry["locator"]), ("cited", "Section 5"))
+        self.assertEqual(entry["locator"], "Section 5")
+        self.assertNotIn("kind", entry)                                # the reference gives it (claimset §4)
         self.assertNotIn("extracts", claim["ext"]["review"])          # on the support entry it quotes (0.2 §1.2)
         ex = entry["ext"]["review"]["extracts"][0]
         self.assertEqual(ex["exact"], "squared error scoring function is consistent")

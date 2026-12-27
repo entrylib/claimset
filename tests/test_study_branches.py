@@ -18,7 +18,7 @@ from claimset.lab import guard, record
 from claimset.lab.core import Lab, header_hash, verify
 
 from test_lab_protect import HAVE_GIT, git, make_repo
-from shapes import with_plans
+from shapes import with_plans, ATOM, PART, studied  # noqa: E402
 
 SCRIPT = "import json, os\njson.dump([{'quantity': 'q', 'value': 1.5}], open(os.environ['CLAIMSET_RESULTS'], 'w'))\n"
 
@@ -50,6 +50,8 @@ class StudyRepo(unittest.TestCase):
         self.tmp.cleanup()
 
     def cli(self, *args):
+        from shapes import named
+        args = named(self, args)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(list(args))
@@ -65,7 +67,14 @@ class StudyRepo(unittest.TestCase):
         self.assertEqual(code, 0, err)
         code, out, err = self.cli("lab", "actor", "--kind", "human", "--name", "R", "--study", name)
         self.assertEqual(code, 0, err)
+        self.pushed(name)               # the tests begin from a record that is on the remote
         return Lab(self.top / "claimset" / name / "lab")
+
+    def pushed(self, name="alpha"):
+        """Push the study branch now (`claimset anchor`): between the points that must be anchored (a plan, a move
+        to confirmation, export) the tool commits and does not push (lab record §7.1)."""
+        code, _, err = self.cli("anchor", "--study", name)
+        self.assertEqual(code, 0, err)
 
 
 class TestSetup(StudyRepo):
@@ -82,10 +91,14 @@ class TestSetup(StudyRepo):
         out = subprocess.run(["git", "merge-base", "refs/heads/master", "refs/heads/claimset/alpha"], cwd=self.top,
                              capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stderr), (1, ""))           # no common ancestor, and no error
-        # every command that writes is committed and pushed
+        # every command that writes is committed; the branch is pushed at the points that must be anchored
         self.assertEqual([e["id"] for e in self.remote_log("alpha")], ["INIT", "AC1"])
         os.environ["CLAIMSET_ACTOR"] = "AC1"
         self.assertEqual(self.cli("lab", "question", "Q?", "--stage", "confirmation")[0], 0)
+        self.assertEqual(git("status", "--porcelain", cwd=self.top / "claimset" / "alpha"), "")     # committed
+        self.assertEqual([e["id"] for e in self.remote_log("alpha")], ["INIT", "AC1"])              # not pushed
+        self.assertIn("1 commits not pushed", self.cli("studies")[1])
+        self.pushed()
         self.assertEqual([e["id"] for e in self.remote_log("alpha")], ["INIT", "AC1", "Q1"])
         self.assertTrue(verify(lab)["ok"])
         self.assertEqual(anchor_mod.read_anchors(lab)[-1]["receipt"]["branch"], "claimset/alpha")
@@ -111,6 +124,7 @@ class TestSetup(StudyRepo):
         self.assertIn("alpha: 2 events", out)
         os.environ["CLAIMSET_ACTOR"] = "AC1"
         self.assertEqual(self.cli("lab", "question", "Q?", "--stage", "confirmation", "--study", "beta")[0], 0)
+        self.pushed("beta")
         self.assertEqual([e["id"] for e in self.remote_log("beta")][-1], "Q1")
 
     def test_setup_and_studies_say_what_to_do_next(self):
@@ -146,6 +160,7 @@ class TestRuns(StudyRepo):
         code_commit = git("rev-parse", "HEAD", cwd=self.top)
         code, out, err = self.cli("lab", "run", "--", sys.executable, "claimset-code/s.py")
         self.assertEqual(code, 0, err)
+        self.pushed()                   # an exploratory run is committed; the next push carries its code commit
         run = [e for e in lab.read() if e["type"] == "run"][0]
         self.assertEqual(run["body"]["code_version"], code_commit)
         self.assertFalse(run["body"]["dirty"])
@@ -292,6 +307,111 @@ class TestKeptApart(StudyRepo):
         self.assertEqual(cfg["hooks"]["SessionStart"][0]["hooks"][0]["command"], "claimset studies")
 
 
+class TestAnchorPoints(StudyRepo):
+    """Lab record §7.1 (v0.60): every command that writes is committed to the study branch; the branch is pushed at
+    the points whose time matters: when the study is set up, when a plan is recorded, when a question moves to
+    confirmation, before a deciding run, at export, and by `claimset anchor`."""
+
+    def setUp(self):
+        super().setUp()
+        self.lab = self.new_study()                             # setup pushed; so did the helper
+        os.environ["CLAIMSET_ACTOR"] = "AC1"
+        self.study = self.top / "claimset" / "alpha"
+
+    def ids(self):
+        return [e["id"] for e in self.remote_log("alpha")]
+
+    def add(self, etype, body, by="AC1"):
+        """One event, then what every command does after writing (record.save)."""
+        before = len(self.lab.read())
+        event = self.lab.append(etype, body, by=by)
+        record.save(self.lab, before)
+        return event["id"]
+
+    def planned(self):
+        q = self.add("question", {"text": "Q?", "stage": "confirmation"})
+        h = self.add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori",
+                                    "basis": {"kind": "brief"}, "about": dict(ATOM)})
+        return q, h, {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
+                      "decision": DECISION, "setup": {"studied": [self.add("term", dict(PART))]}}
+
+    def test_setup_pushes_the_new_study(self):
+        code, _, err = self.cli("setup", "--study", "beta", "--title", "B")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([e["id"] for e in self.remote_log("beta")], ["INIT"])
+
+    def test_a_note_is_committed_and_not_pushed(self):
+        self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
+        self.assertEqual(git("status", "--porcelain", cwd=self.study), "")
+        self.assertEqual(self.ids(), ["INIT", "AC1"])
+        self.assertEqual(record.unpushed(self.lab), 1)
+        self.assertTrue(verify(self.lab)["ok"])
+
+    def test_a_plan_is_pushed_with_what_came_before_it(self):
+        q, h, plan = self.planned()
+        self.assertEqual(self.ids(), ["INIT", "AC1"])               # the question and the hypothesis wait
+        pl = self.add("plan", plan)
+        self.assertEqual(self.ids(), ["INIT", "AC1", q, h, plan["setup"]["studied"][0], pl])
+        self.assertEqual(record.unpushed(self.lab), 0)
+        self.assertTrue(anchor_mod.covered(self.lab, self.lab.read()[-1]))
+        self.assertTrue(verify(self.lab, remote=True)["ok"], verify(self.lab, remote=True)["errors"])
+
+    def test_a_move_to_confirmation_is_pushed(self):
+        q = self.add("question", {"text": "Q?", "stage": "exploration"})
+        self.assertNotIn(q, self.ids())
+        sg = self.add("stage", {"question": q, "to": "confirmation", "summary": "Found a pattern."})
+        self.assertEqual(self.ids()[-2:], [q, sg])
+
+    def test_next_asks_for_an_anchor_only_when_a_plan_or_a_stage_is_not_covered(self):
+        from claimset.lab import cli as lab_cli
+        self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
+        self.assertTrue(lab_cli._anchored(self.lab, self.lab.read()))        # nothing that must be anchored
+        q, h, plan = self.planned()
+        self.lab.append("plan", plan, by="AC1")                              # written, and not yet saved
+        self.assertFalse(lab_cli._anchored(self.lab, self.lab.read()))
+        record.save(self.lab, len(self.lab.read()) - 1)
+        self.assertTrue(lab_cli._anchored(self.lab, self.lab.read()))
+
+    def test_a_push_that_failed_is_made_with_the_next_command(self):
+        q, h, plan = self.planned()
+        away = self.remote.with_name(self.remote.name + "-away")
+        self.remote.rename(away)                                    # the host cannot be reached
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            pl = self.add("plan", plan)
+        self.assertIn("not pushed", err.getvalue())
+        away.rename(self.remote)
+        self.assertNotIn(pl, self.ids())
+        self.assertEqual(self.cli("lab", "note", "After.")[0], 0)   # not an anchor point: the push is owed
+        self.assertEqual(self.ids()[-2], pl)
+        self.assertEqual(record.unpushed(self.lab), 0)
+        self.assertEqual(self.cli("lab", "note", "Later.")[0], 0)   # and nothing is owed after it
+        self.assertEqual(record.unpushed(self.lab), 1)
+
+    def test_a_long_stretch_without_a_push_is_nudged(self):
+        self.assertIsNone(record.push_nudge(self.lab, always=True))
+        hint = ""
+        for i in range(record.NUDGE_AFTER):
+            code, _, hint = self.cli("lab", "note", f"Note {i}.")
+            self.assertEqual(code, 0)
+            if i < record.NUDGE_AFTER - 1:
+                self.assertNotIn("on this machine only", hint)
+        self.assertIn(f"{record.NUDGE_AFTER} commits of this study are on this machine only", hint)
+        self.assertIn("claimset anchor", hint)
+        code, _, hint = self.cli("lab", "note", "One more.")                # said once per stretch of twenty
+        self.assertNotIn("on this machine only", hint)
+        self.assertIn("claimset anchor", self.cli("lab", "next")[1])        # and `next` lists it from then on
+        self.assertEqual(self.cli("anchor")[0], 0)
+        self.assertIsNone(record.push_nudge(self.lab, always=True))
+        self.assertNotIn("on this machine only", self.cli("lab", "next")[1])
+
+    def test_anchor_pushes_at_any_time(self):
+        self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
+        self.assertEqual(self.cli("anchor")[0], 0)
+        self.assertEqual(record.unpushed(self.lab), 0)
+        self.assertEqual(len(self.ids()), 3)
+
+
 DECISION = {"framework": "deterministic", "quantities": {"q": {"variable": "q"}},
             "supported": "q > 0", "not_supported": "q < 0"}
 
@@ -380,8 +500,9 @@ class TestCleanCheckout(StudyRepo):
     def test_the_receipt_of_each_push_is_in_the_next_commit(self):
         lab = self.new_study()
         os.environ["CLAIMSET_ACTOR"] = "AC1"
-        self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
-        self.assertEqual(self.cli("lab", "note", "Two.")[0], 0)
+        for text in ("One.", "Two."):
+            self.assertEqual(self.cli("lab", "note", text)[0], 0)
+            self.pushed()
         study = self.top / "claimset" / "alpha"
         head, previous = git("rev-parse", "HEAD", "HEAD^", cwd=study).split()
         self.assertIn(previous, self.committed_receipts())
@@ -397,6 +518,7 @@ class TestCleanCheckout(StudyRepo):
         lab = self.new_study()
         os.environ["CLAIMSET_ACTOR"] = "AC1"
         self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
+        self.pushed()
         head = git("rev-parse", "HEAD", cwd=self.top / "claimset" / "alpha")
         clone = Path(self.tmp.name) / "clone"
         git("clone", "-q", str(self.remote), str(clone), cwd=Path(self.tmp.name))
@@ -409,6 +531,7 @@ class TestCleanCheckout(StudyRepo):
         self.assertTrue(verify(other)["ok"], verify(other)["errors"])
         self.assertTrue(verify(other, remote=True)["ok"], verify(other, remote=True)["errors"])
         self.assertEqual(self.cli("lab", "note", "From the clone.", "--study", "alpha")[0], 0)
+        self.pushed()
         self.assertEqual(git("status", "--porcelain", "--ignored", cwd=clone / "claimset" / "alpha"), "")
         on_remote = self.committed_receipts("refs/heads/claimset/alpha", cwd=self.remote)
         self.assertIn(head, on_remote)                           # the derived receipt is committed by the clone
@@ -424,20 +547,20 @@ class TestCleanCheckout(StudyRepo):
         def add(etype, body, by):
             before = len(lab.read())
             eid = lab.append(etype, body, by=by)["id"]
-            record.save(lab, before)
+            record.save(lab, before, push_now=True)         # pushed each time, as `claimset anchor` would
             return eid
         human = add("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"}, "AC1")
         agent = add("actor", {"kind": "agent", "name": "A", "models": [{"provider": "P", "name": "M",
                                                                        "version": "1"}]}, human)
         q = add("question", {"text": "Q?", "stage": "confirmation"}, agent)
         h = add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori",
-                               "basis": {"kind": "brief"}}, agent)
+                               "basis": {"kind": "brief"}, "about": dict(ATOM)}, agent)
         pl = add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                          "decision": DECISION}, agent)
+                          "decision": DECISION, "setup": {"studied": [add("term", dict(PART), agent)]}}, agent)
         self.script()
         before = len(lab.read())
         out = run_command(lab, agent, [sys.executable, "claimset-code/s.py"], plan=pl, echo=False, cwd=self.top)
-        record.save(lab, before)
+        record.save(lab, before, push_now=True)
         add("status", {"target": h, "to": "supported", "rationale": "r", "plan": pl,
                        "evidence": [r["id"] for r in out["results"]]}, agent)
         self.assertEqual(self.status(), "")
@@ -451,6 +574,7 @@ class TestCleanCheckout(StudyRepo):
         lab = self.new_study()
         os.environ["CLAIMSET_ACTOR"] = "AC1"
         self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
+        self.pushed()
         # as tools before v0.15 left it: the receipt of the last push written into anchors.jsonl, uncommitted
         pending = record.pending(lab)
         record._pending_path(lab).unlink()
@@ -536,7 +660,7 @@ class TestConcurrentWriters(StudyRepo):
         raced = json.loads(record.pending(lab)[-1])
         raced["agents"][agent] = {"seq": 2, "head_hash": header_hash(lab.read_agent(agent)[-1])}
         p.write_text(json.dumps(raced, separators=(",", ":")) + "\n", encoding="utf-8")
-        record.save(lab, len(lab.read()))                        # writer 2 commits its note (and the receipt)
+        record.save(lab, len(lab.read()), push_now=True)         # writer 2 commits its note (and the receipt)
         rep = verify(lab, remote=True)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(len(rep["warnings"]), 1)
@@ -590,9 +714,10 @@ class TestDeskMode(StudyRepo):
         before = len(lab.read())
         q = lab.append("question", {"text": "Q?", "stage": "confirmation"}, by="AC1")["id"]
         h = lab.append("hypothesis", {"statement": "X.", "question": q, "origin": "a_priori",
-                                      "basis": {"kind": "brief"}}, by="AC1")["id"]
+                                      "basis": {"kind": "brief"}, "about": dict(ATOM)}, by="AC1")["id"]
         pl = lab.append("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                                 "decision": {"framework": "qualitative", "supported": "s", "not_supported": "n"}},
+                                 "decision": {"framework": "qualitative", "supported": "s", "not_supported": "n"},
+                                 "setup": studied(lab, "AC1")},
                         by="AC1")["id"]
         record.save(lab, before)
         (self.top / "noop.py").write_text("pass\n")

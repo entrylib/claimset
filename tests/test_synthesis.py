@@ -30,8 +30,8 @@ def finding(d, cid="C90", **extra):
     d.setdefault("references", []).append(REF)
     c = {"id": cid, "statement": "Squared error is a consistent scoring function for the mean.",
          "type": "methodological", "novelty": "synthesis",
-         "support": [{"kind": "cited", "reference": "B90", "locator": "Theorem 3.1"}],
-         "scope": {"data_type": "point forecasts"}}
+         "support": [{"reference": "B90", "locator": "Theorem 3.1"}],
+         "scope": {"conditions": ["point forecasts"]}}
     c.update(extra)
     d["claims"].append(c)
     principal = next(x for x in d["claims"] if _cv.claim_role(d, x) == "principal")
@@ -58,13 +58,13 @@ class TestRule98(unittest.TestCase):
                                                      "forecasts of the mean by how close they come to it."})
         rule = {"id": "C91", "statement": "Point forecasts of the mean should be evaluated with squared error.",
                 "type": "methodological", "novelty": "synthesis",
-                "support": [{"kind": "argument", "warrant": "W90"}], "depends_on": ["C90"],
-                "scope": {"data_type": "point forecasts"}}
+                "support": [{"warrant": "W90"}], "depends_on": ["C90"],
+                "scope": {"conditions": ["point forecasts"]}}
         d["claims"].append(rule)
         next(x for x in d["claims"] if _cv.claim_role(d, x) == "principal")["depends_on"].append("C91")
         self.assertNotIn("98", rules(validate(d)))
         rule["depends_on"] = []
-        rule["support"] = [{"kind": "argument", "warrant": "W90"}]
+        rule["support"] = [{"warrant": "W90"}]
         self.assertIn("98", rules(validate(d)))
 
     def test_a_principal_claim_may_be_a_synthesis(self):
@@ -73,18 +73,12 @@ class TestRule98(unittest.TestCase):
         c["about"] = {"subject": "squared error", "relation": "is consistent for", "object": "the mean"}
         self.assertNotIn("84", rules(validate(d)))
 
-    def test_a_file_of_v0_42_keeps_its_rules(self):
-        d = copy.deepcopy(NATIVE)
-        old_shape(d, "0.42")
-        finding(d)
-        self.assertIn("1", rules(validate(d)))                   # synthesis is not a value of v0.42
-
-
 class TestMigrate(unittest.TestCase):
     def test_an_extension_of_its_own_evidence_is_listed(self):
         d = copy.deepcopy(NATIVE)
         old_shape(d, "0.42")
         c = finding(d, novelty="extension")
+        c["support"][0]["kind"] = "cited"            # a file of v0.42 writes the kind
         c["relations"] = [{"type": "extends", "reference": "B90", "note": "Gneiting (2011) shows it."}]
         out, done, todo = migrate(d)
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)

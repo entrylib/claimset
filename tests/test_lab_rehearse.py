@@ -77,7 +77,8 @@ class TestCli(RuleCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             try:
-                code = cli.main(["lab", argv[0], "--lab", str(self.dir), *argv[1:]])
+                from shapes import named
+                code = cli.main(named(self, ["lab", argv[0], "--lab", str(self.dir), *argv[1:]]))
             except SystemExit as exc:
                 code = exc.code
         return code, err.getvalue()

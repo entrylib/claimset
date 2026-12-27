@@ -51,7 +51,7 @@ def review02():
                            "uri": "https://arxiv.org/abs/0912.0902",
                            "availability": {"level": "author_only", "reason": "legal", "content_hash": "sha256:1111"}})
     c = target(d)
-    c["support"].append({"kind": "cited", "reference": "B90", "locator": "Section 5",
+    c["support"].append({"reference": "B90", "locator": "Section 5",
                          "ext": {"review": {"extracts": [{"exact": QUOTE, "artefact": "A90"}]}}})
     c["ext"] = {"review": {"kind": "summary", "contested_by": [{"reference": "B1", "note": "Prefers a scale-dependent "
                                                                                      "measure for this comparison."}]}}
@@ -170,12 +170,16 @@ class TestReview(unittest.TestCase):
         self.assertEqual(rules(validate(d)), [])
 
     def test_rule_7_a_claimset_of_v0_49_or_later(self):
+        # review 0.2 is for claimsets of v0.49 or later; a file of v0.48 is no longer checked at all (rule 79,
+        # v0.60), and review 0.1, which only such a file may declare, is retired in a current one (rule 129)
         d = v048(copy.deepcopy(NATIVE))
         d["extensions"] = {"review": "0.2"}
         d["study"]["ext"] = {"review": {"protocol": {"sources": ["Google Scholar"], "include": ["any"]}}}
-        self.assertEqual(rules(validate(d)), ["review.7"])
+        self.assertEqual(rules(validate(d)), ["79"])
+        d = copy.deepcopy(NATIVE)
         d["extensions"] = {"review": "0.1"}
-        self.assertEqual(rules(validate(d)), [])
+        d["study"]["ext"] = {"review": {"protocol": {"sources": ["Google Scholar"], "include": ["any"]}}}
+        self.assertIn("129", rules(validate(d)))
 
     def test_warning_2_no_extract_on_the_cited_entries(self):
         d = review02()
@@ -281,9 +285,10 @@ class TestQualitative(unittest.TestCase):
         d["definitions"].append({"id": "D90", "term": "arrange for ensemble", "kind": "concept",
                                  "definition": "A request to arrange music for named instruments.",
                                  "ext": {"qualitative": {"code": {"include": "asks for automatic arranging"}}}})
-        self.assertEqual(rules(validate(d)), ["qualitative.6"])
-        d["extensions"] = {"qualitative": "0.1"}
-        self.assertEqual(rules(validate(d)), [])
+        self.assertEqual(rules(validate(d)), ["79"])        # a file of v0.48 is no longer checked (v0.60)
+        d["schema_version"] = LAB["schema_version"]
+        d["extensions"] = {"qualitative": "0.1"}            # which only a file of v0.48 may declare
+        self.assertIn("129", rules(validate(d)))
 
     def test_counts_accessor(self):
         d = qual02()
@@ -316,19 +321,7 @@ class TestCore(unittest.TestCase):
         d = v048(qual02())
         d["extensions"] = {"qualitative": "0.1"}
         claim(d)["ext"]["qualitative"].pop("test_flags")
-        self.assertIn("80", rules(validate(d)))
-
-    def test_rule_129_a_retired_version(self):
-        for name in ("review", "qualitative"):
-            d = copy.deepcopy(NATIVE)
-            d["extensions"] = {name: "0.1"}
-            r = validate(d)
-            self.assertEqual(rules(r), ["129"], name)
-            message = next(e["message"] for e in r.errors if e["rule"] == "129")
-            self.assertIn("claimset migrate", message)
-            self.assertIn(ext.current(name, "0.49"), message)             # the version to declare now
-            self.assertEqual(rules(validate(v048(d))), [], name)      # a file of v0.48 keeps it
-        self.assertEqual(rules(validate(reviewed())), [])
+        self.assertEqual(rules(validate(d)), ["79"])        # a file of v0.48 is no longer checked (v0.60)
 
     def test_registry(self):
         self.assertEqual(ext.retired("review", "0.1", "0.49"), "0.49")
@@ -419,7 +412,7 @@ class TestMigrate(unittest.TestCase):
         d["study"]["ext"]["review"]["flow"]["identified"] = 13
         out, done, todo = migrate(d)
         self.assertTrue(any("Section 7" in t and "support entry was added" in t for t in todo), todo)
-        self.assertIn({"kind": "cited", "reference": "B90", "locator": "Section 7",
+        self.assertIn({"reference": "B90", "locator": "Section 7",
                        "ext": {"review": {"extracts": [{"text": "t"}]}}}, target(out)["support"])
         self.assertTrue(any("ext.review.artefact" in t and "B1" in t for t in todo), todo)
         self.assertTrue(any("identified is 13" in t for t in todo), todo)
@@ -433,7 +426,6 @@ class TestMigrate(unittest.TestCase):
         del plan(d)["ext"]
         claim(d)["ext"]["qualitative"]["counts"] = counts
         plan(d)["test"]["quantities"]["n"] = {"variable": "count: n"}
-        self.assertEqual(rules(validate(d)), [])
         out, done, todo = migrate(d)
         self.assertEqual(out["extensions"], {"qualitative": "0.2"})
         self.assertEqual(plan(out)["ext"]["qualitative"]["counts"], counts)

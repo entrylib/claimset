@@ -226,8 +226,8 @@ def record(lab, name, by, approval=None, code=(None, None)):
     approval = {k: v for k, v in (approval or {}).items() if v is not None}
     if plans and not human and not (approval.get("on_behalf_of") and approval.get("words")):
         raise LabError("L22", f"{', '.join(e['id'] for e in plans)}: the supervisor's approval is required; record the draft "
-                              f"once they have agreed to it, with --on-behalf-of (their actor ID), --words (their "
-                              f"reply, verbatim) and --given-at (when they gave it)",
+                              f"once they have agreed to it, with --on-behalf-of (their actor ID) and --words (their "
+                              f"reply, verbatim)",
                        ask=f"Do you approve the draft {name} as shown (claimset lab draft show {name})?")
     mapping, written = {}, []
     for e, old in zip(events, drafted_as):

@@ -68,7 +68,7 @@ def _lab_subcommand(command):
         return None
     while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
         tokens = tokens[1:]
-    # `python3 path/to/claimset lab ...` (the copy bundled with the skill) or `python3 -m claimset lab ...`
+    # `python3 path/to/claimset lab ...` (a copy run by its path) or `python3 -m claimset lab ...`
     if tokens and re.match(r"^python(\d+(\.\d+)?)?$", Path(tokens[0]).name):
         tokens = tokens[1:]
         if tokens[:1] == ["-m"]:

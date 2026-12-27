@@ -34,10 +34,9 @@ def doc():
                           "availability": {"level": "public"}})
     d["claims"].append({"id": "C9", "statement": "The [[D9:knockdown of RAC2]] reduced the RAC2 protein.",
                         "about": {"subject": "D9", "relation": "reduces", "object": "the RAC2 protein",
-                                  "comparator": None, "conditions": []},
+                                  "comparator": None},
                         "type": "descriptive", "novelty": "not_applicable",
-                        "support": [{"kind": "empirical_obs", "evidence": "E9", "results": ["E9.R1"]}],
-                        "provenance": "author_stated"})
+                        "support": [{"evidence": "E9", "results": ["E9.R1"]}]})
     return d
 
 
@@ -78,7 +77,7 @@ class TestObservation(unittest.TestCase):
 
     def test_rule_10_empirical_obs_points_to_observation(self):
         d = doc()
-        d["claims"][-1]["support"][0]["evidence"] = "E1"          # quant evidence
+        d["claims"][-1]["support"][0].update(kind="empirical_obs", evidence="E1")   # quant evidence
         self.assertIn("10", rules(validate(d)))
         d = doc()
         d["claims"][-1]["support"][0]["kind"] = "empirical_quant"  # observation evidence

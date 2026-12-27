@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
+from shapes import ATOM, studied  # noqa: E402
 from claimset.lab.core import Lab, plan_flags, verify
 
 from test_lab import DECISION, run_body, ticking_clock
@@ -45,12 +46,13 @@ class TestCodeChangedAfterPlan(unittest.TestCase):
                                                "models": [{"provider": "P", "name": "M", "version": "1"}]},
                                      by=human)["id"]
         q = self.lab.append("question", {"text": "Q?", "stage": "confirmation"}, by=self.agent)["id"]
-        self.h = self.lab.append("hypothesis", {"statement": "X helps.", "question": q, "origin": "a_priori",
+        setup = studied(self.lab, self.agent)                   # recorded before the commit the plan is made at
+        self.h = self.lab.append("hypothesis", {"about": dict(ATOM), "statement": "X helps.", "question": q, "origin": "a_priori",
                                                 "basis": {"kind": "brief"}}, by=self.agent)["id"]
         self.plan_commit = self.commit("code and record before the plan")
         self.pl = self.lab.append("plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "d",
                                            "analysis": "a", "decision": DECISION, "code_version": self.plan_commit,
-                                           "dirty": False}, by=self.agent)["id"]
+                                           "dirty": False, "setup": setup}, by=self.agent)["id"]
 
     def commit(self, message):
         git("add", "-A", cwd=self.top)

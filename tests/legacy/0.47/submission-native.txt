@@ -1,0 +1,30 @@
+CLAIMSET Method M against the seasonal naive benchmark on UK monthly retail sales
+licence CC-BY-4.0; contributions C2; highlights C2, D1
+declarations funding: none | competing interests: None declared.
+
+DEFINITIONS
+D1 [variable] forecast skill: Relative reduction in mean absolute scaled error against a seasonal naive benchmark, averaged over series and horizons.
+D2 [method] method M: The forecasting method studied here, as implemented in version 1.0 of the code.
+D3 [method] seasonal naive method: Forecasts each month by the value of the same month one year earlier.
+D4 [data] UK monthly retail sales: 1,200 monthly sales series of one UK retailer's store network, 2010-2024, each with at least 36 observations.
+D5 [design] rolling-origin evaluation: Rolling origin with forecasts for horizons 1 to 12 months from each origin.
+
+ASSUMPTIONS
+C1 [data; unchecked] Monthly retail sales series exhibit annual seasonality.
+C3 [statistical; unchecked] Forecast errors of method M are independent across series.
+
+CLAIMS
+C2 [exploratory; descriptive; principal; support: empirical_quant E1 artefacts A2; assumes C1, C3; limitations L1; strength moderate (author)]
+  [[D2:Method M]] improves [[D1:forecast skill]] over the [[D3:seasonal naive method]] on the [[D4:UK monthly retail sales]].
+  scope: conditions: horizons of 1 to 12 months
+
+EVIDENCE
+E1 [quant; design benchmark; data_origin secondary; n 1200] Benchmark of method M against the seasonal naive method on 1,200 monthly retail sales series, rolling origin, horizons 1 to 12.
+  setup: studied D2, D3; cases D4; procedure D5; lens D1
+  estimate: mean relative MASE reduction = 0.08 (95% confidence interval 0.05 to 0.11)
+
+LIMITATIONS
+L1 [sampling; affects C2; reduces_transferability; mitigation none] All 1,200 series come from one retailer's store network.
+
+ARTEFACTS
+A2 [table] Mean relative MASE reduction of method M by forecast horizon, 1 to 12 months.

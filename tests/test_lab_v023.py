@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from shapes import studied  # noqa: E402
 from claimset.lab.core import Lab, LabError, verify  # noqa: E402
 from claimset.lab.export import export  # noqa: E402
 from claimset.lab.run import run_command  # noqa: E402
@@ -249,8 +250,7 @@ class TestContributors(Case):
                             by=agent)["id"]
         pl = self.lab.append("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
                                       "decision": DECISION, "requires_approval": True}, by=agent)["id"]
-        self.lab.append("approval", {"target": pl, "on_behalf_of": f"{KEY}.AC1", "words": "Yes, go ahead.",
-                                     "given_at": "2026-11-20T10:00:00Z", "channel": "chat"}, by=agent)
+        self.lab.append("approval", {"target": pl, "on_behalf_of": f"{KEY}.AC1", "words": "Yes, go ahead."}, by=agent)
         run = self.run_(by=agent, plan=pl)["run"]["id"]
         self.lab.append("status", {"target": h, "to": "supported", "rationale": "proof checked", "plan": pl,
                                    "evidence": [run], "rule": "supported"}, by=agent)
@@ -329,7 +329,8 @@ class TestReadingView(Case):
     def test_the_trail_of_a_planned_estimate(self):
         estimands = {"d": {"variable": "mean difference"}}
         q = self.lab.append("question", {"text": "How large is it?", "stage": "confirmation"}, by=self.agent)["id"]
-        body = {"kind": "estimation", "question": q, "design": "d", "analysis": "a", "estimands": estimands}
+        body = {"kind": "estimation", "question": q, "design": "d", "analysis": "a", "estimands": estimands,
+                "setup": studied(self.lab, self.agent)}
         first = self.lab.append("plan", body, by=self.agent)["id"]
         pl = self.lab.append("plan", {**body, "design": "d, worded better"}, by=self.agent, supersedes=first)["id"]
         self.lab.append("hypothesis", {"statement": "Unrelated.", "question": self.q, "origin": "a_priori"},
@@ -338,7 +339,7 @@ class TestReadingView(Case):
         self.lab.append("note", {"text": "Seed chosen at random.", "refers_to": [run]}, by=self.owner)
         ids = lab_view.plan_trail_ids(self.lab.read(), pl)
         self.assertEqual([i[:2] for i in ids], ["Q2", "PL", "PL", "RN", "NT"])
-        claimset = {"claims": [{"id": "C1", "planning": "planned_estimate", "estimate": {"lab_plan": pl}}]}
+        claimset = {"claims": [{"id": "C1", "planning": "confirmatory", "estimate": {"lab_plan": pl}}]}
         text = lab_view.claim_trail(self.lab.read(), claimset, "C1")
         self.assertIn(f"TRAIL OF {first} (claim C1; plan as revised in {pl})", text)
         self.assertIn("estimands: d", text)

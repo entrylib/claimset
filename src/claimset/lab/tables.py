@@ -25,8 +25,8 @@ COLUMN_KEYS = {"level", "nominal level", "nominal", "confidence level", "coverag
 RESULT_ONLY = ("read_from", "ext")
 #: The order of the columns that hold an observation's parts, after the column of its values (claimset §3.4)
 PART_ORDER = ("interval.lower", "interval.upper", "n")
-#: Claimset rule 131: at most this many result entries a table can hold stay result entries
-MAX_RESULT_ENTRIES = 5
+#: Claimset rule 131: no result entry a table can hold stays a result entry
+MAX_RESULT_ENTRIES = 0
 SIGNIFICANT = 4
 
 

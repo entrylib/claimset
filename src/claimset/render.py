@@ -16,14 +16,12 @@ import contextvars
 import decimal
 import json
 
+from .legacy import read_by
 from .validate import (MAX_SHORT_CHARS, cited_label, claimset_text, column_parts, inherited_assumptions, other_claimsets,
-                       shorten_term, study_of, with_derived_values)
+                       planning_words, shorten_term, study_of, with_derived_values)
 
 
 
-#: A claim's planning as the reading view writes it, first in the claim's bracket (§2.3, from v0.46).
-PLANNING_WORDS = {"confirmatory": "confirmatory", "confirmatory_with_deviations": "confirmatory with deviations",
-                  "planned_estimate": "planned estimate", "exploratory": "exploratory"}
 
 def _s(x):
     return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
@@ -350,16 +348,15 @@ def _support(s):
 
 
 def _scope(sc):
+    """A claim's scope in one line (§3.3.2): what narrows it, then where it does not apply; a definition by its ID,
+    which DEFINITIONS resolves: `D4; horizons of 1 to 12 months | excludes: series shorter than 36 observations`."""
     if not isinstance(sc, dict):
         return ""
-    parts = []
-    for k, v in sc.items():
-        if isinstance(v, list):
-            if v:
-                parts.append(f"{k}: " + "; ".join(_s(x) for x in v))
-        elif v not in (None, ""):
-            parts.append(f"{k}: {_s(v)}")
-    return " | ".join(parts)
+    conds = [_s(x) for x in sc.get("conditions") or [] if x not in (None, "")] \
+        if isinstance(sc.get("conditions"), list) else []
+    excl = [_s(x) for x in sc.get("excludes") or [] if x not in (None, "")] \
+        if isinstance(sc.get("excludes"), list) else []
+    return " | ".join(p for p in ("; ".join(conds), ("excludes: " + "; ".join(excl)) if excl else "") if p)
 
 
 def _is_assumption(c):
@@ -374,9 +371,9 @@ def _assumption(c):
     return [f"{c.get('id')}{name} [{head}] {' '.join(str(c.get('statement', '')).split())}{_ext(c)}"]
 
 
-def _claim(c, inherited=()):
+def _claim(c, inherited=(), planning=None):
     # the planning first, in words (§2.3, from v0.46): whether the claim was tested or found, before anything else
-    planning = PLANNING_WORDS.get(c.get("planning"))
+    planning = planning or c.get("planning")
     head = ([planning] if planning else []) + [c.get("type"), c.get("role")]
     if c.get("novelty") and c.get("novelty") != "no_prior_found":
         head.append(c["novelty"])
@@ -393,9 +390,8 @@ def _claim(c, inherited=()):
         head.append("inherits " + ", ".join(inherited))
     if c.get("warrant"):
         head.append(f"warrant {c['warrant']}")
-    strengths = [f"{a.get('strength')} ({a.get('by')})" for a in c.get("assessments") or [] if isinstance(a, dict)]
-    if strengths:
-        head.append("strength " + ", ".join(strengths))
+    if isinstance(c.get("strength"), dict) and c["strength"].get("level"):
+        head.append(f"strength {c['strength']['level']}")
     for key in ("verification", "verifiability"):
         if c.get(key):
             head.append(f"{key} {c[key]}")
@@ -639,18 +635,28 @@ def exploration_words(e, listed=False):
 
 
 def _corrections(p):
-    """The departures from the source that a claimset records (§3.1): those of a converted source, or of the published
-    paper its authors converted, each with a string `field`; and how the view names what they correct."""
+    """Where a claimset departs from the source it restates (`study.departures`, §3.1): from a converted source, or
+    from the published paper its authors converted, each with a string `field`; and how the view names that source."""
     if isinstance(p.get("converted_from"), dict):
-        found, against = p["converted_from"].get("corrections"), "the source"
+        against = "the source"
     elif isinstance(p.get("published_as"), dict):
-        found, against = p["published_as"].get("corrections"), "the published paper"
+        against = "the published paper"
     else:
         return [], ""
+    found = p.get("departures")
     return [c for c in found if isinstance(c, dict) and isinstance(c.get("field"), str) and c["field"]] \
         if isinstance(found, list) else [], against
 
 
+def _departure(x):
+    """One departure in the list (DEPARTURES): the field, what kind, where, and what was printed and recorded."""
+    head = f"{x.get('field')} [{_join([x.get('kind'), x.get('where'), ('found by ' + x['found_by']) if x.get('found_by') else ''])}] "
+    if x.get("kind") == "inferred":
+        return [head + _join([f"recorded {x['recorded']}" if x.get("recorded") else "", x.get("reason")])]
+    return [head + f"printed {x.get('printed')}; recorded {x.get('recorded')}; {x.get('reason')}"]
+
+
+@read_by("render")
 def render(doc):
     """The reading view of a claimset, as a string. A value a file of v0.48 or later writes once (a claim's role and
     planning, which the platform assigns; a unit its variable's definition gives) is shown where it always was."""
@@ -667,8 +673,8 @@ def render(doc):
                     + (f" by {authors}" if authors else ""))
     corrections, against = _corrections(p)
     if corrections:
-        meta.append(f"corrects {against} in {len(corrections)} place{'s' if len(corrections) != 1 else ''} "
-                    f"(CORRECTIONS)")
+        meta.append(f"departs from {against} in {len(corrections)} place{'s' if len(corrections) != 1 else ''} "
+                    f"(DEPARTURES)")
     if p.get("contributions"):
         meta.append("contributions " + ", ".join(p["contributions"]))
     if isinstance(p.get("highlights"), list) and p["highlights"]:
@@ -733,11 +739,13 @@ def render(doc):
         def lines(x):
             out = fn(x)
             for corr in corrected.get(x.get("id"), []):
-                out.append(f"  corrected from {against} ({_join([corr.get('kind'), corr.get('where')])}): "
+                out.append(f"  inferred, not stated by {against} ({_join([corr['field'].split('.', 1)[-1], corr.get('where')])})"
+                           if corr.get("kind") == "inferred" else
+                           f"  corrected from {against} ({_join([corr.get('kind'), corr.get('where')])}): "
                            f"printed {corr.get('printed')}")
             return out
         return lines
-    claim_lines = marked(lambda c: _claim(c, inherited(c)))
+    claim_lines = marked(lambda c: _claim(c, inherited(c), planning_words(doc, c)))
     if in_section:
         listed = [x for head, mine in in_section for x in [head] + mine]
         listed += (["== Claims in no section"] + main) if main else []
@@ -759,9 +767,7 @@ def render(doc):
          _open_question),
         ("ARTEFACTS", [a for a in doc.get("artefacts") or [] if isinstance(a, dict) and a.get("description")],
          _artefact),
-        ("CORRECTIONS", corrections,
-         lambda x: [f"{x.get('field')} [{_join([x.get('kind'), x.get('where'), ('found by ' + x['found_by']) if x.get('found_by') else ''])}] "
-                    f"printed {x.get('printed')}; recorded {x.get('recorded')}; {x.get('reason')}"]),
+        ("DEPARTURES", corrections, _departure),
         ("REFERENCES", doc.get("references"),
          lambda b: [f"{b.get('id')} {b.get('target')}" + (f" ({b['id_type']})" if b.get("id_type") not in (None, "reference") else "")]),
     ]

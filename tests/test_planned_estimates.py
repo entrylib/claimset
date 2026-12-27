@@ -73,11 +73,6 @@ class TestPlannedEstimate(unittest.TestCase):
         claim(d)["test"] = copy.deepcopy(claim(LAB_EXAMPLE)["test"])
         self.assertTrue(errors(d, "117"))          # v0.48: a test or an estimate, not both
 
-    def test_only_a_planned_estimate_has_an_estimate(self):
-        d = v047(estimate_doc())                   # from v0.48 the estimate gives the planning
-        claim(d)["planning"] = "exploratory"
-        self.assertTrue(errors(d, "95"))
-
     def test_its_fields(self):
         for bad in ({"runs": 0}, {"flags": ["looked_twice"]}, {"not_obtained": ["nothing"]}, {"verdict": "computed"}):
             d = estimate_doc()
@@ -107,9 +102,10 @@ class TestEstimandsBind(unittest.TestCase):
     def test_an_estimand_that_binds_several(self):
         d = estimate_doc()
         ev = next(e for e in d["evidence"] if e["id"] == "E2")
-        extra = copy.deepcopy(ev["results"][0])
-        extra.update(id="R2", conditions={"frequency": "weekly", "subset": "long series"})
-        ev["results"].append(extra)
+        table = ev["tables"][0]                    # the same variable once more, in a second table
+        extra = copy.deepcopy(table)
+        extra.update(id="T2", conditions={"frequency": "weekly", "subset": "long series"})
+        ev["tables"].append(extra)
         self.assertIn("binds 2", errors(d, "96")[0]["message"])
 
     def test_an_estimand_reads_a_number(self):
@@ -132,15 +128,6 @@ class TestAroundIt(unittest.TestCase):
         d = copy.deepcopy(LAB_EXAMPLE)
         claim(d)["test"]["flags"] = ["diagnostic_missing"]
         self.assertEqual(errors(d), [])
-
-    def test_earlier_versions_have_neither(self):
-        d = estimate_doc()
-        old_shape(d, "0.41")
-        self.assertTrue(errors(d, "42"))
-        d = copy.deepcopy(LAB_EXAMPLE)
-        old_shape(d, "0.41")
-        claim(d)["test"]["flags"] = ["diagnostic_missing"]
-        self.assertTrue(errors(d, "47"))
 
     def test_the_reading_view_shows_it(self):
         text = render(planned(estimate_doc()))

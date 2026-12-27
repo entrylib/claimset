@@ -53,12 +53,5 @@ class TestPublishedAs(unittest.TestCase):
         self.assertEqual(found(validate(doc(manuscript=draft)), "121"), [])
         self.assertEqual(found(validate(doc(manuscript=MANUSCRIPT)), "W49"), [])
 
-    def test_warning_49(self):
-        self.assertEqual(len(found(validate(v047(doc(manuscript=MANUSCRIPT))), "W49")), 1)
-        both = v047(doc({"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}, MANUSCRIPT))
-        self.assertEqual(found(validate(both), "W49"), [])
-        draft = dict(MANUSCRIPT, uri="files/draft.pdf")                            # a draft: nothing to name
-        self.assertEqual(found(validate(v047(doc(manuscript=draft))), "W49"), [])
-
 if __name__ == "__main__":
     unittest.main()

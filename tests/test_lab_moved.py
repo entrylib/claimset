@@ -30,6 +30,8 @@ class MovedCase(StageCase):
         import contextlib
         import io
         from claimset import cli
+        from shapes import named
+        args = named(self, args)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(list(args))

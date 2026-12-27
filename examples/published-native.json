@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.51",
+  "schema_version": "0.60",
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
@@ -144,7 +144,6 @@
       ],
       "verifiability": "not_applicable",
       "verifiability_flags": [],
-      "provenance": "author_stated",
       "assumption_category": "data",
       "check": "unchecked"
     },
@@ -161,8 +160,7 @@
       "verifiability": "not_applicable",
       "verifiability_flags": [],
       "assumption_category": "statistical",
-      "check": "unchecked",
-      "provenance": "author_stated"
+      "check": "unchecked"
     },
     {
       "id": "C2",
@@ -171,16 +169,14 @@
         "subject": "D2",
         "relation": "improves",
         "object": "D1",
-        "comparator": "D3",
-        "conditions": [
-          "D4"
-        ]
+        "comparator": "D3"
       },
       "type": "descriptive",
       "role": "principal",
       "novelty": "no_prior_found",
       "scope": {
         "conditions": [
+          "D4",
           "horizons of 1 to 12 months"
         ]
       },
@@ -200,17 +196,13 @@
       "limitations": [
         "L1"
       ],
-      "assessments": [
-        {
-          "by": "author",
-          "strength": "moderate",
-          "rationale": "Exploratory: a single benchmark collection, no external replication."
-        }
-      ],
+      "strength": {
+        "level": "moderate",
+        "rationale": "Exploratory: a single benchmark collection, no external replication."
+      },
       "verifiability": "open",
       "verifiability_flags": [],
-      "planning": "exploratory",
-      "provenance": "author_stated"
+      "planning": "exploratory"
     }
   ],
   "evidence": [
@@ -242,17 +234,39 @@
       "availability": {
         "level": "public"
       },
-      "results": [
+      "tables": [
         {
-          "id": "R1",
-          "variable": "mean relative MASE reduction",
-          "value": 0.08,
-          "interval": {
-            "level": 0.95,
-            "lower": 0.05,
-            "upper": 0.11,
-            "kind": "confidence"
-          }
+          "id": "T1",
+          "description": "Mean relative MASE reduction of method M against the seasonal naive method over the 1,200 series and horizons 1 to 12, with its 95% confidence interval.",
+          "row_labels": [],
+          "columns": [
+            {
+              "variable": "mean relative MASE reduction",
+              "interval": {
+                "kind": "confidence",
+                "level": 0.95
+              }
+            },
+            {
+              "variable": "mean relative MASE reduction",
+              "field": "interval.lower"
+            },
+            {
+              "variable": "mean relative MASE reduction",
+              "field": "interval.upper"
+            }
+          ],
+          "rows": [
+            {
+              "id": "r1",
+              "label": [],
+              "values": [
+                0.08,
+                0.05,
+                0.11
+              ]
+            }
+          ]
         }
       ]
     }

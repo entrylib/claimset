@@ -110,9 +110,12 @@ class TestTheList(unittest.TestCase):
         self.assertIn("claimset subfields", err.getvalue())
 
     def test_the_skills_copy_of_the_validator_finds_the_list(self):
-        script = ROOT / "skills" / "claimset-submit" / "scripts" / "validate.py"
-        run = subprocess.run([sys.executable, str(script), str(ROOT / "examples" / "submission-native.json")],
-                             capture_output=True, text=True, cwd=str(ROOT.parent))
+        # the skills bundle no copy of the validator (v0.60): the package's command is the one they use
+        self.assertFalse((ROOT / "skills" / "claimset-submit" / "scripts").exists())
+        run = subprocess.run([sys.executable, "-m", "claimset", "validate",
+                              str(ROOT / "examples" / "submission-native.json")],
+                             capture_output=True, text=True, cwd=str(ROOT.parent),
+                             env=dict(os.environ, PYTHONPATH=str(ROOT / "src")))
         self.assertIn("Subfield proposed: Management Science and Operations Research", run.stdout, run.stderr)
 
 

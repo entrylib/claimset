@@ -82,8 +82,7 @@ class TestRule37(VoidCase):
         self.refused("no words", by=self.agent, on_behalf_of=self.human)
         self.refused("on behalf of an agent", by=self.agent, on_behalf_of=self.agent, words="Yes.")
         self.refused("a person writes as themselves", on_behalf_of=self.human, words="Yes.")
-        self.void(by=self.agent, on_behalf_of=self.human, words="Yes, PL1 is void; report PL2.",
-                  given_at="2026-11-20T10:00:00Z", channel="conversation")
+        self.void(by=self.agent, on_behalf_of=self.human, words="Yes, PL1 is void; report PL2.")
         self.assertTrue(verify(self.lab)["ok"])
 
     def test_the_repeat_is_planned_after_the_void_runs(self):
@@ -111,6 +110,8 @@ class TestRule37(VoidCase):
                              ("runs", {"runs": 2, "decision": two}),
                              ("data", {"data": [{"description": "other series"}]}),
                              ("exclusions", {"exclusions": [{"name": "short", "rule": "fewer than 24 points"}]}),
+                             ("setup", {"setup": {"studied": [self.add("term", {
+                                 "term": "Z", "kind": "method", "definition": "Another method."})]}}),
                              ("hypotheses", {"hypotheses": [self.hyp("Z helps.", independence="The brief.")]})):
             pl = self.plan(**dict({"design": "A changed repeat.", "analysis": "Mean relative reduction."}, **extra))
             for _ in range(extra.get("runs", 1)):
@@ -356,8 +357,7 @@ class TestVoidCli(VoidCase):
         self.assertEqual(code, 1)
         self.assertIn("name the defects", err)
         code, out, err = self.run_cli(*base, "--defect", self.dv1, "--by", self.agent, "--on-behalf-of", self.human,
-                                      "--words", "Agreed: PL1 is void.", "--given-at", "2026-11-20T10:00:00Z",
-                                      "--channel", "conversation")
+                                      "--words", "Agreed: PL1 is void.")
         self.assertEqual(code, 0, err)
         body = self.lab.state().get(out)["body"]
         self.assertEqual((body["affects"], body["void"], body["on_behalf_of"]),
@@ -383,8 +383,9 @@ class TestVoidCli(VoidCase):
         self.assertEqual(code, 0, err)
         st = self.lab.state()
         new, old = st.get(out)["body"], st.get(self.pl1)["body"]
-        for f in ("kind", "hypotheses", "analysis", "decision"):
+        for f in ("kind", "hypotheses", "analysis", "decision", "setup"):
             self.assertEqual(new.get(f), old.get(f), f)
+        self.assertTrue(new["setup"])
         self.assertEqual(new["design"], "The script fixed.")
         self.run_(0.1, "monthly", plan=out)
         self.add("decision", {"text": WHY, "affects": [self.pl1, out],
@@ -396,6 +397,10 @@ class TestVoidCli(VoidCase):
                                     "--lab", str(self.dir), "--by", self.agent)
         self.assertEqual(code, 1)
         self.assertIn("leave out --analysis", err)
+        code, _, err = self.run_cli("lab", "plan", "--repeat-of", self.pl1, "--design", "d", "--studied", self.part(),
+                                    "--lab", str(self.dir), "--by", self.agent)
+        self.assertEqual(code, 1)                       # the setup is kept, as the analysis is (L37)
+        self.assertIn("leave out --studied", err)
         open_plan = self.plan(design="Not run yet.", analysis="Mean relative reduction.")
         code, _, err = self.run_cli("lab", "plan", "--repeat-of", open_plan, "--design", "d",
                                     "--lab", str(self.dir), "--by", self.agent)

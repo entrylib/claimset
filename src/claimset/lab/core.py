@@ -16,12 +16,16 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import LAB_SPEC_VERSION
+from .. import LAB_SPEC_VERSION, __version__
 from .. import validate as _claimset
 from . import decision as _decision
 from . import results as _results
 
 HEADER_FIELDS = ("seq", "id", "type", "at", "by", "prev", "content_hash", "supersedes", "origin")
+#: The release of the tool, written in the header of each event it writes (§4.1, `tool`).
+TOOL_RELEASE = __version__
+#: The last release that writes records begun under an earlier version of the specification (L29).
+LAST_EARLIER_RELEASE = "0.51.4"
 
 PREFIX = dict(_claimset.LAB_EVENT_PREFIX)                # the core's event types; extensions add theirs below
 INIT_ID = "INIT"
@@ -124,7 +128,9 @@ ENUM = {
     "basis": _C["basis"],
 }
 SETUP_ROLES = _claimset.SETUP_ROLES
-ABOUT_SLOTS = _claimset.ABOUT_SLOTS
+#: The slots of a hypothesis's atom (§5.4): the claimset's (claimset §3.3.5), and `conditions`, what narrows the
+#: hypothesis, which export writes into the claim's scope (claimset §3.3.2).
+ABOUT_SLOTS = _claimset.ABOUT_SLOTS + ("conditions",)
 #: Kinds of the parts a plan's setup should name when a hypothesis it tests is about them (§5.7.6).
 SETUP_PART_KINDS = _claimset.SETUP_PART_KINDS | {"measure"}
 #: Term kinds of lab record v0.12 and their names since v0.13.
@@ -210,6 +216,13 @@ class LabError(Exception):
 
 
 #: Questions for the person, where a refusal's way on is theirs to decide (LabError.ask).
+ASK_WORK = ("Before I record this research question I need two choices from you. First, the kind of work that answers "
+            "it: analysis of data (experiments, simulations, benchmarks, observational data); a review of the "
+            "literature; proofs; the design of a method; a replication of an earlier result; or something else. "
+            "Second, where the kind leaves a choice, the stage: exploration, where I look and what I find is a "
+            "candidate, not a tested result (the default); or confirmation, where a hypothesis fixed in advance is "
+            "tested by a plan you approve before the data that decide it. Please answer in your own words; I "
+            "record them as you give them.")
 ASK_APPROVAL = ("This test needs your approval of its plan before I run it. I will describe the plan: the test, the "
                 "data and the rule that decides the outcome. Do you approve it? Please answer in your own words; I "
                 "record them as you give them.")
@@ -253,9 +266,14 @@ def content_hash(body):
 
 
 def header_of(event):
+    """The header of an event, which its hash covers (§4.1): the header fields, and `tool`, the release of the tool
+    that wrote the event, in the events that give it (from v0.60)."""
     if not isinstance(event, dict):
         return event
-    return {k: event.get(k) for k in HEADER_FIELDS}
+    head = {k: event.get(k) for k in HEADER_FIELDS}
+    if "tool" in event:
+        head["tool"] = event["tool"]
+    return head
 
 
 def header_hash(event):
@@ -393,6 +411,12 @@ class State:
         """[(name, lab implementation or None, extension module)] of the declared extensions."""
         from .. import extensions as _ext
         return [(n, self.lab_extension(n), _ext.module(n, v)) for n, v in self.extensions.items()]
+
+    @property
+    def current(self):
+        """Whether the record was begun under the tool's version of the specification (v0.60): what that version
+        added applies (a question's kind of work, L48; the one form of a person's word, L22)."""
+        return self.spec_version is not None and self.spec_version >= version_tuple(LAB_SPEC_VERSION)
 
     @property
     def v022(self):
@@ -933,17 +957,23 @@ def check_actor(state, body, by, eid):
             raise LabError("schema", "actor: label says what an agent does; only agents have one")
         if not isinstance(label, str) or not 1 <= len(label.strip()) <= _claimset.LABEL_MAX:
             raise LabError("schema", f"actor: label is a text of 1 to {_claimset.LABEL_MAX} characters, e.g. \"drafting\"")
-    _check_given(body, "actor")
+    _check_given(body, "actor", state)
     check_registration(state, body, by, eid)
 
 
 REGISTRATION_VERSION = (0, 19)
 
 
-def _check_given(body, what):
-    """`words`, `given_at` and `channel`: what a person said, when and how, as an agent records it."""
+def _check_given(body, what, state=None):
+    """`words`: what a person said, as an agent records it (§5.8). A record of v0.60 gives no `given_at` or
+    `channel` (L22): the event's own time is when the word was recorded, and the words say the rest."""
     if body.get("words") is not None and (not isinstance(body["words"], str) or not body["words"].strip()):
         raise LabError("schema", f"{what}: words must be the person's reply, as non-empty text")
+    if state is not None and state.current:
+        for f in ("given_at", "channel"):
+            if body.get(f) is not None:
+                raise LabError("L22", f"{what}: {f} is not recorded: a person's word is their words (--words), and "
+                                      f"the event's time says when it was recorded")
     for f in ("given_at", "channel"):
         if body.get(f) is not None and (not isinstance(body[f], str) or not body[f].strip()):
             raise LabError("schema", f"{what}: {f} must be non-empty text")
@@ -1138,6 +1168,7 @@ def check_question(state, body, by, eid):
             raise LabError("L38", f"question: {state.root(sup)} is in {now}, and a correction keeps the stage its "
                                   f"question is in; a question moves to confirmation by a stage event (`claimset lab "
                                   f"stage`), and never back")
+    check_question_work(state, body, by, stage)
     if body.get("holdout") is not None:
         read = exploratory_inputs(state)
         kept = set()                            # a correction keeps what its question already held out
@@ -1147,6 +1178,56 @@ def check_question(state, body, by, eid):
             if d["hash"] in read and d["hash"] not in kept:
                 raise LabError("L41", f"question: {d['path']} was read by exploratory run {read[d['hash']]}; data "
                                       f"the exploration has seen cannot be held out of it")
+
+
+#: The kinds of work that answer a question (§5.3), and the stage each begins in when it leaves no choice.
+WORK_KINDS = ("data", "review", "proofs", "design", "replication", "other")
+WORK_STAGE = {"proofs": "exploration", "design": "exploration", "replication": "confirmation"}
+QUESTION_FIELDS = ("text", "work", "stage", "holdout", "on_behalf_of", "words", "unconfirmed")
+
+
+def check_question_work(state, body, by, stage):
+    """Rule L48 (§5.3, from v0.60): a question's `work`, the kind of work that answers it, when given, is one of
+    WORK_KINDS, agrees with the stage, and comes with the person's word that chose it (a human actor's, or an
+    agent's `on_behalf_of` with `words`) or with `unconfirmed: true`, which only a question in exploration may
+    give. A question without `work` is asked for it by `claimset lab next` until it is recorded."""
+    given = [f for f in ("work", "on_behalf_of", "words", "unconfirmed") if body.get(f) is not None]
+    if not given:
+        return
+    if not state.current:
+        raise LabError("schema", f"question: {', '.join(given)} are from lab record v0.60; this record was begun "
+                                 f"under an earlier version")
+    work = body.get("work")
+    if work is None:
+        raise LabError("L48", f"question: {', '.join(given)} record how the kind of work was chosen: give the kind "
+                              f"too (--work {'|'.join(WORK_KINDS)})")
+    if work not in WORK_KINDS:
+        raise LabError("L48", f"question: work is one of {', '.join(WORK_KINDS)}")
+    if work in WORK_STAGE and stage is not None and stage != WORK_STAGE[work]:
+        raise LabError("L48", f"question: a question answered by {work} begins in {WORK_STAGE[work]}" + (
+            ": a proof may be planned in either stage, and testing a finished design is a question of its own, "
+            "answered by data" if WORK_STAGE[work] == "exploration" else
+            ": a replication tests a result obtained before"))
+    unconfirmed = body.get("unconfirmed")
+    if unconfirmed is not None and unconfirmed is not True:
+        raise LabError("L48", "question: unconfirmed is true, or left out")
+    actor = state.latest(by)
+    human = actor is not None and not is_withheld(actor) and actor["body"].get("kind") == "human"
+    if unconfirmed:
+        if body.get("on_behalf_of") is not None or body.get("words") is not None or human:
+            raise LabError("L48", "question: unconfirmed says nobody chose the kind of work and the stage; a "
+                                  "person's choice is recorded with their words instead")
+        if stage != "exploration":
+            raise LabError("L48", "question: a question whose kind of work nobody confirmed begins in exploration; "
+                                  "moving it to confirmation is the supervisor's decision (claimset lab stage)")
+        return
+    try:
+        _persons_word(state, body, by, "L48", "question", "the choices of the kind of work and the stage",
+                      ask=ASK_WORK)
+    except LabError as exc:
+        raise LabError("L48", exc.message + ". If nobody answers, record the question with --unconfirmed: it then "
+                                            "begins in exploration, and the record says the choice was not "
+                                            "confirmed", ask=exc.ask) from None
 
 
 def check_stage(state, body, by, eid):
@@ -1792,11 +1873,7 @@ def plan_warnings(state, body):
         if mine:
             out.append(f"chosen by you alone, not yet agreed: {', '.join(map(str, mine))}. Ask the supervisor about "
                        f"each before the plan is approved, and record their answer as the source (supervisor)")
-    if body.get("kind") in PLANNED_KINDS and not body.get("setup"):
-        out.append("no setup: name the parts of the test as terms by role (--studied, --cases, --procedure, --lens, "
-                   "--context), so that the claim's evidence carries them and a later change of measure or "
-                   "comparator shows")
-    elif body.get("setup"):
+    if body.get("setup"):
         planned = setup_terms(state, body["setup"])
         for h in hyps:
             hv = state.latest(h)
@@ -2098,8 +2175,8 @@ def final_repeat(state, plan_id, voids=None):
     return cur
 
 
-#: The parts of a plan its repeat keeps (L37): what is tested, on what, by which analysis and rule. Only the design,
-#: setup, choices and the code may differ. A plan's extension block holds part of its rule (the qualitative
+#: The parts of a plan its repeat keeps (L37): what is tested, on what, by which analysis and rule, and, in a
+#: record of the current version, the setup that names its parts. Only the design, choices and the code may differ. A plan's extension block holds part of its rule (the qualitative
 #: extension's counts), so it is compared too.
 REPEAT_FIELDS = ("analysis", "decision", "runs", "data", "holdout", "exclusions", "diagnostics", "ext")
 
@@ -2134,6 +2211,11 @@ def repeat_differences(state, original, repeat):
         if norm("estimands", a) != norm("estimands", b):
             out.append("estimands")
     out += [f for f in REPEAT_FIELDS if norm(f, a) != norm(f, b)]
+    if state.current:                       # a repeat studies and measures the same parts, each by its term (L49)
+        parts = [{role: roots(ids) for role, ids in (x.get("setup") or {}).items()} if isinstance(x.get("setup"), dict)
+                 else None for x in (a, b)]
+        if parts[0] != parts[1]:
+            out.append("setup")
     return out
 
 
@@ -2210,7 +2292,7 @@ def check_void(state, body, by):
         if diffs:
             raise LabError("L37", f"decision: {state.label(r)} does not repeat {state.label(pv['id'])}: its "
                                   f"{', '.join(diffs)} differ{'s' if len(diffs) == 1 else ''}. A repeat asks the same "
-                                  f"question of the same data in the same way: only the design, setup, choices and the "
+                                  f"question of the same data in the same way: only the design, choices and the "
                                   f"code may differ. A different test is a new plan, and the void plan's verdict stays "
                                   f"a claim")
     voids = void_decisions(state, skip=state.checking.get("supersedes"))
@@ -2289,7 +2371,7 @@ def _check_behalf(state, body, by):
         raise LabError("L33", f"check: {behalf} is not a human actor; on_behalf_of records a person's check")
     if not isinstance(body.get("words"), str) or not body["words"].strip():
         raise LabError("L33", "check: give the person's words, as they gave them (--words)")
-    _check_given(body, "check")
+    _check_given(body, "check", state)
     return behalf
 
 
@@ -2430,6 +2512,8 @@ def check_plan(state, body, by, eid):
     if kind == "confirmatory":
         if not hyps:
             raise LabError("schema", "plan: a confirmatory plan names the hypotheses it tests")
+    check_plan_names_what_it_tests(state, body, kind, hyps)
+    if kind == "confirmatory":
         if state.strict:
             if body.get("decision") is None:
                 raise LabError("L15", "plan: a confirmatory plan needs a decision rule (--framework, its parameters, "
@@ -2517,6 +2601,27 @@ def check_plan(state, body, by, eid):
         for d in holdout:
             if not isinstance(d, dict) or not d.get("path") or not HASH_RE.match(str(d.get("hash", ""))):
                 raise LabError("schema", "plan: each holdout entry needs a path and a sha256 hash")
+
+
+def check_plan_names_what_it_tests(state, body, kind, hyps):
+    """Rule L49: a confirmatory or estimation plan names its setup, and each hypothesis it tests has an atom with
+    a subject, so that a later change of what is studied, measured or compared is seen. A plan decided by proof
+    alone is exempt: a proof studies no cases and takes no measures."""
+    if not state.current or kind not in PLANNED_KINDS or decided_by_proof(state, body, hyps):
+        return
+    if not body.get("setup"):
+        raise LabError("L49", "plan: a plan that tests or estimates names its setup, the parts of the test as terms "
+                              "by role (--studied, --cases, --procedure, --lens, --context): record each part with "
+                              "`claimset lab term`, then name it here")
+    for h in hyps:
+        hv = state.latest(h)
+        if hv is None or is_withheld(hv):
+            continue
+        about = hv["body"].get("about")
+        if not isinstance(about, dict) or not about.get("subject"):
+            raise LabError("L49", f"plan: {h} has no atom, so the plan cannot say what it tests: revise it with what "
+                                  f"it is about (`claimset lab hypothesis '<its statement>' --supersedes {h} --subject … --relation '…' --object …`), "
+                                  f"then plan the test")
 
 
 def decided_by_proof(state, body, hyps):
@@ -2765,7 +2870,7 @@ def _persons_word(state, body, by, rule, what, plural, ask=None):
         raise LabError(rule, f"{what}: {behalf} is not a human actor; {plural} are given by people")
     if not isinstance(body.get("words"), str) or not body["words"].strip():
         raise LabError(rule, f"{what}: give the human's words, as they gave them (--words)", ask=ask)
-    _check_given(body, what)
+    _check_given(body, what, state)
 
 
 def plan_approved(state, plan_version_id):
@@ -2932,6 +3037,7 @@ class Lab:
         self.log_path = self.root / "lab.jsonl"
         self.lock_path = self.root / ".lock"
         self.clock = clock
+        self.writes_earlier = False       # see _current
 
     # -- creation and reading
     @classmethod
@@ -2939,6 +3045,7 @@ class Lab:
         """A new record. `lab_spec_version`: begin it under an earlier version of the specification than the
         tool's, whose rules it then follows (for tests, and for tools that write records of that version)."""
         lab = cls(root, clock=clock)
+        lab.writes_earlier = bool(lab_spec_version)
         if lab.log_path.exists():
             raise LabError("init", f"{lab.log_path} already exists")
         lab.root.mkdir(parents=True, exist_ok=True)
@@ -3159,6 +3266,7 @@ class Lab:
             st = self.view(by, main) if main else State()
             eid = st.next_id(etype)
             body = derive_origin(st, etype, body)
+            self._current(st, main)
             st.check(etype, eid, by, body, supersedes)
             head = st.head()
             path = self.side_log_path(st.log) if st.owner else self.log_path
@@ -3173,10 +3281,34 @@ class Lab:
                 "content_hash": content_hash(body),
                 "supersedes": supersedes,
                 "origin": None,
+                "tool": TOOL_RELEASE,
                 "body": body,
             }
             self._write_lines(path, [event])
             return event
+
+    def check_current(self):
+        """Refuse a record begun under an earlier version of the specification (L29), for a command that writes or
+        exports; a record not yet begun passes."""
+        if self.log_path.exists():
+            main = self.read()
+            self._current(self.view(main=main), main)
+
+    def _current(self, st, main):
+        """Refuse to write to a record begun under an earlier version of the specification (§2, L29): the tool writes
+        records of its own version, and such a record is continued with the release that wrote it. It stays
+        readable here (`view`, `summary`, `verify`). `writes_earlier`: set for a record created under an earlier
+        version on purpose (`Lab.create(lab_spec_version=…)`: tests of how such records are read and checked)."""
+        if not main or st.spec_version is None or self.writes_earlier:
+            return
+        if st.spec_version < version_tuple(LAB_SPEC_VERSION):
+            begun = ".".join(map(str, st.spec_version))
+            raise LabError("L29", f"the record was begun under lab record specification {begun}; this tool writes "
+                                  f"records of v{LAB_SPEC_VERSION} only. Continue the study with the release that "
+                                  f"wrote it (`pip install 'claimset=={LAST_EARLIER_RELEASE}'`), and export it "
+                                  f"there; `claimset migrate` then brings the exported claimset to the current "
+                                  f"format. The record stays readable here: `claimset lab view`, `summary`, "
+                                  f"`verify`")
 
     def merge(self, by, actors=None):
         """Merge agent logs into the main log (§3.5). Returns the merge event.

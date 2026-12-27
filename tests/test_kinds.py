@@ -36,7 +36,7 @@ def with_term(kind, in_setup):
     d["definitions"].append({"id": "D9", "term": "the thing", "kind": kind, "definition": "A thing the study names.",
                              "identifiers": [NEW.get(kind, "wikidata:Q42")]})
     c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
-    c["about"]["conditions"] = list(c["about"].get("conditions") or []) + ["D9"]
+    c.setdefault("scope", {}).setdefault("conditions", []).append("D9")
     c["statement"] = c["statement"].rstrip(".") + ", for [[D9:the thing]]."
     if in_setup:
         d["evidence"][0]["setup"].setdefault("cases", []).append("D9")

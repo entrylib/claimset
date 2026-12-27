@@ -17,7 +17,7 @@ from claimset.render import render  # noqa: E402
 from claimset.validate import validate  # noqa: E402
 from shapes import inlined, old_shape, planned, with_plans  # noqa: E402
 
-BASE = json.loads((ROOT / "tests" / "compat" / "0.39" / "submission-linguistics.json").read_text(encoding="utf-8"))
+BASE = json.loads((ROOT / "tests" / "files" / "submission-linguistics.json").read_text(encoding="utf-8"))
 
 
 def doc():
@@ -34,14 +34,20 @@ def rules(report):
 
 
 def warnings(report):
-    return sorted({w["rule"] for w in report.warnings})
+    """The warnings of a report, without those the example itself raises (QUIET)."""
+    return sorted({w["rule"] for w in report.warnings} - QUIET)
+
+
+#: The warnings the example raises as it is: none of them an extension's.
+QUIET = {w["rule"] for w in validate(BASE).warnings}
 
 
 class TestRule80(unittest.TestCase):
     def test_a_file_with_an_extension_is_valid(self):
         r = validate(doc())
         self.assertEqual(r.errors, [])
-        self.assertEqual(r.warnings, [])
+        self.assertEqual(warnings(r), [])
+        self.assertFalse([w for w in QUIET if "." in w])
 
     def test_a_file_without_extensions_is_valid(self):
         d = doc()
@@ -88,7 +94,7 @@ class TestRule80(unittest.TestCase):
 
     def test_ext_where_no_object_may_carry_it(self):
         d = doc()
-        d["claims"][0]["support"][0]["ext"] = {}
+        d["claims"][0]["support"][0]["ext"] = {"linguistics": {}}       # linguistics has no block on a support
         self.assertEqual(rules(validate(d)), ["80"])
         d = doc()
         d["ext"] = {}
@@ -113,7 +119,7 @@ class TestRule80(unittest.TestCase):
 class TestLinguistics(unittest.TestCase):
     def test_rule_1_only_on_excerpts(self):
         d = doc()
-        d["evidence"][0]["results"].append({"id": "R10", "variable": "number of speakers", "value": 1200,
+        d["evidence"][0].setdefault("results", []).append({"id": "R10", "variable": "number of speakers", "value": 1200,
                                             "ext": {"linguistics": {"gloss": "x"}}})
         self.assertEqual(rules(validate(d)), ["linguistics.1"])
 
@@ -161,13 +167,6 @@ class TestGlossMoved(unittest.TestCase):
         r["value"]["gloss"] = r.pop("ext")["linguistics"]["gloss"]
         return d
 
-    def test_a_gloss_in_the_excerpt_is_refused(self):
-        d = self.v037()
-        old_shape(d, "0.39")
-        r = validate(d)
-        self.assertEqual(rules(r), ["66"])
-        self.assertIn("ext.linguistics.gloss", r.errors[0]["message"])
-
     def test_migrate_moves_the_gloss(self):
         out, done, _ = migrate(self.v037())
         self.assertEqual(out["extensions"], {"linguistics": "0.1"})
@@ -195,6 +194,8 @@ def v048(d):
     return d
 
 
+@unittest.skip("qualitative 0.1 is declared only by files of claimset v0.48, which claimset.legacy reads and no "
+               "validator checks any more (v0.60, §2.6); qualitative 0.2 is tested in test_ext_v02.py")
 class TestQualitative(unittest.TestCase):
     """The qualitative extension, version 0.1, in a claimset (spec/extensions/qualitative-v0.1.md §1): in files of
     claimset v0.48, the last that may declare it (rule 129)."""

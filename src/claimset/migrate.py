@@ -322,6 +322,7 @@ def migrate(doc, files=None, stem="claimset"):
     plans_once(out, done, todo)
     review_v0_2(out, done, todo)
     qualitative_v0_2(out, done, todo)
+    v060(out, done, todo)
     tables_v051(out, done, todo, files, stem)
     return out, done, todo
 
@@ -370,10 +371,10 @@ def _next_artefact_id(out):
 
 
 def tables_v051(out, done, todo, files=None, stem="claimset"):
-    """v0.51 (§3.4): uncertainty columns give `field`; more than five result entries a table can hold become
-    tables; a table of more than ten rows goes to a CSV file."""
+    """§3.4: uncertainty columns give `field` (v0.51); every result entry a table can hold becomes a cell of a
+    table (v0.60; more than five of them, in v0.51); a table of more than ten rows goes to a CSV file (v0.51)."""
     from .lab import tables as _tables
-    from .validate import ENUM, MAX_INLINE_ROWS, MAX_RESULT_ENTRIES, table_can_hold
+    from .validate import ENUM, MAX_INLINE_ROWS, table_can_hold
     # 1. A column of uncertainties: condition `uncertainty` -> field uncertainty.<kind>
     for e in as_list(out.get("evidence")):
         for tb in as_list(as_dict(e).get("tables")):
@@ -410,24 +411,40 @@ def tables_v051(out, done, todo, files=None, stem="claimset"):
                 del q["conditions"]
             q["field"] = f"uncertainty.{kind}"
             done.append(f"a quantity of {q.get('variable')} reads field uncertainty.{kind} (was its condition)")
-    # 2. More than five result entries a table can hold -> tables
+    # 2. Result entries a table can hold -> tables
     for e in as_list(out.get("evidence")):
         if not isinstance(e, dict) or e.get("profile") == "formal":
             continue
         results = [x for x in as_list(e.get("results")) if isinstance(x, dict)]
-        if sum(1 for x in results if table_can_hold(x)) <= MAX_RESULT_ENTRIES:
+        if not any(table_can_hold(x) for x in results):
             continue
         eid = e.get("id")
-        events = [{"id": x.get("id"), "seq": i, "body": x} for i, x in enumerate(results)]
+        # only the entries a table can hold are moved: the others stay, with their IDs
+        events = [{"id": x.get("id"), "seq": i, "body": x} for i, x in enumerate(results) if table_can_hold(x)]
         cols = {}
         own = [t for t in as_list(e.get("tables")) if isinstance(t, dict)]
         tables, entries, refs = _tables.tabulate(events, eid, columns=cols, first=len(own) + 1)
         if not tables:
-            todo.append(f"evidence:{eid}.results: more than {MAX_RESULT_ENTRIES} result entries a table can hold, "
+            todo.append(f"evidence:{eid}.results: result entries a table can hold, "
                         f"which could not be made into tables (two record the same observation?): record them as "
                         f"tables (§3.4, rule 131)")
             continue
         e["tables"] = own + tables
+        back = {ref: old for old, ref in refs.items()}
+        for x in entries:                           # an entry no table took keeps the ID it had
+            old = back.get(f"{eid}.{x.get('id')}")
+            if old is not None:
+                x["id"] = old
+                refs.pop(old)
+        order = {id(x): i for i, x in enumerate(results)}
+        by_id = {x.get("id"): x for x in results}
+        entries = sorted([x for x in results if not table_can_hold(x)] + entries,
+                         key=lambda x: order.get(id(by_id.get(x.get("id"), x)), len(order)))
+        left = [x.get("id") for x in entries if table_can_hold(x)]
+        if left:
+            todo.append(f"evidence:{eid}.results {', '.join(map(str, left))}: two entries record the same "
+                        f"observation, so no table holds them: remove the repeat, or tell them apart by a condition "
+                        f"(§3.4, rule 131)")
         if entries:
             e["results"] = entries
         else:
@@ -436,7 +453,8 @@ def tables_v051(out, done, todo, files=None, stem="claimset"):
                  if isinstance(rid, str)}
         moved = {k: v for k, v in moved.items() if v != [k]}
         _rewrite_refs(out, moved)
-        done.append(f"evidence:{eid}: {len(results) - len(entries)} result entries -> table(s) "
+        done.append(f"evidence:{eid}: {len(results) - len(entries)} result entr"
+                    f"{'y' if len(results) - len(entries) == 1 else 'ies'} -> table(s) "
                     f"{', '.join(t['id'] for t in tables)}; their citations name the rows and columns")
         todo.append(f"evidence:{eid}.tables {', '.join(t['id'] for t in tables)}: give each a self-contained "
                     f"description (made from its columns: {'; '.join(t['description'] for t in tables)}), and check "
@@ -465,6 +483,137 @@ def tables_v051(out, done, todo, files=None, stem="claimset"):
             tb["rows_file"], tb["n_rows"] = aid, n
             e["artefacts"] = list(dict.fromkeys(as_list(e.get("artefacts")) + [aid]))
             done.append(f"{where}: its {n} rows -> {path} (artefact {aid})")
+
+
+SCOPE_KEY_WORDS = {"population": "population", "setting": "setting", "period": "period", "geography": "geography",
+                   "language": "language", "data_type": "data type"}
+
+
+#: The values of `planning` before v0.60 that said, beside confirmatory, what another field records (§3.3.3).
+PLANNED_BEFORE_V060 = ("confirmatory_with_deviations", "planned_estimate")
+
+
+def _two_plannings(c, w, done):
+    """v0.60: a claim's planning is `confirmatory` or `exploratory`. What the two other values added is recorded
+    where it always was: the plan's `estimate`, and the limitation of category `deviation`. A `planning_changed`
+    that then names the planning the claim has says nothing and goes."""
+    if c.get("planning") in PLANNED_BEFORE_V060:
+        done.append(f"{w}: planning {c['planning']} -> confirmatory")
+        c["planning"] = "confirmatory"
+    pc = c.get("planning_changed")
+    if isinstance(pc, dict) and pc.get("from") in PLANNED_BEFORE_V060:
+        pc["from"] = "confirmatory"
+        done.append(f"{w}: planning_changed.from -> confirmatory")
+
+
+def v060(out, done, todo):
+    """v0.60: a claim's `assessments` become its one `strength`; `provenance` and `field_provenance` go, a field a
+    conversion inferred becoming a departure; `study.corrections` is `study.departures`; a scope is two lists,
+    `conditions` and `excludes`, and holds what `about.conditions` held; a support entry writes no `kind` that what
+    it points to gives (§2.2, §3.1, §3.3.2, §3.3.5, §4, §5)."""
+    from .validate import DEF_ID_RE, derived_support_kind
+    study = out.get("study") if isinstance(out.get("study"), dict) else {}
+    converted = study.get("converted_from") is not None
+    defs = [d for d in as_list(out.get("definitions")) if isinstance(d, dict) and isinstance(d.get("id"), str)]
+    labels = {}
+    for d in defs:
+        for label in (d.get("term"), d.get("short")):
+            if isinstance(label, str) and label.strip():
+                labels.setdefault(" ".join(label.split()).casefold(), d["id"])
+    if "corrections" in study:
+        study["departures"] = as_list(study.get("departures")) + [x for x in as_list(study.pop("corrections"))]
+        done.append("study.corrections -> study.departures")
+    inferred, had_provenance = [], 0
+    for c in as_list(out.get("claims")):
+        if not isinstance(c, dict):
+            continue
+        w = f"claims:{c.get('id')}"
+        _two_plannings(c, w, done)
+        # strength
+        if "assessments" in c:
+            found = [a for a in as_list(c.pop("assessments")) if isinstance(a, dict)]
+            own = [a for a in found if a.get("by") == "author"]
+            if own:
+                a = own[0]
+                c["strength"] = {k2: a[k1] for k1, k2 in (("strength", "level"), ("rationale", "rationale"),
+                                                         ("source_span", "source_span")) if k1 in a}
+                done.append(f"{w}: assessments -> strength ({a.get('strength')})")
+                if not (isinstance(a.get("rationale"), str) and a["rationale"].strip()):
+                    todo.append(f"{w}.strength: give its rationale, why the claim has this strength (rule 139)")
+            other = [a for a in found if a not in own[:1]]
+            if other:
+                todo.append(f"{w}: {len(other)} assessment(s) not by the authors, or beyond the first, were removed: "
+                            f"a claimset records the authors' one strength; a reviewer's judgement is a review "
+                            f"(revision specification)")
+            elif not own:
+                done.append(f"{w}: empty assessments removed")
+        # provenance
+        spans = "; ".join(x for x in as_list(c.get("source_spans")) if isinstance(x, str))
+        had_provenance += "provenance" in c or "field_provenance" in c
+        if c.pop("provenance", None) == "inferred" and converted:
+            inferred.append((f"{c.get('id')}.statement", spans))
+        for path, v in as_dict(c.pop("field_provenance", None)).items():
+            if v == "inferred" and converted:
+                inferred.append((f"{c.get('id')}.{path}", spans))
+        # scope and about.conditions
+        about = c.get("about") if isinstance(c.get("about"), dict) else {}
+        old = c.get("scope") if isinstance(c.get("scope"), dict) else {}
+        moved = as_list(about.pop("conditions", None)) if "conditions" in about else []
+        if old or moved:
+            def item(x, key=None):
+                x = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
+                named = labels.get(" ".join(x.split()).casefold())
+                return named or (f"{SCOPE_KEY_WORDS[key]}: {x}" if key else x)
+            conds = [x for x in moved if isinstance(x, str) and x.strip()]
+            for key in SCOPE_KEY_WORDS:
+                if old.get(key) not in (None, "", []):
+                    conds += [item(x, key) for x in (old[key] if isinstance(old[key], list) else [old[key]])]
+            given = old.get("conditions")
+            conds += [item(x) for x in (given if isinstance(given, list) else [given] if given else [])]
+            excl = old.get("excludes")
+            excl = [item(x) for x in (excl if isinstance(excl, list) else [excl] if excl else [])]
+            extra = [k for k in old if k not in SCOPE_KEY_WORDS and k not in ("conditions", "excludes")]
+            for k in extra:
+                conds += [f"{k.replace('_', ' ')}: {x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)}"
+                          for x in (old[k] if isinstance(old[k], list) else [old[k]]) if x not in (None, "")]
+            new = {}
+            if conds:
+                new["conditions"] = list(dict.fromkeys(conds))
+            if excl:
+                new["excludes"] = list(dict.fromkeys(excl))
+            if new != old:
+                if new:
+                    c["scope"] = new
+                else:
+                    c.pop("scope", None)
+                done.append(f"{w}.scope: conditions and excludes" + (
+                    f", with what about.conditions held ({', '.join(map(str, moved))})" if moved else ""))
+                named = [k for k in SCOPE_KEY_WORDS if old.get(k) not in (None, "", [])
+                         and not all(DEF_ID_RE.match(item(x, k)) for x in (old[k] if isinstance(old[k], list)
+                                                                           else [old[k]]))]
+                if named:
+                    todo.append(f"{w}.scope.conditions: {', '.join(named)} kept as text: where the claimset defines "
+                                f"it, or several claims share it, name its definition by ID instead (§3.3.2)")
+        # support kinds
+        for i, sup in enumerate(as_list(c.get("support"))):
+            if not isinstance(sup, dict) or "kind" not in sup:
+                continue
+            given = derived_support_kind(out, sup)
+            if given == sup["kind"]:
+                del sup["kind"]
+            elif given is not None:
+                todo.append(f"{w}.support[{i}]: kind is {sup['kind']}, but what the entry points to gives {given}: "
+                            f"point it to what supports the claim, and remove kind (§4, rule 137)")
+    if inferred:
+        study["departures"] = as_list(study.get("departures")) + [
+            {"kind": "inferred", "field": f, "where": spans or "not stated in the source",
+             "reason": "Inferred by the conversion: the source does not state it."} for f, spans in inferred]
+        done.append(f"study.departures: + {len(inferred)} field(s) the conversion inferred "
+                    f"({', '.join(f for f, _ in inferred)}; were provenance and field_provenance)")
+        todo.append("study.departures: for each entry of kind inferred, say in reason what it was inferred from")
+    if had_provenance:
+        done.append(f"claims: provenance and field_provenance removed from {had_provenance} claim(s) (a native claimset is "
+                    f"its authors' own; a converted one gives source_spans)")
 
 
 def _declare(out, name, version, done):
@@ -957,9 +1106,9 @@ def written_once(out, done, todo):
         _keep_or_drop(c, "role", roles.get(c.get("id")), w, todo, done,
                       "principal when listed in study.contributions, supporting when a principal claim rests on it, "
                       "otherwise secondary")
+        _two_plannings(c, w, done)
         _keep_or_drop(c, "planning", derived_planning(out, c), w, todo, done,
-                      "planned_estimate with estimate, confirmatory with test, with deviations when a limitation of "
-                      "category deviation affects it, otherwise exploratory")
+                      "confirmatory with a test or an estimate, otherwise exploratory")
         given = relation_novelty(c)
         if "novelty" in c and not is_assumption(c):
             if given is not None:
@@ -1167,7 +1316,15 @@ CITES_RULE = re.compile(r"\b(?:rule|warning) \d+\b")
 def _validation(doc, files_root=None):
     """The report of a submission (or of a correction or revision, when it names the claimset it changes);
     `files_root`: the folder its tables held in files are read from."""
-    from .validate import validate
+    from . import legacy
+    if legacy.is_legacy(doc):
+        # what the file had under its own rules: release 0.51.4's validator knows those of v0.51; an earlier file
+        # has no rules left to compare with, so nothing is counted as there before
+        from .legacy.validate import Report, validate
+        if doc.get("schema_version") != ".".join(map(str, legacy.LAST)):
+            return Report()
+    else:
+        from .validate import validate
     entry = entry_of(doc)
     return validate(doc, revision=bool(entry.get("id")) and not entry.get("correction_reason"), files_root=files_root)
 
@@ -1188,8 +1345,9 @@ def report(original, migrated, todo=(), files_root=None):
     the current version (spec §2.6): {"from", "to", "must_change": the errors the current version raises that the
     file did not have, "should_change": the new warnings, "to_decide": the to-do items no rule checks (what needs
     the writer's or the guarantor's judgement), "already": {"errors", "warnings"} the file had before, which the
-    migration did not cause, "errors": whether the migrated file has errors}. A file of a version before the
-    baseline has no rules to compare with: everything the current version reports is new. `files_root`: the folder
+    migration did not cause, "errors": whether the migrated file has errors}. A file of v0.51 is compared with
+    what release 0.51.4 reported of it; an earlier one has no rules to compare with: everything the current version
+    reports is new. `files_root`: the folder
     of both files, from which tables held in files are read (§3.4)."""
     before, after = _validation(original, files_root), _validation(migrated, files_root)
     old = {_key(f) for f in before.errors + before.warnings if f.get("rule") != "79"}

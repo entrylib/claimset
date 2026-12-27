@@ -68,7 +68,9 @@ class TestKey(unittest.TestCase):
 
     def test_a_key_under_results(self):
         d = lab()
-        r = d["evidence"][0]["results"][0]
+        r = {"id": "R1", "variable": "mean relative MASE reduction", "value": 0.08,
+             "uncertainty": [{"kind": "sys", "value": 0.01, "label": "calibration"}]}      # an entry no table holds
+        d["evidence"][0]["results"] = [r]
         r["variable"], r["conditions"] = "D1", {"D2": "D3", "series": "M1 series 47"}
         text = render(d)
         self.assertIn("  E1.R1 D1 = 0.08", text)
@@ -89,16 +91,14 @@ class TestKey(unittest.TestCase):
     def test_a_dimensionless_unit_is_not_written(self):
         d = lab()
         table(d)["units"] = ["1", "1", "s"]
-        d["evidence"][0]["results"][0]["unit"] = "1"
+        r = {"id": "R1", "variable": "mean relative MASE reduction", "value": 0.08,
+             "uncertainty": [{"kind": "sys", "value": 0.01, "label": "calibration"}]}      # an entry no table holds
+        d["evidence"][0]["results"] = [r]
+        r["unit"] = "1"
         text = render(d)
         self.assertIn("| D1, horizon 1-3 (mean) | D1, horizon 4-6 (mean) | D1, horizon 7-12 (mean) (s) |", text)
         self.assertNotIn("(1)", text.split("EVIDENCE")[1].split("LIMITATIONS")[0])
         self.assertNotIn(" 1 95% confidence", text)
-
-    def test_files_of_earlier_versions_get_keys_too(self):
-        old = as_v044()
-        self.assertEqual(validate(old).errors, [])
-        self.assertIn("  key: D1 mean absolute scaled error; D2 method M; D3 seasonal naive method", render(old))
 
     def test_the_split_views_give_the_key(self):
         d = lab()
@@ -147,7 +147,9 @@ class TestWarning69(unittest.TestCase):
 
     def test_a_long_term_in_a_result_or_condition_is_warned(self):
         d = lab()
-        r = d["evidence"][0]["results"][0]
+        r = {"id": "R1", "variable": "mean relative MASE reduction", "value": 0.08,
+             "uncertainty": [{"kind": "sys", "value": 0.01, "label": "calibration"}]}      # an entry no table holds
+        d["evidence"][0]["results"] = [r]
         r["variable"], r["conditions"] = "D5", {"D6": "monthly"}
         defn(d, "D5")["term"] = "UK weekly retail sales of one retailer's stores"
         defn(d, "D6")["term"] = "rolling-origin evaluation, 12 horizons"

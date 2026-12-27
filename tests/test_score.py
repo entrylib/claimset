@@ -153,9 +153,9 @@ class TestPreparation(Files):
         """rubric 0.5: a cited claim published on EntryLib costs by its score there, which `--cited` fetches."""
         target, other = "entrylib:2026.000014@v2#C3", "entrylib:2026.000015#C1"
         d = {"references": [{"id": "B1", "target": other, "id_type": "claimset"}],
-             "claims": [{"id": "C1", "support": [{"kind": "cited", "target": target, "id_type": "claimset"},
-                                                 {"kind": "cited", "reference": "B1"},
-                                                 {"kind": "cited", "target": "10.1/x", "id_type": "doi"}]}]}
+             "claims": [{"id": "C1", "support": [{"target": target, "id_type": "claimset"},
+                                                 {"reference": "B1"},
+                                                 {"target": "10.1/x", "id_type": "doi"}]}]}
         self.assertEqual(sc.cited_claims(d), [target, other])
         folder = Path(self.tmp.name) / "published"
         (folder / "p").mkdir(parents=True)

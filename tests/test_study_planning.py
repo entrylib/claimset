@@ -190,8 +190,9 @@ class TestCommand(unittest.TestCase):
         self.assertIn("the guides are", out.stderr)
 
     def test_from_the_lab_skill(self):
-        script = ROOT / "skills" / "claimset-lab" / "scripts" / "claimset"
-        out = run("guide", "study-planning/prediction/evaluation#prediction-intervals", script=script)
+        # the lab skill bundles no copy of the tool (v0.60): it uses the package's command
+        self.assertFalse((ROOT / "skills" / "claimset-lab" / "scripts").exists())
+        out = run("guide", "study-planning/prediction/evaluation#prediction-intervals")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("## prediction-intervals", out.stdout)
 

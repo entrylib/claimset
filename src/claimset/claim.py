@@ -11,6 +11,7 @@ import re
 
 import json
 
+from .legacy import read_by
 from .validate import cited, cited_label, entry_of, study_of, with_derived_values
 
 #: Lists of a claimset whose objects a bundle may hold, in reading order.
@@ -36,6 +37,7 @@ def _ids_in(x, known, skip_keys=()):
     return found
 
 
+@read_by("claim")
 def claim_bundle(doc, claim_id):
     """The bundle of one claim: a dict with the claimset's header, the claim's ID, and the objects it rests on. Raises
     KeyError if the claimset has no such claim. A value a file of v0.48 or later writes once (a claim's role and
@@ -85,6 +87,7 @@ def claim_bundle(doc, claim_id):
     return out
 
 
+@read_by("claim")
 def render_claim(doc, claim_id, base="", whole=None):
     """The reading view of one claim (§2.3, *Split views*): its file among the split views, with links against `base`
     (the folder the split views are served from) and `whole` (the address of the whole reading view)."""

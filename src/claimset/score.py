@@ -26,6 +26,7 @@ import zipfile
 from pathlib import Path
 
 from .submit import SubmitError, _request, portal_url
+from .validate import support_kind as _support_kind
 
 INSTALL = "pip install entrylib-rubric"
 UPGRADE = "pip install --upgrade entrylib-rubric"
@@ -121,7 +122,7 @@ def cited_claims(doc):
             out.append(t)
     for c in doc.get("claims") or []:
         for s in (c.get("support") or []) if isinstance(c, dict) else []:
-            if not isinstance(s, dict) or s.get("kind") != "cited":
+            if not isinstance(s, dict) or _support_kind(doc, s) != "cited":
                 continue
             src = refs.get(s.get("reference")) if isinstance(s.get("reference"), str) else s
             src = src if isinstance(src, dict) else {}

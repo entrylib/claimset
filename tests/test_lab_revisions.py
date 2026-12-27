@@ -43,8 +43,7 @@ class TestCommandLine(TestCli):
         self.run_cli("lab", "init", "--title", "Study")
         self.run_cli("lab", "actor", "--kind", "agent", "--name", "A", "--model", "P|M|1",
                      "--record-source", "self_reported")
-        self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.",
-                     "--given-at", "2026-11-12T10:00:00Z", "--by", "AC1")
+        self.run_cli("lab", "actor", "--kind", "human", "--name", "R", "--words", "I am R.", "--by", "AC1")
         self.run_cli("lab", "question", "Does X help?", "--stage", "confirmation", "--by", "AC1")
         self.run_cli("lab", "hypothesis", "X helps.", "--question", "Q1", "--basis", "brief", "--by", "AC1")
 
@@ -63,11 +62,11 @@ class TestCommandLine(TestCli):
         self.assertIn("PL1.R3 [confirmatory]", out)
         self.assertIn("show PL1.R3 to AC2", self.hint or self.run_cli("lab", "next")[1])
         code, _, err = self.run_cli("lab", "approve", "PL1.R2", "--by", "AC1", "--on-behalf-of", "AC2",
-                                    "--words", "Yes.", "--given-at", "2026-11-12T11:00:00Z", "--channel", "chat")
+                                    "--words", "Yes.")
         self.assertEqual(code, 1)
         self.assertIn("PL1.R3 is", err)                                              # an outdated revision
         code, out, _ = self.run_cli("lab", "approve", "PL1.R3", "--by", "AC1", "--on-behalf-of", "AC2",
-                                    "--words", "Yes.", "--given-at", "2026-11-12T11:00:00Z", "--channel", "chat")
+                                    "--words", "Yes.")
         self.assertEqual(code, 0)
         code, out, _ = self.run_cli("lab", "show", out, "--json")
         import json

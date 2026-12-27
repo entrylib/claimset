@@ -31,7 +31,7 @@ def save_config(lab, config):
 
 def anchoring(lab):
     """The anchor configuration, or None if anchoring is not configured. A lab on its study branch is anchored
-    by pushing that branch after every event (§7.1)."""
+    by pushing that branch at its anchor points (§7.1)."""
     from . import record
     return record.anchor_config(lab) or load_config(lab).get("anchor")
 

@@ -130,6 +130,7 @@ class TestRecordsBeforeV020(unittest.TestCase):
         self.lab = Lab(Path(self.tmp.name) / "old", clock=ticking_clock())
         self.lab.root.mkdir()
         (self.lab.root / "runs").mkdir()
+        self.lab.writes_earlier = True  # a record of an earlier version, to test how it is read (L29)
         self.lab.append("init", {"lab_spec_version": "0.19", "working_title": "t"}, by=None)
         self.agent = self.lab.append("actor", {"kind": "agent", "name": "A", "models": MODEL}, by="AC1")["id"]
 

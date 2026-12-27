@@ -15,7 +15,7 @@ from claimset.lab.core import (Lab, State, duplicate_runs, plan_flags, plan_warn
                                uncounted_exclusions, verify)
 from claimset.lab.export import export
 from claimset.lab.run import run_command
-from claimset.validate import SCHEMA_VERSION, validate
+from claimset.validate import SCHEMA_VERSION, support_kind, validate
 
 from test_lab import TestCli
 from test_lab_decision import FREQ, RuleCase
@@ -78,7 +78,7 @@ def fixture_state():
 def warned(rep, rule):
     """{object ID: [warning messages]} for one warning rule."""
     out = {}
-    for w in rep.warnings:
+    for w in rep.warnings + [dict(a, rule="W" + a["rule"]) for a in rep.advice]:    # advice 22 is asked as W22
         if w["rule"] == rule:
             out.setdefault(w["where"].split(":", 1)[1].split(".")[0], []).append(w["message"])
     return out
@@ -151,7 +151,7 @@ class TestValidatorChecks(unittest.TestCase):
 
     def test_w17_ignores_model_notation_and_markers(self):
         d = example()
-        c = next(c for c in d["claims"] if any(s.get("kind") in ("empirical_quant", "simulation")
+        c = next(c for c in d["claims"] if any(support_kind(d, s) in ("empirical_quant", "simulation")
                                                for s in c["support"]))
         c["statement"] = c["statement"].rstrip(".") + " for ETS(A,N,A) and AR(1) models (Section 4.2)."
         self.assertEqual(warned(validate(d), "W17"), {})
@@ -179,11 +179,10 @@ class TestValidatorChecks(unittest.TestCase):
     def test_w20_silenced_by_a_rationale_naming_the_limitation_or_a_low_strength(self):
         d = fixture_claimset()
         c1 = self.claim(d, "C1")
-        a = next(a for a in c1["assessments"] if a["by"] == "author")
-        a["rationale"] += " L2 was weighed: the grid is exhaustive."
+        c1["strength"]["rationale"] += " L2 was weighed: the grid is exhaustive."
         self.assertNotIn("C1", warned(validate(d), "W20"))
         d = fixture_claimset()
-        next(a for a in self.claim(d, "C3")["assessments"] if a["by"] == "author")["strength"] = "low"
+        self.claim(d, "C3")["strength"]["level"] = "low"
         self.assertNotIn("C3", warned(validate(d), "W20"))
 
     def test_w20_not_raised_for_converted_papers(self):
@@ -388,7 +387,6 @@ class TestCliWarnings(TestCli):
         self.assertEqual((code, out), (0, "PL1"))
         self.assertIn("--new-data", err)
         self.assertIn("edge_band", err)
-        self.assertIn("no setup", err)
         self.run_cli("lab", "term", "X", "--kind", "method", "--definition", "Method X as run.", "--by", "AC2")
         code, out, err = self.plan("--new-data", "seeds 100-199", "--exclusion", "edge=within 1e-8 of 1",
                                    "--studied", "TM1", "--choice", "measure|mean difference|supervisor")

@@ -124,8 +124,9 @@ class TestCountedTests(CountCase):
         defs = {d["term"]: d["id"] for d in draft["definitions"]}
         self.assertEqual(plan["ext"]["qualitative"]["counts"]["years"]["codes"], [defs["arranging"]])
         ev = next(e for e in draft["evidence"] if e["id"] == claim["support"][0]["evidence"])
-        self.assertEqual((claim["support"][0]["kind"], ev["profile"], ev["analytic_approach"], ev["data_sources"],
-                          ev["n_participants_or_cases"]), ("empirical_qual", "qual", "content_analysis", ["document"], 6))
+        self.assertEqual((ev["profile"], ev["analytic_approach"], ev["data_sources"], ev["n_participants_or_cases"]),
+                         ("qual", "content_analysis", ["document"], 6))
+        self.assertNotIn("kind", claim["support"][0])            # the evidence's profile gives it (claimset §4)
         mapping = export(self.lab)["mapping"]
         self.assertEqual(sorted(mapping[a] for a in ev["artefacts"] if mapping[a] != "files/results.csv"),
                          sorted(s["id"] for s in self.src))          # every source the run read

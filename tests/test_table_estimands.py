@@ -21,7 +21,7 @@ from claimset.validate import validate
 
 from test_lab_export import ExportCase
 from test_planned_estimates import VARIABLE, claim, errors, estimate_doc
-from shapes import old_shape
+from shapes import old_shape, studied  # noqa: E402
 
 GRID = """
 import json, os, sys
@@ -34,7 +34,7 @@ class TestTheValidator(unittest.TestCase):
     def table_doc(self):
         d = estimate_doc()                          # the lab example: E1 holds the monthly value, E2 the weekly one
         claim(d)["estimate"]["estimands"] = {"d": {"variable": VARIABLE, "table": True}}
-        claim(d)["support"].append({"kind": "empirical_quant", "evidence": "E1", "results": ["E1.R1"]})
+        claim(d)["support"].append({"evidence": "E1", "results": ["E1.T2.r1"]})
         return d
 
     def test_a_table_estimand_binds_every_value(self):
@@ -62,11 +62,6 @@ class TestTheValidator(unittest.TestCase):
         claim(d)["estimate"]["not_obtained"] = ["d"]
         self.assertIn("matches 2 observations", errors(d, "96")[0]["message"])
 
-    def test_a_file_of_v0_43_keeps_its_rules(self):
-        d = self.table_doc()
-        old_shape(d, "0.43")
-        self.assertTrue(errors(d, "96"))                       # table is not a key of v0.43
-
     def test_the_reading_view_says_so(self):
         self.assertIn("(table: every value)", render(self.table_doc()))
 
@@ -74,7 +69,7 @@ class TestTheValidator(unittest.TestCase):
         d = estimate_doc()
         old_shape(d, "0.43")
         claim(d)["estimate"]["estimands"] = {"d": {"variable": VARIABLE}}
-        claim(d)["support"].append({"kind": "empirical_quant", "evidence": "E1", "results": ["E1.R1"]})
+        claim(d)["support"].append({"evidence": "E1", "results": ["E1.T2.r1"]})
         out, _done, todo = migrate(d)
         self.assertEqual(out["schema_version"], SCHEMA_VERSION)
         self.assertTrue(any("estimands.d matches 2 observations" in t and "table" in t for t in todo), todo)
@@ -107,7 +102,7 @@ class TestTheLab(ExportCase):
         draft = out["draft"]
         draft["study"]["licence"] = "CC-BY-4.0"
         next(x for x in draft["contributors"] if x["type"] == "human")["positions"] = ["supervisor", "guarantor"]
-        c["about"] = {"subject": "X", "relation": "chosen at", "object": "Y", "comparator": None, "conditions": []}
+        c["about"] = {"subject": "X", "relation": "chosen at", "object": "Y", "comparator": None}
         c["scope"] = {"conditions": ["the grid"]}
         draft["study"]["contributions"] = [c["id"]]
         self.assertEqual([e for e in validate(draft).errors if e["rule"] == "96"], [])
@@ -118,7 +113,8 @@ class TestTheLab(ExportCase):
         err = io.StringIO()
         with redirect_stderr(err):
             code = main(["lab", "plan", "--lab", str(self.lab.root), "--kind", "estimation", "--question", self.q,
-                         "--design", "d", "--analysis", "a", "--estimand", "share=share chosen", "--by", self.agent])
+                         "--design", "d", "--analysis", "a", "--estimand", "share=share chosen", "--by", self.agent,
+                         "--studied", studied(self.lab, self.agent)["studied"][0]])
         self.assertEqual(code, 0, err.getvalue())
         self.assertIn("estimand share names no conditions", err.getvalue())
         self.assertIn('"table": true', err.getvalue())

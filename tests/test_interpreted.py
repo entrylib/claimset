@@ -44,7 +44,7 @@ class TestInterpreted(unittest.TestCase):
 
     def test_table_cited_by_no_claim(self):
         d = lab()
-        claim(d, "C2")["support"][0]["results"] = ["E1.R1"]
+        claim(d, "C2")["support"][0]["results"] = ["E1.T2.r1"]
         got = w70(d)
         self.assertEqual(len(got), 1)
         self.assertIn("E1.T1", got[0]["message"])
@@ -52,7 +52,7 @@ class TestInterpreted(unittest.TestCase):
 
     def test_a_row_cites_its_table(self):
         d = lab()
-        claim(d, "C2")["support"][0]["results"] = ["E1.R1", "E1.T1.r2"]
+        claim(d, "C2")["support"][0]["results"] = ["E1.T2.r1", "E1.T1.r2"]
         self.assertEqual(w70(d), [])
 
     def test_evidence_cited_without_results_covers_its_tables(self):
@@ -62,7 +62,7 @@ class TestInterpreted(unittest.TestCase):
 
     def test_data_figure_cited_by_no_claim(self):
         d = lab()
-        d["artefacts"].append(figure(shows=["E1.R1"]))
+        d["artefacts"].append(figure(shows=["E1.T2.r1"]))
         claim(d, "C2")["support"][0]["results"] = ["E1.T1"]
         got = w70(d)
         self.assertEqual(len(got), 1)
@@ -73,9 +73,9 @@ class TestInterpreted(unittest.TestCase):
         d["artefacts"].append(figure(shows=["E1.T1"]))
         self.assertEqual(w70(d), [])
         d = lab()
-        d["artefacts"].append(figure(shows=["E1.R1"]))
+        d["artefacts"].append(figure(shows=["E1.T2.r1"]))
         claim(d, "C2")["support"][0]["artefacts"] = ["A2", "A9"]
-        claim(d, "C2")["support"][0]["results"] = ["E1.T1"]
+        claim(d, "C2")["support"][0]["results"] = ["E1.T1", "E1.T2"]
         self.assertEqual(w70(d), [])
 
     def test_diagram_is_not_warned(self):
@@ -88,7 +88,7 @@ class TestInterpreted(unittest.TestCase):
         old_shape(d, "0.44")
         for x in d["definitions"]:
             x.pop("short", None)
-        claim(d, "C2")["support"][0]["results"] = ["E1.R1"]
+        claim(d, "C2")["support"][0]["results"] = ["E1.T2.r1"]
         self.assertEqual(w70(d), [])
 
 
@@ -98,7 +98,7 @@ class TestDraftEstimate(unittest.TestCase):
     def estimate_claim(self, statement):
         d = inlined(lab())                  # C4's estimate on the claim; `planned` writes it in plans (§3.3.3)
         c = claim(d, "C4")
-        c.update({"statement": statement, "planning": "planned_estimate", "planned_at": "2026-11-12T10:00:00Z",
+        c.update({"statement": statement, "planning": "confirmatory", "planned_at": "2026-11-12T10:00:00Z",
                   "planned_at_anchor": "git_remote",
                   "estimate": {"estimands": {"d": {"variable": "D1", "conditions": {"horizon": "1-12"}}}, "runs": 1,
                                "lab_plan": "PL2"}})

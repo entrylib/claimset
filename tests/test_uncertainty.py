@@ -17,6 +17,9 @@ from claimset import validate as _cv  # noqa: E402
 from claimset.lab import decision  # noqa: E402
 from claimset.render import render  # noqa: E402
 from claimset.validate import QUANTITY_FIELDS, validate  # noqa: E402
+from shapes import entries_allowed  # noqa: E402
+
+validate = entries_allowed(validate)          # these tests write observations as result entries
 
 NATIVE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 FROM_LAB = json.loads((ROOT / "examples" / "submission-from-lab.json").read_text(encoding="utf-8"))
@@ -72,12 +75,7 @@ class TestRule82(unittest.TestCase):
     def test_on_the_estimate(self):
         d = copy.deepcopy(NATIVE)
         d["evidence"][0]["uncertainty"] = [{"kind": "se", "value": 0.015}]
-        self.assertEqual(rules(validate(d)), ["118"])     # v0.48: an estimate is a result (§3.4)
-        d = json.loads((ROOT / "tests" / "compat" / "0.47" / "submission-native.json").read_text(encoding="utf-8"))
-        d["evidence"][0]["uncertainty"] = [{"kind": "se", "value": 0.015}]
-        self.assertEqual(validate(d).errors, [])
-        d["evidence"][0]["uncertainty"] = [{"kind": "se"}]
-        self.assertEqual(rules(validate(d)), ["82"])
+        self.assertEqual(rules(validate(d)), ["118"])     # an estimate is an observation (§3.4)
 
     def test_a_column_of_uncertainties(self):
         d = copy.deepcopy(NATIVE)
@@ -90,14 +88,7 @@ class TestRule82(unittest.TestCase):
         self.assertEqual(validate(d).errors, [])
         d["evidence"][0]["tables"][0]["columns"][1]["field"] = "uncertainty.standard deviation"
         self.assertEqual(rules(validate(d)), ["133"])
-        d = json.loads((ROOT / "tests" / "compat" / "0.50" / "submission-native.json").read_text(encoding="utf-8"))
-        d["evidence"][0]["tables"] = [{"id": "T1", "description": "Mean MASE by method", "row_labels": ["method"],
-                                       "columns": ["mean MASE", {"variable": "mean MASE",
-                                                                 "conditions": {"uncertainty": "sd"}}],
-                                       "rows": [{"id": "r1", "label": ["M"], "values": [0.91, 0.12]}]}]
-        self.assertEqual(validate(d).errors, [])               # before v0.51, the condition uncertainty
-        d["evidence"][0]["tables"][0]["columns"][1]["conditions"]["uncertainty"] = "standard deviation"
-        self.assertEqual(rules(validate(d)), ["82"])
+
 
 
 class TestWarning35(unittest.TestCase):
@@ -121,7 +112,7 @@ class TestStatementNumbers(unittest.TestCase):
                                                                               "label": "energy scale"}]})
         c = next(c for c in d["claims"] if _cv.claim_role(d, c) == "principal")
         c["statement"] = "The mass of the new boson is 126.0 GeV, ± 0.4 (stat) ± 0.3 (sys)."
-        c["support"] = [{"kind": "empirical_quant", "evidence": "E1", "results": ["E1.R1"]}]
+        c["support"] = [{"evidence": "E1", "results": ["E1.R1"]}]
         self.assertNotIn("W17", warnings(validate(d)))
 
 

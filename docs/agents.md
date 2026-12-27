@@ -51,4 +51,4 @@ claimset: ask: This test needs your approval of its plan before I run it. …
 
 ## Sandboxes without network
 
-Some harnesses run commands in a sandbox without network. A study's record is pushed after every command, and `claimset submit` reaches entrylib.org, so both fail there; the error says how that harness lets the git host and entrylib.org through (for Codex: `codex -c sandbox_workspace_write.network_access=true`). `claimset init --list` shows what is known for each agent.
+Some harnesses run commands in a sandbox without network. A study's record is pushed when a plan is recorded, when a question moves to confirmation, before a deciding run and at export, and `claimset submit` reaches entrylib.org, so both fail there; the error says how that harness lets the git host and entrylib.org through (for Codex: `codex -c sandbox_workspace_write.network_access=true`). `claimset init --list` shows what is known for each agent.

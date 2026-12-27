@@ -213,40 +213,43 @@ class TestClaimsets(InRepo):
 
 
 class TestPaperEventsOfEarlierRecords(InRepo):
-    """Lab record v0.24 §5.17: a record begun before v0.24 keeps its `paper` events (prefix PA); the tool reads them,
-    and `claimset lab claimset` writes one there."""
+    """Lab record v0.24 §5.17: a record begun before v0.24 holds `paper` events (prefix PA), which the tool still
+    reads. From v0.60 the tool writes records of its own version only (L29): a record of an earlier version is
+    continued and exported with the release that wrote it, and stays readable here."""
 
     def setUp(self):
         super().setUp()
+        # the record as release 0.51.4 wrote it: built through the door kept for tests (Lab.create with a version)
         self.lab = Lab.create(self.top / "claimset" / "old" / "lab", "T", study="old", lab_spec_version="0.23")
         self.h = self.lab.append("actor", {"kind": "human", "name": "R", "orcid": "0000-0000-0000-0000"},
                                  by="AC1")["id"]
         os.environ["CLAIMSET_ACTOR"] = self.h
         for q in ("Which criterion?", "How fast?"):
-            self.assertEqual(self.cli("lab", "question", q)[0], 0)
+            self.lab.append("question", {"text": q}, by=self.h)
+        self.lab.append("paper", {"name": "old", "questions": ["Q1"]}, by=self.h)
 
-    def test_the_command_writes_a_paper_event(self):
-        self.assertEqual(self.cli("lab", "claimset", "old", "--questions", "Q1")[1], "PA1")
+    def test_the_record_is_read(self):
         self.assertEqual(self.lab.read()[-1]["type"], "paper")
-        self.assertIn("Q1 already belong to claimset 'old'",
-                      self.cli("lab", "claimset", "second", "--questions", "Q1")[2])
         self.assertEqual(list(self.lab.state().claimsets), ["PA1"])
         self.assertTrue(verify(self.lab)["ok"])
+        code, out, err = self.cli("lab", "summary")
+        self.assertEqual(code, 0, err)
 
     def test_a_claimset_event_is_refused(self):
         with self.assertRaises(LabError) as cm:
             self.lab.append("claimset", {"name": "old", "questions": ["Q1"]}, by=self.h)
         self.assertIn("'paper' event", cm.exception.message)
 
-    def test_export_reads_paper_events(self):
-        self.lab.append("hypothesis", {"statement": "A.", "question": "Q2", "origin": "a_priori"}, by=self.h)
-        self.cli("lab", "claimset", "old", "--questions", "Q1")
-        self.cli("lab", "claimset", "old-two", "--questions", "Q2")
-        code, _, err = self.cli("lab", "export", "--claimset", "old-two")
-        self.assertEqual(code, 0, err)
-        draft = json.loads((self.top / "claimset" / "old" / "old-two.claimset.json").read_text(encoding="utf-8"))
-        self.assertEqual(draft["study"]["exploration"]["covers"]["other_claimsets"],
-                         [{"name": "old", "questions": ["Q1"]}])
+    def test_L29_the_tool_writes_and_exports_only_records_of_its_own_version(self):
+        before = len(self.lab.read())
+        for command in (("lab", "claimset", "second", "--questions", "Q2"), ("lab", "question", "One more?"),
+                        ("lab", "export", "--claimset", "old")):
+            code, _, err = self.cli(*command)
+            self.assertEqual(code, 1, command)
+            self.assertIn("[L29]", err)
+            self.assertIn("claimset==0.51.4", err)
+        self.assertEqual(len(self.lab.read()), before)                  # nothing was written
+        self.assertFalse(list((self.top / "claimset" / "old").glob("*.claimset.json")))
 
 
 @unittest.skipUnless(HAVE_GIT, "git is not installed")
