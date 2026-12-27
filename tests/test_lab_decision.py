@@ -410,6 +410,7 @@ class TestOlderRecords(LabCase):
     def test_v04_record_keeps_its_meaning(self):
         old = Lab(Path(self.tmp.name) / "old", clock=ticking_clock())
         old.root.mkdir()
+        old.writes_earlier = True       # a record of an earlier version, to test how it is read (L29)
         old.append("init", {"lab_spec_version": "0.4", "working_title": "t"}, by=None)
         hum = old.append("actor", {"kind": "human", "name": "H"}, by="AC1")["id"]
         q = old.append("question", {"text": "q"}, by=hum)["id"]

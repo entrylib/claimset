@@ -345,8 +345,8 @@ def migrate(lab):
 
 
 def save(lab, before=0, message=None):
-    """After a command: commit what changed (the new events, run outputs, claimsets) and push. The commit after
-    a run takes the run's code commit as a further parent. Returns the anchor entry, or None."""
+    """After a command: commit what changed (the new events, run outputs, claimsets, the tool log) and push. The
+    commit after a run takes the run's code commit as a further parent. Returns the anchor entry, or None."""
     if not config(lab):
         return None
     migrated = migrate(lab)

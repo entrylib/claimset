@@ -16,12 +16,16 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import LAB_SPEC_VERSION
+from .. import LAB_SPEC_VERSION, __version__
 from .. import validate as _claimset
 from . import decision as _decision
 from . import results as _results
 
 HEADER_FIELDS = ("seq", "id", "type", "at", "by", "prev", "content_hash", "supersedes", "origin")
+#: The release of the tool, written in the header of each event it writes (§4.1, `tool`).
+TOOL_RELEASE = __version__
+#: The last release that writes records begun under an earlier version of the specification (L29).
+LAST_EARLIER_RELEASE = "0.51.4"
 
 PREFIX = dict(_claimset.LAB_EVENT_PREFIX)                # the core's event types; extensions add theirs below
 INIT_ID = "INIT"
@@ -255,9 +259,14 @@ def content_hash(body):
 
 
 def header_of(event):
+    """The header of an event, which its hash covers (§4.1): the header fields, and `tool`, the release of the tool
+    that wrote the event, in the events that give it (from v0.60)."""
     if not isinstance(event, dict):
         return event
-    return {k: event.get(k) for k in HEADER_FIELDS}
+    head = {k: event.get(k) for k in HEADER_FIELDS}
+    if "tool" in event:
+        head["tool"] = event["tool"]
+    return head
 
 
 def header_hash(event):
@@ -2934,6 +2943,7 @@ class Lab:
         self.log_path = self.root / "lab.jsonl"
         self.lock_path = self.root / ".lock"
         self.clock = clock
+        self.writes_earlier = False       # see _current
 
     # -- creation and reading
     @classmethod
@@ -2941,6 +2951,7 @@ class Lab:
         """A new record. `lab_spec_version`: begin it under an earlier version of the specification than the
         tool's, whose rules it then follows (for tests, and for tools that write records of that version)."""
         lab = cls(root, clock=clock)
+        lab.writes_earlier = bool(lab_spec_version)
         if lab.log_path.exists():
             raise LabError("init", f"{lab.log_path} already exists")
         lab.root.mkdir(parents=True, exist_ok=True)
@@ -3161,6 +3172,7 @@ class Lab:
             st = self.view(by, main) if main else State()
             eid = st.next_id(etype)
             body = derive_origin(st, etype, body)
+            self._current(st, main)
             st.check(etype, eid, by, body, supersedes)
             head = st.head()
             path = self.side_log_path(st.log) if st.owner else self.log_path
@@ -3175,10 +3187,34 @@ class Lab:
                 "content_hash": content_hash(body),
                 "supersedes": supersedes,
                 "origin": None,
+                "tool": TOOL_RELEASE,
                 "body": body,
             }
             self._write_lines(path, [event])
             return event
+
+    def check_current(self):
+        """Refuse a record begun under an earlier version of the specification (L29), for a command that writes or
+        exports; a record not yet begun passes."""
+        if self.log_path.exists():
+            main = self.read()
+            self._current(self.view(main=main), main)
+
+    def _current(self, st, main):
+        """Refuse to write to a record begun under an earlier version of the specification (§2, L29): the tool writes
+        records of its own version, and such a record is continued with the release that wrote it. It stays
+        readable here (`view`, `summary`, `verify`). `writes_earlier`: set for a record created under an earlier
+        version on purpose (`Lab.create(lab_spec_version=…)`: tests of how such records are read and checked)."""
+        if not main or st.spec_version is None or self.writes_earlier:
+            return
+        if st.spec_version < version_tuple(LAB_SPEC_VERSION):
+            begun = ".".join(map(str, st.spec_version))
+            raise LabError("L29", f"the record was begun under lab record specification {begun}; this tool writes "
+                                  f"records of v{LAB_SPEC_VERSION} only. Continue the study with the release that "
+                                  f"wrote it (`pip install 'claimset=={LAST_EARLIER_RELEASE}'`), and export it "
+                                  f"there; `claimset migrate` then brings the exported claimset to the current "
+                                  f"format. The record stays readable here: `claimset lab view`, `summary`, "
+                                  f"`verify`")
 
     def merge(self, by, actors=None):
         """Merge agent logs into the main log (§3.5). Returns the merge event.

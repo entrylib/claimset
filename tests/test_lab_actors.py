@@ -87,6 +87,7 @@ class TestNotes(ActorCase):
     def test_records_begun_before_v0_19_keep_their_registrations(self):
         old = Lab(Path(self.tmp.name) / "old", clock=ticking_clock())
         old.root.mkdir()
+        old.writes_earlier = True       # a record of an earlier version, to test how it is read (L29)
         old.append("init", {"lab_spec_version": "0.18", "working_title": "t"}, by=None)
         hum = old.append("actor", {"kind": "human", "name": "H"}, by="AC1")["id"]
         agent = old.append("actor", {"kind": "agent", "name": "A", "models": MODEL}, by=hum)["id"]

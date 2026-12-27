@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from . import protect as _protect
 from . import layout as _layout
 from . import record as _record
 from . import draft as _draft
+from . import toollog as _toollog
 from .. import validate as _claimset
 
 #: Commands that only read the record: they are allowed anywhere and never commit.
@@ -35,6 +37,31 @@ def _obtained(value):
 
 def _lab(args):
     return Lab(_layout.find_lab(args.lab, getattr(args, "study", None)))
+
+
+def _typed(args):
+    """The command as typed, without `claimset lab` (lab record §4.8): what the tool log names it by."""
+    argv = getattr(args, "typed", None) or sys.argv[1:]
+    argv = [a for a in argv]
+    if "lab" in argv:
+        argv = argv[argv.index("lab") + 1:]
+    return " ".join(shlex.quote(a) if (" " in a or not a) else a for a in argv)[:300]
+
+
+def _noted(args, kind, rule=None):
+    """Note in the tool log (§4.8) that the command was refused by a rule, warned of something, or could not anchor.
+    Nothing is noted where there is no record yet, and noting never fails the command."""
+    try:
+        lab = _lab(args)
+    except Exception:                               # noqa: BLE001 - no lab to note it in
+        return
+    _toollog.note(lab, kind, rule, getattr(args, "by", None) or os.environ.get("CLAIMSET_ACTOR"), _typed(args))
+
+
+def _warn(args, name, text):
+    """Show a warning, and note it in the tool log by its name (§4.8)."""
+    print(f"claimset: warning: {text}", file=sys.stderr)
+    _noted(args, "warning", name)
 
 
 def _actor(args, required=True):
@@ -90,6 +117,7 @@ def _auto_anchor(lab, event):
             print(f"claimset: anchored seq {entry['seq']} at {entry['receipt']['commit'][:12]}", file=sys.stderr)
         except LabError as exc:
             print(f"claimset: WARNING {event['id']} was written but not anchored: {exc.message}", file=sys.stderr)
+            _toollog.note(lab, "anchor_failed", by=event.get("by"), command=event.get("type"))
 
 
 def _write(args, etype, body, by=None):
@@ -112,7 +140,7 @@ def _write_draft(args, lab, etype, body, by, supersedes=False):
     else:
         print(f"{event['id']} (draft {args.draft}; not recorded)")
     for w in broken:
-        print(f"claimset: warning: the change breaks a later drafted event, {w}", file=sys.stderr)
+        _warn(args, "draft_breaks_later", f"the change breaks a later drafted event, {w}")
     print(f"claimset: next: when the draft is complete, show it to the supervisor (claimset lab draft show "
           f"{args.draft}); revise it with --draft {args.draft} --supersedes ID until they agree; then record it with "
           f"their words (claimset lab draft record {args.draft} --on-behalf-of … --words \"…\" --given-at …)",
@@ -892,7 +920,7 @@ def cmd_plan(args):
                             f"--estimand '{name}={{\"variable\": \"{q.get('variable')}\", \"table\": true}}'")
     code = _write(args, "plan", body)
     for w in warnings:
-        print(f"claimset: warning: {w}", file=sys.stderr)
+        _warn(args, "plan", w)
     if code == 0 and getattr(args, "supersedes", None) and not getattr(args, "draft", None):
         from .core import deciding_note             # a correction gives no new deciding runs (§5.7.2)
         note = deciding_note(_view(args), args.supersedes, correcting=True)
@@ -1100,9 +1128,9 @@ def cmd_run(args):
         print(f"claimset: compressed {', '.join(out['compressed'])} (over 1 MB of text) to .gz in "
               f"runs/{run['id']}/; read them with zcat, or pandas and R as they are", file=sys.stderr)
     for path in out.get("large") or []:
-        print(f"claimset: warning: runs/{run['id']}/{path} is over 50 MB even compressed: more than a package "
+        _warn(args, "large_output", f"runs/{run['id']}/{path} is over 50 MB even compressed: more than a package "
               f"carries, and heavy for the study branch; have the script write less (fewer rows or columns, or "
-              f"Parquet) and run it again", file=sys.stderr)
+              f"Parquet) and run it again")
     if run["body"].get("dirty"):                # what made it dirty: recorded, never refused (§5.9)
         from .run import uncommitted
         files = uncommitted(os.getcwd(), lab.root)
@@ -1126,9 +1154,9 @@ def cmd_run(args):
         print(f"claimset: notice: {notice}", file=sys.stderr)
     dup = duplicate_runs(lab.view(_actor(args)), run) if run["body"]["label"] == "confirmatory" else []
     if dup:
-        print(f"claimset: warning: {run['id']} repeats {', '.join(dup)} (same command, code version, seeds and "
+        _warn(args, "repeated_run", f"{run['id']} repeats {', '.join(dup)} (same command, code version, seeds and "
               f"parameters under another plan); one plan can name several hypotheses, so one run can decide "
-              f"them all", file=sys.stderr)
+              f"them all")
     cfg = _anchor.anchoring(lab)
     if cfg and cfg.get("every") == "event":
         _auto_anchor(lab, out["results"][-1] if out["results"] else run)
@@ -1432,7 +1460,7 @@ def cmd_draft(args):
     if args.action == "check":
         problems, warns = _draft.check(lab, args.name, by)
         for w in warns:
-            print(f"claimset: warning: {w}", file=sys.stderr)
+            _warn(args, "draft", w)
         if problems:
             for eid, exc in problems:
                 print(f"{eid}: [{exc.rule}] {exc.message}")
@@ -1443,7 +1471,7 @@ def cmd_draft(args):
         if not args.id:
             raise LabError("draft", "draft drop: name the drafted event to remove (claimset lab draft show lists them)")
         for w in _draft.drop(lab, args.name, args.id):
-            print(f"claimset: warning: {w}", file=sys.stderr)
+            _warn(args, "draft_breaks_later", w)
         print(f"dropped {args.id} from draft {args.name}")
         return 0
     if args.action == "discard":
@@ -1535,6 +1563,10 @@ def _print_next(lab, args):
 
 def cmd_summary(args):
     lab = _lab(args)
+    if getattr(args, "tool", False):                # what the tool refused or warned of (§4.8)
+        found = _toollog.counts(lab)
+        print(json.dumps(found, ensure_ascii=False, indent=2) if args.json else _toollog.render(found))
+        return 0
     main = lab.read()
     st = lab.view(_actor(args, required=False), main)
     s = _summary.build(st.events)
@@ -2066,7 +2098,10 @@ def add_parser(subparsers):
     p = cmd("protect", cmd_protect, "make the log files append-only at the operating-system level",
             parents=(common,))
     p.add_argument("--undo", action="store_true", help="remove the append-only attribute")
-    cmd("summary", cmd_summary, "current state of the research", parents=(viewer,))
+    p = cmd("summary", cmd_summary, "current state of the research", parents=(viewer,))
+    p.add_argument("--tool", action="store_true",
+                   help="instead: what the tool refused, warned of or failed to anchor so far, by rule (the counts "
+                        "of lab/tool.jsonl)")
     cmd("next", cmd_next, "what to do next: the steps still open, each with its command", parents=(viewer,))
 
     def lab_help(args):
@@ -2107,6 +2142,7 @@ def run(func, args):
         if command and command not in READERS and command not in ("init", "move"):
             lab = _lab(args)
             if lab.exists():
+                lab.check_current()           # a record of an earlier version is read, not written or exported (L29)
                 _record.check_writable(lab)
                 _record.migrate(lab)          # a receipt an earlier tool left uncommitted (lab record v0.15)
                 before = len(lab.read())
@@ -2124,4 +2160,5 @@ def run(func, args):
         return code
     except LabError as exc:
         _report(exc)
+        _noted(args, "refusal", exc.rule)
         return 1

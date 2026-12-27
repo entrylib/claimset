@@ -25,6 +25,7 @@ def older(tmp, version):
     lab.root.mkdir(parents=True)
     (lab.root / "runs").mkdir()
     (lab.root / "agents").mkdir()
+    lab.writes_earlier = True           # a record of an earlier version, to test how it is read (L29)
     lab.append("init", {"lab_spec_version": version, "working_title": "t"}, by=None)
     lab.append("actor", {"kind": "human", "name": "R"}, by="AC1")
     lab.append("question", {"text": "Q?"}, by="AC1")
