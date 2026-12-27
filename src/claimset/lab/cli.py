@@ -1498,6 +1498,9 @@ def cmd_next(args):
     lab = _lab(args)
     st = lab.view(_actor(args, required=False), lab.read())
     todo = nextstep.steps(st.events, _actor(args, required=False), _anchored(lab, st.events), _drafts(lab, args))
+    nudge = _record.push_nudge(lab, always=True) if _record.config(lab) else None
+    if nudge:
+        todo.append(nudge)
     if args.json:
         print(json.dumps([{"step": w, "command": c} for w, c in todo], ensure_ascii=False, indent=2))
         return 0
@@ -2186,6 +2189,10 @@ def run(func, args):
             if entry:
                 print(f"claimset: pushed {entry['receipt']['branch']} at seq {entry['seq']} "
                       f"({entry['receipt']['commit'][:12]}): anchored", file=sys.stderr)
+            elif code == 0 and len(lab.read()) > before:
+                nudge = _record.push_nudge(lab)             # a long stretch without an anchor point (§7.1)
+                if nudge:
+                    print(f"claimset: {nudge[0]}: {nudge[1]}", file=sys.stderr)
         return code
     except LabError as exc:
         _report(exc)

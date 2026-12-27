@@ -404,6 +404,24 @@ def save(lab, before=0, message=None, push_now=None):
         return None
 
 
+#: After this many commits of a study that are not pushed, the tool suggests `claimset anchor`, and again at each
+#: multiple of it (lab record §7.1): work between anchor points is on one machine until it is pushed.
+NUDGE_AFTER = 20
+
+
+def push_nudge(lab, always=False):
+    """The suggestion to push, when the study has NUDGE_AFTER commits not pushed or a multiple of it (`always`: at
+    any number from NUDGE_AFTER on); None otherwise, in desk mode, and when the number cannot be told."""
+    try:
+        n = None if desk(lab) else unpushed(lab)
+    except LabError:
+        return None
+    if not n or n < NUDGE_AFTER or not (always or n % NUDGE_AFTER == 0):
+        return None
+    return (f"{n} commits of this study are on this machine only: push them now, so that the work survives its "
+            f"loss (claimset-lab, Starting)", "claimset anchor")
+
+
 def unpushed(lab):
     """Commits of the study branch not on the remote (None if unknown)."""
     cfg = config(lab)

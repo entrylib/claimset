@@ -386,6 +386,23 @@ class TestAnchorPoints(StudyRepo):
         self.assertEqual(self.cli("lab", "note", "Later.")[0], 0)   # and nothing is owed after it
         self.assertEqual(record.unpushed(self.lab), 1)
 
+    def test_a_long_stretch_without_a_push_is_nudged(self):
+        self.assertIsNone(record.push_nudge(self.lab, always=True))
+        hint = ""
+        for i in range(record.NUDGE_AFTER):
+            code, _, hint = self.cli("lab", "note", f"Note {i}.")
+            self.assertEqual(code, 0)
+            if i < record.NUDGE_AFTER - 1:
+                self.assertNotIn("on this machine only", hint)
+        self.assertIn(f"{record.NUDGE_AFTER} commits of this study are on this machine only", hint)
+        self.assertIn("claimset anchor", hint)
+        code, _, hint = self.cli("lab", "note", "One more.")                # said once per stretch of twenty
+        self.assertNotIn("on this machine only", hint)
+        self.assertIn("claimset anchor", self.cli("lab", "next")[1])        # and `next` lists it from then on
+        self.assertEqual(self.cli("anchor")[0], 0)
+        self.assertIsNone(record.push_nudge(self.lab, always=True))
+        self.assertNotIn("on this machine only", self.cli("lab", "next")[1])
+
     def test_anchor_pushes_at_any_time(self):
         self.assertEqual(self.cli("lab", "note", "One.")[0], 0)
         self.assertEqual(self.cli("anchor")[0], 0)
