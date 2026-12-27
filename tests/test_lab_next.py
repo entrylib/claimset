@@ -194,3 +194,35 @@ class TestCommandLine(TestCli):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOptionsExist(unittest.TestCase):
+    """What the tool tells an agent to type is something the tool accepts: every option named by `claimset lab
+    next`, by the lab's messages and by the skills is an option of some command."""
+
+    #: Options of git, which the lab's own code passes to it.
+    GIT = {"--name-only", "--show-toplevel", "--porcelain"}
+
+    def options(self):
+        import argparse
+        from claimset.cli import build_parser
+        found = set()
+
+        def walk(parser):
+            for action in parser._actions:
+                found.update(action.option_strings)
+                if isinstance(action, argparse._SubParsersAction):
+                    for sub in action.choices.values():
+                        walk(sub)
+        walk(build_parser())
+        return found
+
+    def test_every_option_named_is_an_option_of_the_tool(self):
+        import re
+        root = Path(__file__).resolve().parent.parent
+        known = self.options() | self.GIT
+        files = [root / "src" / "claimset" / "lab" / f"{m}.py" for m in ("nextstep", "draft", "core", "export")]
+        files += sorted((root / "skills").glob("*/*.md"))
+        for path in files:
+            named = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*[a-z0-9]", path.read_text(encoding="utf-8")))
+            self.assertEqual(sorted(named - known), [], path.name)

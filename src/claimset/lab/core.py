@@ -2620,7 +2620,7 @@ def check_plan_names_what_it_tests(state, body, kind, hyps):
         about = hv["body"].get("about")
         if not isinstance(about, dict) or not about.get("subject"):
             raise LabError("L49", f"plan: {h} has no atom, so the plan cannot say what it tests: revise it with what "
-                                  f"it is about (`claimset lab hypothesis --revises {h} --subject … --object …`), "
+                                  f"it is about (`claimset lab hypothesis '<its statement>' --supersedes {h} --subject … --relation '…' --object …`), "
                                   f"then plan the test")
 
 

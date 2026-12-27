@@ -162,8 +162,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
             shown = p.get("label") or p["id"]           # the revision shown is the revision approved (§4.3)
             out.append((f"show {shown} to {human} and ask whether they approve it as written; run nothing before "
                         f"they answer (claimset-lab, confirmation.md, Approvals)",
-                        f'claimset lab approve {shown} {by} --on-behalf-of {human} --words "<their reply>" '
-                        f'--given-at <when> --channel conversation'))
+                        f'claimset lab approve {shown} {by} --on-behalf-of {human} --words "<their reply>"'))
     for p in s["plans"]:
         if p["kind"] != "exploratory" and p.get("stopped") and not p.get("decided") and not p.get("void"):
             run = p["stopped"][0]
