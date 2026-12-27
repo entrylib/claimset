@@ -19,13 +19,11 @@ FINAL = ("supported", "not_supported", "inconclusive", "revised", "abandoned")
 
 #: The stages a question may begin in, each in a few words, as the person who supervises is asked to choose
 #: (lab record §5.3): a stage is a matter of data, so a question with none has no choice to make.
-STAGES = ("exploration, the default (you look; a finding is a candidate, not a tested result); confirmation (a "
+STAGES = ("exploration, the default (you look; findings are candidates, not tested results); confirmation (a "
           "hypothesis or estimate fixed in a plan they approve before the data that decide it); or both in turn "
-          "(explore now, the test's data set aside: --holdout). Answered by proof or by argument alone: no stage to "
-          "choose, it begins in exploration")
+          "(the test's data set aside: --holdout). By proof or by argument alone: no stage to choose")
 #: How the person's choice is recorded with the question (L48).
-CHOSEN = ("record their reply in their words (--on-behalf-of, --words), or --unconfirmed if nobody answers (it then "
-          "begins in exploration)")
+CHOSEN = "record their reply in their words (--on-behalf-of, --words), or --unconfirmed if nobody answers"
 
 #: A note that lists the brief's requirements (the lab skill's path, step 2) begins with these words.
 _BRIEF = re.compile(r"^\s*brief\b", re.I)
@@ -74,7 +72,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
                         f'claimset lab question "<the question>" --stage exploration '
                         f'--on-behalf-of {human} --words "<their reply>" --draft {dname} {by}'))
             out.append((f"ask {human} the stage the question begins in: {STAGES}. Then {CHOSEN}. Show the draft "
-                        f"and revise it until they agree (claimset-lab, exploring.md, Drafts and Stages)",
+                        f"and revise it until they agree (claimset-lab, exploring.md, Stages)",
                         f"claimset lab draft show {dname}"))
         else:
             out.append((f"agree the research question with the supervisor in a draft, with its hypotheses and how "

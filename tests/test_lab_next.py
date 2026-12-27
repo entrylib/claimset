@@ -106,7 +106,7 @@ class TestSteps(unittest.TestCase):
         self.assertIn("exploration, the default (", then)               # each stage in a few words
         self.assertIn("confirmation (", then)
         self.assertIn("both in turn (", then)
-        self.assertIn("by proof or by argument alone: no stage to choose", then)
+        self.assertIn("By proof or by argument alone: no stage to choose", then)
         self.assertIn("--unconfirmed", then)                            # if nobody answers
         self.assertLessEqual(len(then), 520)
 
