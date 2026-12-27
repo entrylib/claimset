@@ -41,4 +41,5 @@ Prompted by a review of the format and the lab on 26–27 December 2026, with a 
 ### Later
 
 - One description of the record's state from which both the steps `next` offers and the refusals are derived, so that they cannot disagree. In v0.60 the rules refuse (lab record §6) and `next` reads the same record to say what is open; the two are written apart.
+- A route for proofs that does not go through a plan (issue #203): a result that rests on deduction is stated, proved and checked, with no plan, stage or decision rule; `framework: formal` and the exemptions of L39 and L49 then go. Prompted by rule L49, which needed an exemption for plans decided by proof. Applies to any study with a proved result. The hypothesis, the artefact and the claimset's `checks` exist; deciding a hypothesis without a plan does not. No cost to a study without a proof. It loosens the rules, so it can follow v0.60.
 - A trusted timestamp (RFC 3161) where a study has no remote or a push fails. The lab record names the service; the tool does not make such an anchor yet.
