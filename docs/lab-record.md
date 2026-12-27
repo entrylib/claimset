@@ -93,7 +93,7 @@ A contributor who goes on after a merge opens their next log with `contribute` a
 
 The hash chain makes any edit to the log detectable. More layers stop edits from happening or make them impossible to hide (lab record specification §4.5):
 
-- **Anchoring.** A study branch is anchored by itself: the tool pushes it after every command, and a confirmatory run is refused while its plan is not pushed, so the plan provably existed before the results. Protect `claimset/*` on the git host against force-pushes and deletion to make the remote copy append-only. A lab kept outside a study branch is anchored with `claimset lab anchor --git`, which pushes the log to its own branch, and checked with `claimset lab verify --remote`.
+- **Anchoring.** A study branch is anchored by itself: the tool commits after every command and pushes when a plan is recorded, when a question moves to confirmation, before a deciding run and at export, and a confirmatory run is refused while its plan is not pushed, so the plan provably existed before the results. Protect `claimset/*` on the git host against force-pushes and deletion to make the remote copy append-only. A lab kept outside a study branch is anchored with `claimset lab anchor --git`, which pushes the log to its own branch, and checked with `claimset lab verify --remote`.
 - **The guard** refuses an agent's tool calls that would edit or delete files in the lab directory other than through `claimset lab`. `claimset init --guard` installs it for each agent that can run a command before a tool call ([Coding agents](agents.md)).
 - **The append-only attribute**: `sudo claimset lab protect` makes the kernel refuse anything but appending to the log files (Linux), as long as the agent cannot use `sudo`.
 

@@ -123,7 +123,7 @@ A local file is validated first and not sent if it has errors. The answer gives 
 
 ## Studies in a repository
 
-Studies and claimsets live in the research repository, each study on its own branch `claimset/<study>` that is never merged with the code. The tool checks it out at `claimset/<study>/` (ignored by the code branches), and commits and pushes it after every change to the record (lab record specification §3):
+Studies and claimsets live in the research repository, each study on its own branch `claimset/<study>` that is never merged with the code. The tool checks it out at `claimset/<study>/` (ignored by the code branches), commits it after every change to the record, and pushes it at the points that must be anchored: a plan, a move to confirmation, a deciding run, export (lab record specification §3, §7.1):
 
 ```
 claimset setup --study <study> --title …   # new study: branch claimset/<study>, checked out at claimset/<study>/

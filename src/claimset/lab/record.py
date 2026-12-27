@@ -3,8 +3,8 @@
 Every study of a repository has a branch `claimset/<study>` that shares no history with the code. It holds
 only the study's folder: `lab/`, the claimsets and their reading views. It is checked out as a git worktree at
 `claimset/<study>/` in the code checkout, whose branches ignore `claimset/`. After every `claimset lab`
-command that changes the record, the tool commits the study branch and pushes it; the push is the anchor
-(§7.1). A commit made after a run has the run's code commit as a further parent, so the code a run used stays
+command that changes the record, the tool commits the study branch; it pushes it at the points that must be
+anchored (ANCHOR_POINTS, a deciding run, export, `claimset anchor`), and the push is the anchor (§7.1). A commit made after a run has the run's code commit as a further parent, so the code a run used stays
 reachable even when its branch is squash-merged or deleted.
 
 The receipt of a push cannot be in the commit it names, and writing it into the checkout after the push would
@@ -126,6 +126,13 @@ def _pending_path(lab):
     top = Path(lab.root).resolve().parent
     out = git(["rev-parse", "--absolute-git-dir"], cwd=top, check=False)
     return Path(out.stdout.strip()) / PENDING if out.returncode == 0 and out.stdout.strip() else None
+
+
+def _owed_path(lab):
+    """A mark, in the study checkout's git directory, that a push at an anchor point failed: the next command
+    pushes, whatever it writes (§7.1)."""
+    p = _pending_path(lab)
+    return p.with_name("claimset-push-owed") if p else None
 
 
 def _jsonl(path):
@@ -344,9 +351,18 @@ def migrate(lab):
     return c
 
 
-def save(lab, before=0, message=None):
-    """After a command: commit what changed (the new events, run outputs, claimsets, the tool log) and push. The
-    commit after a run takes the run's code commit as a further parent. Returns the anchor entry, or None."""
+#: The events after which the record is pushed, so that what was fixed is anchored before what depends on it
+#: (lab record §7.1): the record's beginning, a plan, and a question's move to confirmation. A deciding run pushes
+#: before it starts when its plan is not yet covered (`anchor.ensure_covered`); `claimset lab export`, `claimset
+#: anchor` and `claimset setup` push as well.
+ANCHOR_POINTS = ("init", "plan", "stage")
+
+
+def save(lab, before=0, message=None, push_now=None):
+    """After a command: commit what changed (the new events, run outputs, claimsets, the tool log), and push at the
+    points that must be anchored (ANCHOR_POINTS among the new events; `push_now`: True to push whatever was
+    written, False never). The commit after a run takes the run's code commit as a further parent. Returns the
+    anchor entry, or None."""
     if not config(lab):
         return None
     migrated = migrate(lab)
@@ -368,11 +384,21 @@ def save(lab, before=0, message=None):
         return None
     if desk(lab):
         return None                     # committed; desk mode pushes nothing
+    owed = _owed_path(lab)
+    if push_now is None:                # an anchor point now, or one whose push failed before
+        push_now = any(e.get("type") in ANCHOR_POINTS for e in new) or bool(owed and owed.exists())
+    if not push_now:
+        return None                     # committed; pushed at the next anchor point (§7.1)
     try:
-        return push(lab)
+        entry = push(lab)
+        if owed and owed.exists():
+            owed.unlink()
+        return entry
     except LabError as exc:
+        if owed:
+            owed.write_text("a push at an anchor point failed; the next command retries\n", encoding="utf-8")
         print(f"claimset: WARNING the record is committed on its branch but not pushed: {exc.message}. "
-              f"It is pushed with the next command; `claimset lab anchor` retries now.", file=__import__("sys").stderr)
+              f"It is pushed with the next command; `claimset anchor` retries now.", file=__import__("sys").stderr)
         if exc.ask:
             print(f"claimset: ask: {exc.ask}", file=__import__("sys").stderr)
         return None
@@ -447,9 +473,10 @@ def setup(study, title=None, repository=None, remote="origin", adopt=False, by=N
             _save_record_config(lab, remote, branch)
         elif cfg.get("remote") is None and remote is not None and upgrade:
             _save_record_config(lab, remote, branch)        # from desk mode to a remote: anchored from now on
-            notes.append(f"{branch} is now pushed to {remote} after every command; what was recorded in desk mode "
+            notes.append(f"{branch} is now pushed to {remote} at each plan, move to confirmation, deciding run and "
+                         f"export; what was recorded in desk mode "
                          f"is anchored by the first push, not before")
-            save(lab, len(lab.read()), "claimset: anchor the study branch")
+            save(lab, len(lab.read()), "claimset: anchor the study branch", push_now=True)
         return lab, "attached already", notes
 
     tracked = git(["ls-files", "--", f"{FOLDER}/{study}"], cwd=top).stdout.strip()
@@ -479,7 +506,7 @@ def setup(study, title=None, repository=None, remote="origin", adopt=False, by=N
     lab = Lab.create(path / "lab", title, repository, study=study, continues=continues,
                      **({"clock": clock} if clock else {}))
     _save_record_config(lab, remote, branch)
-    save(lab, 0, f"claimset: study {study}")
+    save(lab, 0, f"claimset: study {study}", push_now=True)
     return lab, "created", notes
 
 
@@ -541,7 +568,7 @@ def _adopt(top, study, branch, path, remote, by, notes, clock, title=None, repos
         lab = Lab.create(path / "lab", title, repository, study=study, **({"clock": clock} if clock else {}))
         notes.append(f"began a lab record for {study}: what was done before it is not recorded")
     _save_record_config(lab, remote, branch)
-    save(lab, len(lab.read()) - 1, f"claimset: {study} moved to its own branch")
+    save(lab, len(lab.read()) - 1, f"claimset: {study} moved to its own branch", push_now=True)
     notes.append(f"removed {rel}/ from {code_branch} (staged): commit that with the .gitignore change")
     return lab, "adopted", notes
 

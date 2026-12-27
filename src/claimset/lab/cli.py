@@ -107,7 +107,7 @@ def _resolve_refs(args):
 
 def _auto_anchor(lab, event):
     """Anchor after a plan or a stage event (or after every event, if configured); warn instead of failing. A lab on its study
-    branch is committed and pushed after the command instead (see run())."""
+    branch is committed after the command, and pushed at its anchor points, instead (see run())."""
     cfg = _anchor.anchoring(lab)
     if not cfg or _record.config(lab):
         return
@@ -1425,10 +1425,14 @@ def cmd_verify(args):
 
 
 def _anchored(lab, events):
-    """Whether the newest event is covered by an anchor; True when the record is not set up to be anchored, or it
-    cannot be told."""
+    """Whether what must be anchored is: the newest plan or move to confirmation is covered by an anchor (§7.1;
+    the events between such points are committed, and pushed with the next one). True when the record is not set
+    up to be anchored, or it cannot be told."""
     try:
-        return not events or not _anchor.anchoring(lab) or _anchor.covered(lab, events[-1])
+        if not events or not _anchor.anchoring(lab):
+            return True
+        due = [e for e in events if e.get("type") in _record.ANCHOR_POINTS]
+        return not due or _anchor.covered(lab, due[-1])
     except LabError:
         return True
 
@@ -2178,10 +2182,10 @@ def run(func, args):
         if code == 0 and lab is not None and lab.exists() and len(lab.read()) > before:
             _print_next(lab, args)
         if lab is not None and lab.exists() and _record.config(lab):
-            entry = _record.save(lab, before)
+            entry = _record.save(lab, before, push_now=True if command in ("export", "anchor") else None)
             if entry:
                 print(f"claimset: pushed {entry['receipt']['branch']} at seq {entry['seq']} "
-                      f"({entry['receipt']['commit'][:12]})", file=sys.stderr)
+                      f"({entry['receipt']['commit'][:12]}): anchored", file=sys.stderr)
         return code
     except LabError as exc:
         _report(exc)

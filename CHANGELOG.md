@@ -49,6 +49,9 @@ One version number from here on: the format, the lab record, the revision specif
 - **One form for a person's word.** `--given-at` and `--channel` are gone (L22).
 - **`lab/tool.jsonl`** keeps one short line per refusal by a rule, warning shown and failed anchor, outside the
   hash chain; `claimset lab summary --tool` counts them. Each event names the release that wrote it.
+- **Pushes at anchor points.** The tool commits after every command and pushes the study branch when a study is
+  set up, a plan is recorded, a question moves to confirmation, before a deciding run and at export; a push that
+  fails is made with the next command, and `claimset anchor` pushes at any time.
 - **`claimset guard`, `protect`, `move` and `anchor`** are top-level commands; their names under `claimset lab`
   still work.
 
@@ -59,5 +62,4 @@ One version number from here on: the format, the lab record, the revision specif
 
 ### Agreed and not in this release
 
-Listed in `spec/NEXT.md` under *Later*: pushing only at the moments that must be anchored; requiring a planned
-test's atom and setup; one description of the record's state for both `next` and the refusals; RFC 3161 anchoring.
+Listed in `spec/NEXT.md` under *Later*: requiring a planned test's atom and setup; one description of the record's state for both `next` and the refusals; RFC 3161 anchoring.
