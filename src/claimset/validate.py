@@ -3244,8 +3244,19 @@ def check_artefact_v032(r, w, a, ref, by_id, coll):
         r.err("67", f"{w}.function", "only figures have a function")
     if "shows" in a:
         shows = a["shows"]
-        if a.get("function") != "data_plot":
-            r.err("67", f"{w}.shows", "only a data_plot shows observations")
+        if a.get("function") == "diagram":
+            # what a diagram shows is what it explains: definitions, claims and evidence of the claimset (§3.6)
+            if not isinstance(shows, list) or not shows:
+                r.err("67", f"{w}.shows", "a non-empty list of the definitions, claims and evidence the diagram shows")
+            else:
+                for x in shows:
+                    if not isinstance(x, str) or not any(by_id(x, k) is not None
+                                                         for k in ("definitions", "claims", "evidence")):
+                        r.err("67", f"{w}.shows", f"'{_h(x) if isinstance(x, str) else x}' is not a definition, a "
+                                                  f"claim or an evidence object of this claimset")
+        elif a.get("function") != "data_plot":
+            r.err("67", f"{w}.shows", "only a data_plot and a diagram say what they show: a data_plot its "
+                                      "observations, a diagram the definitions, claims and evidence it explains")
         elif not isinstance(shows, list) or not shows:
             r.err("67", f"{w}.shows", "a non-empty list of result, table or row references, or bulk data artefacts")
         else:
@@ -6524,7 +6535,8 @@ def validate_claim(r, c, cid, ids, by_id, ref, converted, author_models=frozense
             if art is not None and art.get("kind") == "figure" and art.get("function") == "diagram" \
                     and k != "demonstration":
                 r.err("67", f"{sw}.artefacts", f"{aid} is a diagram: it illustrates and is never evidence; cite the "
-                                               f"observations or the definition it shows")
+                                               f"observations, and let the diagram name what it explains in its "
+                                               f"`shows` (this claim, a definition)")
         if _h(k) in SUPPORT_PROFILE:
             e = ref("10", f"{sw}.evidence", s.get("evidence"), "evidence")
             if e is not None and e.get("profile") != SUPPORT_PROFILE[k]:

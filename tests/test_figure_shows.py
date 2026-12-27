@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from claimset import validate as V  # noqa: E402
 from claimset.migrate import migrate  # noqa: E402
+from claimset.render import render  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 FIGURE = {"id": "A3", "kind": "figure", "function": "data_plot", "uri": "https://example.org/repo/fig1.png",
@@ -80,6 +81,48 @@ class TestFigureShows(unittest.TestCase):
 class TestMigrate(unittest.TestCase):
     pass
 
+
+
+class TestDiagramShows(unittest.TestCase):
+    """Rule 67 (§3.6): a diagram's `shows` names the definitions, claims and evidence objects it explains. It is
+    still never evidence."""
+
+    def diagram(self, shows=None):
+        d = copy.deepcopy(EXAMPLE)
+        a = {"id": "A3", "availability": {"level": "public"}, "kind": "figure", "function": "diagram",
+             "description": "How method M forms a forecast.", "licence": "CC-BY-4.0"}
+        if shows is not None:
+            a["shows"] = shows
+        d["artefacts"].append(a)
+        return d
+
+    def test_a_diagram_names_what_it_explains(self):
+        did = EXAMPLE["definitions"][0]["id"]
+        cid = EXAMPLE["claims"][0]["id"]
+        eid = EXAMPLE["evidence"][0]["id"]
+        before = V.validate(self.diagram())
+        for shows in ([did], [did, cid, eid]):
+            rep = V.validate(self.diagram(shows))
+            self.assertEqual(rep.errors, [], shows)
+            self.assertEqual(rules(rep, "warnings"), rules(before, "warnings"))     # and no warning of a data plot
+        self.assertIn("A3 [figure, diagram] How method M forms a forecast.", render(self.diagram([did])))
+        self.assertIn(f"shows {did}", render(self.diagram([did])))                 # the reading view says it
+
+    def test_what_it_names_is_in_the_claimset(self):
+        for shows in (["D999"], [], "D1", ["E1.T1"], [EXAMPLE["definitions"][0]["id"], "B1"]):
+            rep = V.validate(self.diagram(shows))
+            self.assertEqual([e["where"] for e in rep.errors if e["rule"] == "67"], ["artefacts:A3.shows"], shows)
+
+    def test_only_a_data_plot_and_a_diagram_say_what_they_show(self):
+        d = self.diagram([EXAMPLE["definitions"][0]["id"]])
+        d["artefacts"][-1]["function"] = "specimen"
+        self.assertIn("67", rules(V.validate(d)))
+
+    def test_it_is_still_never_evidence(self):
+        d = self.diagram([EXAMPLE["claims"][-1]["id"]])
+        c = next(c for c in d["claims"] if any(isinstance(s, dict) and s.get("evidence") for s in c["support"]))
+        next(s for s in c["support"] if s.get("evidence"))["artefacts"] = ["A3"]
+        self.assertIn("67", rules(V.validate(d)))
 
 if __name__ == "__main__":
     unittest.main()

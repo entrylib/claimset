@@ -35,6 +35,8 @@ One version number from here on: the format, the lab record, the revision specif
   for a file of any version (`claimset.pages.FORMAT.planning_words`). A file published before v0.60 keeps the planning it was published with.
 - **`claimset.legacy.warnings(doc)`** gives the warnings release 0.51.4 gave a file of an earlier version, for a
   platform that scores a published entry by them. Warning 34 is removed.
+- **A diagram says what it shows.** A figure of function `diagram` may give `shows`: the definitions, claims and
+  evidence it explains, so that a page draws it beside them. It is still never evidence (rule 67).
 - **Numbers are cells of tables.** No result entry holds what a table can (rule 131); a single number is a table of
   one row. Result entries remain for excerpts, limits, ranges, values read off a figure and extension blocks.
 - **No `provenance`.** `study.corrections` is `study.departures`, with a third kind, `inferred`, for a field a
