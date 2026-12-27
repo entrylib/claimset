@@ -151,7 +151,7 @@ class TestAnchorCli(TestCli):
                                     "--design", "d", "--analysis", "a", "--framework", "deterministic",
                                     "--quantity", "q=q", "--supported", "q > 0", "--not-supported", "q < 0")
         self.assertEqual(code, 0, err)
-        self.assertIn("anchored seq 5", err)
+        self.assertIn("anchored seq 6", err)                 # after the term the plan's setup names (L49)
         code, out, _ = self.run_cli("lab", "verify", "--remote")
         self.assertEqual(code, 0, out)
 

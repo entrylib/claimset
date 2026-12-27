@@ -119,6 +119,7 @@ def steps(events, actor=None, anchored=True, drafts=None):
                             ", before any run informs it; or plan an estimate to report a value instead "
                             "(claimset lab plan --kind estimation)") + " (claimset-lab, path step 5)",
                         f'claimset lab hypothesis "<the statement>" --question {q["id"]} --draft {dname} '
+                        f'--subject <what it is about> --relation "<what it says of it>" --object <the outcome> '
                         + (('--basis literature|theory|supervisor|brief|review|other --basis-ref <where> '
                             + ('(or --basis exploration --prompted-by <the run or result that suggested it>) '
                                if ran else "")) if q.get("stage") else
@@ -144,8 +145,10 @@ def steps(events, actor=None, anchored=True, drafts=None):
     if loose:
         out.append((f"agree the design of the test of {', '.join(loose)} with the supervisor, one topic at a time "
                     f"(what is compared, the data, the measures, the test and its level, what counts as supported), "
-                    f"in a draft of its plan, with where each choice came from (claimset-lab, confirmation.md)",
+                    f"in a draft of its plan, with where each choice came from and its parts named as terms "
+                    f"(claimset-lab, confirmation.md)",
                     f'claimset lab plan --kind confirmatory --hypotheses {" ".join(loose)} --draft {dname} --design "…" '
+                    f'--studied TM… --cases TM… --lens TM… '
                     f'--analysis "…" --framework … --quantity NAME=… --supported "…" --not-supported "…" '
                     f'--choice "measure|…|supervisor" --requires-approval {by}'))
     for p in s["plans"]:                        # rehearsed before its deciding run (§5.7.2, *Rehearsals*)

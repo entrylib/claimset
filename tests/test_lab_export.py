@@ -213,7 +213,7 @@ class TestMapping(ExportCase):
         text = self.todo(self.out)
         for needle in ("study.licence", "study.contributions", "study.autonomy", "negative result", "guarantor",
                        "profile", "definitions: check the definitions", "as the code of the runs implements it",
-                       ".about: give the about", ".setup: give the setup"):
+                       ):
             self.assertIn(needle, text)
         self.assertNotIn("instruction", json.dumps(self.out["draft"]).lower())
 

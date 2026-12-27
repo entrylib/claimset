@@ -712,6 +712,8 @@ class TestLabAnswersAReview(RecordCase):
     """A comment's resolution test run as a planned test (lab record §5.7.7), and the response drawn from it."""
 
     def run_cli(self, *args):
+        from shapes import named
+        args = named(self, args)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(list(args))

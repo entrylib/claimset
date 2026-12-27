@@ -21,7 +21,7 @@ from claimset.validate import validate
 
 from test_lab_export import ExportCase
 from test_planned_estimates import VARIABLE, claim, errors, estimate_doc
-from shapes import old_shape
+from shapes import old_shape, studied  # noqa: E402
 
 GRID = """
 import json, os, sys
@@ -113,7 +113,8 @@ class TestTheLab(ExportCase):
         err = io.StringIO()
         with redirect_stderr(err):
             code = main(["lab", "plan", "--lab", str(self.lab.root), "--kind", "estimation", "--question", self.q,
-                         "--design", "d", "--analysis", "a", "--estimand", "share=share chosen", "--by", self.agent])
+                         "--design", "d", "--analysis", "a", "--estimand", "share=share chosen", "--by", self.agent,
+                         "--studied", studied(self.lab, self.agent)["studied"][0]])
         self.assertEqual(code, 0, err.getvalue())
         self.assertIn("estimand share names no conditions", err.getvalue())
         self.assertIn('"table": true', err.getvalue())

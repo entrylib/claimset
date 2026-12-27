@@ -387,7 +387,6 @@ class TestCliWarnings(TestCli):
         self.assertEqual((code, out), (0, "PL1"))
         self.assertIn("--new-data", err)
         self.assertIn("edge_band", err)
-        self.assertIn("no setup", err)
         self.run_cli("lab", "term", "X", "--kind", "method", "--definition", "Method X as run.", "--by", "AC2")
         code, out, err = self.plan("--new-data", "seeds 100-199", "--exclusion", "edge=within 1e-8 of 1",
                                    "--studied", "TM1", "--choice", "measure|mean difference|supervisor")

@@ -18,7 +18,7 @@ from claimset.lab import guard, record
 from claimset.lab.core import Lab, header_hash, verify
 
 from test_lab_protect import HAVE_GIT, git, make_repo
-from shapes import with_plans
+from shapes import with_plans, ATOM, PART, studied  # noqa: E402
 
 SCRIPT = "import json, os\njson.dump([{'quantity': 'q', 'value': 1.5}], open(os.environ['CLAIMSET_RESULTS'], 'w'))\n"
 
@@ -50,6 +50,8 @@ class StudyRepo(unittest.TestCase):
         self.tmp.cleanup()
 
     def cli(self, *args):
+        from shapes import named
+        args = named(self, args)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(list(args))
@@ -329,9 +331,9 @@ class TestAnchorPoints(StudyRepo):
     def planned(self):
         q = self.add("question", {"text": "Q?", "stage": "confirmation"})
         h = self.add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori",
-                                    "basis": {"kind": "brief"}})
+                                    "basis": {"kind": "brief"}, "about": dict(ATOM)})
         return q, h, {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                      "decision": DECISION}
+                      "decision": DECISION, "setup": {"studied": [self.add("term", dict(PART))]}}
 
     def test_setup_pushes_the_new_study(self):
         code, _, err = self.cli("setup", "--study", "beta", "--title", "B")
@@ -349,7 +351,7 @@ class TestAnchorPoints(StudyRepo):
         q, h, plan = self.planned()
         self.assertEqual(self.ids(), ["INIT", "AC1"])               # the question and the hypothesis wait
         pl = self.add("plan", plan)
-        self.assertEqual(self.ids(), ["INIT", "AC1", q, h, pl])
+        self.assertEqual(self.ids(), ["INIT", "AC1", q, h, plan["setup"]["studied"][0], pl])
         self.assertEqual(record.unpushed(self.lab), 0)
         self.assertTrue(anchor_mod.covered(self.lab, self.lab.read()[-1]))
         self.assertTrue(verify(self.lab, remote=True)["ok"], verify(self.lab, remote=True)["errors"])
@@ -552,9 +554,9 @@ class TestCleanCheckout(StudyRepo):
                                                                        "version": "1"}]}, human)
         q = add("question", {"text": "Q?", "stage": "confirmation"}, agent)
         h = add("hypothesis", {"statement": "X improves Y.", "question": q, "origin": "a_priori",
-                               "basis": {"kind": "brief"}}, agent)
+                               "basis": {"kind": "brief"}, "about": dict(ATOM)}, agent)
         pl = add("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                          "decision": DECISION}, agent)
+                          "decision": DECISION, "setup": {"studied": [add("term", dict(PART), agent)]}}, agent)
         self.script()
         before = len(lab.read())
         out = run_command(lab, agent, [sys.executable, "claimset-code/s.py"], plan=pl, echo=False, cwd=self.top)
@@ -712,9 +714,10 @@ class TestDeskMode(StudyRepo):
         before = len(lab.read())
         q = lab.append("question", {"text": "Q?", "stage": "confirmation"}, by="AC1")["id"]
         h = lab.append("hypothesis", {"statement": "X.", "question": q, "origin": "a_priori",
-                                      "basis": {"kind": "brief"}}, by="AC1")["id"]
+                                      "basis": {"kind": "brief"}, "about": dict(ATOM)}, by="AC1")["id"]
         pl = lab.append("plan", {"kind": "confirmatory", "hypotheses": [h], "design": "d", "analysis": "a",
-                                 "decision": {"framework": "qualitative", "supported": "s", "not_supported": "n"}},
+                                 "decision": {"framework": "qualitative", "supported": "s", "not_supported": "n"},
+                                 "setup": studied(lab, "AC1")},
                         by="AC1")["id"]
         record.save(lab, before)
         (self.top / "noop.py").write_text("pass\n")

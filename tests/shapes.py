@@ -160,3 +160,51 @@ def entries_allowed(validate):
         report.errors = [e for e in report.errors if e["rule"] != "131"]
         return report
     return checked
+
+
+# ----- what a planned test names (lab record rule L49) -----
+
+#: The atom the hypotheses of the lab tests have, unless a test gives its own.
+ATOM = {"subject": "X", "relation": "improves", "object": "Y"}
+ATOM_FLAGS = ("--subject", "X", "--relation", "improves", "--object", "Y")
+#: The term the plans of the lab tests name as what they study.
+PART = {"term": "X", "kind": "method", "definition": "The method studied."}
+ROLE_FLAGS = ("--studied", "--cases", "--procedure", "--lens", "--context")
+
+
+def studied(lab, by):
+    """A setup naming one term, recorded now: for a plan a test writes with `Lab.append`."""
+    return {"studied": [lab.append("term", dict(PART), by=by)["id"]]}
+
+
+def named(case, args):
+    """A lab command line with what a planned test must name, where the test did not give it: a hypothesis gets
+    the atom, and a plan that tests or estimates gets a setup of one term, recorded first by `claimset lab term`
+    and once for the test. Most command-line tests are of other rules, as with `LabCase.add`."""
+    import contextlib
+    import io
+    from claimset import cli
+    args = list(args)
+    words = args[1:] if args and args[0] == "lab" else args
+    if not words:
+        return args
+    if words[0] == "hypothesis" and "--subject" not in args:
+        return args + list(ATOM_FLAGS)
+    kind = args[args.index("--kind") + 1] if "--kind" in args and args.index("--kind") + 1 < len(args) else None
+    if words[0] != "plan" or kind not in ("confirmatory", "estimation") or any(f in args for f in ROLE_FLAGS):
+        return args
+    if getattr(case, "_part", None) is None:
+        term = ["lab", "term", PART["term"], "--kind", PART["kind"], "--definition", PART["definition"]]
+        for flag in ("--by", "--lab"):
+            if flag in args:
+                term += [flag, args[args.index(flag) + 1]]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                code = cli.main(term)
+            except SystemExit as e:
+                code = e.code
+        if code != 0:
+            return args
+        case._part = out.getvalue().strip()
+    return args + ["--studied", case._part]

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
+from shapes import ATOM, studied  # noqa: E402
 from claimset.lab import anchor as anchor_mod
 from claimset.lab.core import LabError, canonical, content_hash, header_hash, verify
 from claimset.lab.run import run_command
@@ -259,7 +260,7 @@ class TestAgentAnchoring(AgentCase):
 
     def agent_plan(self):
         return self.write(self.a, "plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "d",
-                                           "analysis": "a", "decision": DECISION})
+                                           "analysis": "a", "decision": DECISION, "setup": studied(self.lab, self.a)})
 
     def test_confirmatory_run_from_agent_plan(self):
         pl = self.agent_plan()
@@ -351,7 +352,8 @@ class TestMalformedAndForged(AgentCase):
         (self.lab.root / "anchors.jsonl").write_text('{"seq": null, "agents": {"AC2": "bad"}}\n"x"\n')
         anchor_mod.save_config(self.lab, {"anchor": {"service": "git_remote"}})
         self.plan_id = self.lab.append("plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "d",
-                                                "analysis": "a", "decision": DECISION}, by=self.human)["id"]
+                                                "analysis": "a", "decision": DECISION,
+                                                "setup": studied(self.lab, self.human)}, by=self.human)["id"]
         rules = [r for r, _, _ in self.errors(verify(self.lab, check_files=False))]
         self.assertIn("L14", rules)
 
@@ -382,7 +384,7 @@ class TestWorkingCopies(unittest.TestCase):
         self.ag = self.labA.append("actor", {"kind": "agent", "name": "A", "models": [
             {"provider": "p", "name": "n", "version": "1"}]}, by=self.hum)["id"]
         q = self.labA.append("question", {"text": "q", "stage": "confirmation"}, by=self.hum)["id"]
-        self.h = self.labA.append("hypothesis", {"statement": "s", "question": q, "origin": "a_priori",
+        self.h = self.labA.append("hypothesis", {"about": dict(ATOM), "statement": "s", "question": q, "origin": "a_priori",
                                                  "basis": {"kind": "brief"}},
                                   by=self.hum)["id"]
         anchor_mod.save_config(self.labA, {"anchor": {"service": "git_remote", "remote": "origin",
@@ -404,7 +406,8 @@ class TestWorkingCopies(unittest.TestCase):
         self.labA.append("note", {"text": "main moves on"}, by=self.hum)
         anchor_mod.anchor(self.labA)
         pl = self.labB.append("plan", {"kind": "confirmatory", "hypotheses": [self.h], "design": "d",
-                                       "analysis": "a", "decision": DECISION}, by=self.ag)
+                                       "analysis": "a", "decision": DECISION, "setup": studied(self.labB, self.ag)},
+                              by=self.ag)
         anchor_mod.ensure_covered(self.labB, pl, self.ag)          # B is behind on lab.jsonl: allowed
         rep = verify(self.labB, remote=True)
         self.assertTrue(rep["ok"], rep["errors"])

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 os.environ["CLAIMSET_SEARCH"] = "off"         # no automatic search of EntryLib reaches the network in tests
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from shapes import studied  # noqa: E402
 from claimset.lab.core import Lab, LabError, verify  # noqa: E402
 from claimset.lab.export import export  # noqa: E402
 from claimset.lab.run import run_command  # noqa: E402
@@ -328,7 +329,8 @@ class TestReadingView(Case):
     def test_the_trail_of_a_planned_estimate(self):
         estimands = {"d": {"variable": "mean difference"}}
         q = self.lab.append("question", {"text": "How large is it?", "stage": "confirmation"}, by=self.agent)["id"]
-        body = {"kind": "estimation", "question": q, "design": "d", "analysis": "a", "estimands": estimands}
+        body = {"kind": "estimation", "question": q, "design": "d", "analysis": "a", "estimands": estimands,
+                "setup": studied(self.lab, self.agent)}
         first = self.lab.append("plan", body, by=self.agent)["id"]
         pl = self.lab.append("plan", {**body, "design": "d, worded better"}, by=self.agent, supersedes=first)["id"]
         self.lab.append("hypothesis", {"statement": "Unrelated.", "question": self.q, "origin": "a_priori"},

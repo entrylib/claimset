@@ -131,6 +131,64 @@ class TestKindOfWork(unittest.TestCase):
         self.assertIn("Q1 [data, exploration, unconfirmed]", summary.render(s))
 
 
+class TestPlannedTestNamesWhatItTests(unittest.TestCase):
+    """L49: a confirmatory or estimation plan names its setup, and each hypothesis it names has an atom."""
+
+    RULE = {"framework": "deterministic", "quantities": {"d": {"variable": "mean difference"}},
+            "supported": "d > 0", "not_supported": "d <= 0"}
+    PROOF = {"framework": "formal", "supported": "the proof is checked", "not_supported": "a step fails"}
+    ATOM = {"subject": "X", "relation": "improves", "object": "Y"}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lab = Lab.create(Path(self.tmp.name) / "lab", "Study")
+        self.agent = self.lab.append("actor", {"kind": "agent", "name": "A", "models": [
+            {"provider": "P", "name": "M", "version": "1"}]}, by="AC1")["id"]
+        self.q = self.lab.append("question", {"text": "Does X help?", "stage": "confirmation"}, by=self.agent)["id"]
+        self.term = self.lab.append("term", {"term": "X", "kind": "method", "definition": "The method."},
+                                    by=self.agent)["id"]
+
+    def hyp(self, **body):
+        return self.lab.append("hypothesis", dict({"statement": "X improves Y.", "question": self.q,
+                                                   "origin": "a_priori", "basis": {"kind": "brief"}}, **body),
+                               by=self.agent)["id"]
+
+    def plan(self, **body):
+        return self.lab.append("plan", dict({"design": "d", "analysis": "a"}, **body), by=self.agent)["id"]
+
+    def refused(self, **body):
+        with self.assertRaises(LabError) as cm:
+            self.plan(**body)
+        self.assertEqual(cm.exception.rule, "L49", cm.exception.message)
+        return cm.exception.message
+
+    def test_a_test_with_its_setup_and_atom_is_planned(self):
+        h = self.hyp(about=self.ATOM)
+        self.plan(kind="confirmatory", hypotheses=[h], decision=self.RULE, setup={"studied": [self.term]})
+
+    def test_a_test_without_a_setup_is_refused(self):
+        h = self.hyp(about=self.ATOM)
+        self.assertIn("names its setup", self.refused(kind="confirmatory", hypotheses=[h], decision=self.RULE))
+
+    def test_a_test_of_a_hypothesis_without_an_atom_is_refused(self):
+        h = self.hyp()
+        message = self.refused(kind="confirmatory", hypotheses=[h], decision=self.RULE,
+                               setup={"studied": [self.term]})
+        self.assertIn(f"{h} has no atom", message)
+
+    def test_an_estimate_names_its_setup(self):
+        body = {"kind": "estimation", "question": self.q, "estimands": {"d": {"variable": "mean difference"}}}
+        self.assertIn("names its setup", self.refused(**body))
+        self.plan(**body, setup={"studied": [self.term]})
+
+    def test_a_plan_decided_by_proof_names_neither(self):
+        self.plan(kind="confirmatory", hypotheses=[self.hyp(statement="The bound holds.")], decision=self.PROOF)
+
+    def test_an_exploratory_plan_names_neither(self):
+        self.plan(kind="exploratory")
+
+
 class TestRecordTools(unittest.TestCase):
     """§10.1: the tools that keep the record's storage are top-level commands, and keep their names under
     `claimset lab`, which hooks installed earlier call."""

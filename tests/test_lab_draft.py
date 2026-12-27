@@ -24,7 +24,7 @@ from claimset.validate import validate as _validate
 
 from test_lab import LabCase, TestCli
 from test_lab_export import ExportCase, validate
-from shapes import with_plans
+from shapes import with_plans, ATOM  # noqa: E402
 
 DECISION = {"framework": "deterministic", "quantities": {"q": {"variable": "q"}},
             "supported": "q > 0", "not_supported": "q < 0"}
@@ -36,6 +36,10 @@ class TestDrafts(LabCase):
     def draft(self, etype, body, supersedes=None, name="plan"):
         if etype == "hypothesis" and "basis" not in body:          # its question is in confirmation (LabCase.add)
             body = {**body, "basis": {"kind": "brief"}}
+        if etype == "hypothesis" and "about" not in body:          # a planned test names what it tests (L49)
+            body = {**body, "about": dict(ATOM)}
+        if etype == "plan" and body.get("kind") == "confirmatory" and "setup" not in body:
+            body = {**body, "setup": {"studied": [self.part()]}}
         return _draft.add(self.lab, name, etype, body, self.agent, supersedes)[0]["id"]
 
     def drafted(self, name="plan"):

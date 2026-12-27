@@ -15,6 +15,7 @@ from claimset import cli
 from claimset.lab import core
 from claimset.lab.core import GENESIS_PREV, Lab, LabError, header_hash, verify
 from claimset.lab.summary import build
+from shapes import ATOM, PART  # noqa: E402
 
 
 def run_body(**extra):
@@ -52,12 +53,26 @@ class LabCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def part(self):
+        """The term the plans of a test name as what they study, recorded with the first plan that needs one."""
+        if getattr(self, "_part", None) is None:
+            self._part = self.lab.append("term", dict(PART), by=self.agent)["id"]
+        return self._part
+
     def add(self, etype, body, by=None, supersedes=None):
         """Write an event as the tool does: in the record's forms, declaring the extensions it needs. In a record
         begun under lab record v0.25 or later, a question is recorded in confirmation and a hypothesis rests on the
         brief (or, suggested by the exploration, on it), unless the test gives `stage` or `basis` (None: none):
-        most tests are of planned tests (§5.3, §5.4)."""
-        from claimset.lab.core import record_forms
+        most tests are of planned tests (§5.3, §5.4). In a record of the current version a hypothesis has an atom
+        and a plan that tests or estimates a setup, unless the test gives `about` or `setup` (None: none): a
+        planned test names what it tests (L49)."""
+        from claimset.lab.core import PLANNED_KINDS, record_forms
+        if self.lab.state().current:
+            body = dict(body)
+            if etype == "hypothesis" and "about" not in body:
+                body["about"] = dict(ATOM)
+            if etype == "plan" and body.get("kind") in PLANNED_KINDS and "setup" not in body:
+                body["setup"] = {"studied": [self.part()]}
         if self.lab.state().v025:
             from claimset.lab.core import question_stage
             body = dict(body)
@@ -78,6 +93,13 @@ class LabCase(unittest.TestCase):
         return self.add("hypothesis", body)
 
     def assertRefused(self, rule, etype, body, by=None, supersedes=None):
+        from claimset.lab.core import PLANNED_KINDS
+        if rule != "L49" and self.lab.state().current:      # as `add` does: the rule tested is another
+            body = dict(body)
+            if etype == "hypothesis" and "about" not in body:
+                body["about"] = dict(ATOM)
+            if etype == "plan" and body.get("kind") in PLANNED_KINDS and "setup" not in body:
+                body["setup"] = {"studied": [self.part()]}
         with self.assertRaises(LabError) as cm:
             self.lab.append(etype, body, by=by or self.agent, supersedes=supersedes)
         self.assertEqual(cm.exception.rule, rule, msg=cm.exception.message)
@@ -384,6 +406,8 @@ class TestCli(unittest.TestCase):
 
     def run_cli(self, *args):
         """(exit code, stdout, stderr without the next-step hint); the hint is kept in self.hint."""
+        from shapes import named
+        args = named(self, args)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(list(args))

@@ -1873,11 +1873,7 @@ def plan_warnings(state, body):
         if mine:
             out.append(f"chosen by you alone, not yet agreed: {', '.join(map(str, mine))}. Ask the supervisor about "
                        f"each before the plan is approved, and record their answer as the source (supervisor)")
-    if body.get("kind") in PLANNED_KINDS and not body.get("setup"):
-        out.append("no setup: name the parts of the test as terms by role (--studied, --cases, --procedure, --lens, "
-                   "--context), so that the claim's evidence carries them and a later change of measure or "
-                   "comparator shows")
-    elif body.get("setup"):
+    if body.get("setup"):
         planned = setup_terms(state, body["setup"])
         for h in hyps:
             hv = state.latest(h)
@@ -2511,6 +2507,8 @@ def check_plan(state, body, by, eid):
     if kind == "confirmatory":
         if not hyps:
             raise LabError("schema", "plan: a confirmatory plan names the hypotheses it tests")
+    check_plan_names_what_it_tests(state, body, kind, hyps)
+    if kind == "confirmatory":
         if state.strict:
             if body.get("decision") is None:
                 raise LabError("L15", "plan: a confirmatory plan needs a decision rule (--framework, its parameters, "
@@ -2598,6 +2596,27 @@ def check_plan(state, body, by, eid):
         for d in holdout:
             if not isinstance(d, dict) or not d.get("path") or not HASH_RE.match(str(d.get("hash", ""))):
                 raise LabError("schema", "plan: each holdout entry needs a path and a sha256 hash")
+
+
+def check_plan_names_what_it_tests(state, body, kind, hyps):
+    """Rule L49: a confirmatory or estimation plan names its setup, and each hypothesis it tests has an atom with
+    a subject, so that a later change of what is studied, measured or compared is seen. A plan decided by proof
+    alone is exempt: a proof studies no cases and takes no measures."""
+    if not state.current or kind not in PLANNED_KINDS or decided_by_proof(state, body, hyps):
+        return
+    if not body.get("setup"):
+        raise LabError("L49", "plan: a plan that tests or estimates names its setup, the parts of the test as terms "
+                              "by role (--studied, --cases, --procedure, --lens, --context): record each part with "
+                              "`claimset lab term`, then name it here")
+    for h in hyps:
+        hv = state.latest(h)
+        if hv is None or is_withheld(hv):
+            continue
+        about = hv["body"].get("about")
+        if not isinstance(about, dict) or not about.get("subject"):
+            raise LabError("L49", f"plan: {h} has no atom, so the plan cannot say what it tests: revise it with what "
+                                  f"it is about (`claimset lab hypothesis --revises {h} --subject … --object …`), "
+                                  f"then plan the test")
 
 
 def decided_by_proof(state, body, hyps):
