@@ -17,7 +17,7 @@ The claimset core holds what research in every field shares: claims, their evide
 
 - **In a lab record:** nothing to declare by hand. The tool declares an extension the first time a command needs it (recording a code declares `qualitative`; recording a search declares `review`), and export carries its blocks into the claimset. `claimset lab extension NAME` declares one explicitly.
 - **Checking:** `claimset validate` checks every block by its extension's rules (`qualitative.1`, `review.3`, …), as it checks the core.
-- **If you work with an AI agent,** it reads the extension's specification from its skills (`references/extensions/`) and writes the blocks; you check what they say.
+- **If you work with an AI agent,** it reads the extension's specification with `claimset spec --extension NAME` and writes the blocks; you check what they say.
 
 ## The extensions
 

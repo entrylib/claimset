@@ -81,8 +81,8 @@ jobs:
           /tmp/try/bin/claimset spec > /dev/null
           /tmp/try/bin/claimset skill install --dir skills
           /tmp/try/bin/claimset skill check --dir skills
-          test -f skills/claimset-submit/references/extensions/README.md
-          python skills/claimset-lab/scripts/claimset --version
+          test -f skills/claimset-lab/exploring.md
+          test -z "$(find skills -type f ! -name '*.md')"
           /tmp/try/bin/claimset init --dir project --agent all --guard > /dev/null
           test -f project/AGENTS.md
           /tmp/try/bin/claimset submit --help > /dev/null

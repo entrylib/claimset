@@ -10,6 +10,6 @@ This project keeps its research in Claimset lab records and publishes it as clai
 | `{skills}/claimset-revise/SKILL.md` | answering the unresolved review comments of a published entry (a revision; any other new version is a correction: claimset-submit) |
 | `{skills}/claimset-review/SKILL.md` | reviewing a claimset as the platform does |
 
-- Start a session with `claimset studies` and carry on inside the study's record. Without the `claimset` command, run the copy bundled with the skills: `python3 {skills}/claimset-lab/scripts/claimset studies`.
+- Start a session with `claimset studies` and carry on inside the study's record. Without the `claimset` command, install the package (`pip install claimset`): the skills bundle no copy of it.
 
 {rules}
