@@ -1,8 +1,8 @@
-# Claimset — Reviews, responses and revisions, v0.60
+# Claimset — Reviews, responses and revisions, v0.61
 
-Status: working draft · Companion to the claimset specification (`spec/claimset-v0.60.md`) and the lab record specification (`spec/lab-record-v0.60.md`), version 0.60
+Status: working draft · Companion to the claimset specification (`spec/claimset-v0.61.md`) and the lab record specification (`spec/lab-record-v0.61.md`), version 0.61
 
-This document describes version 0.60 only. What changed between versions is in `CHANGELOG.md`.
+This document describes version 0.61 only. What changed between versions is in `CHANGELOG.md`.
 
 ## 1. Principles
 

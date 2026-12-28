@@ -24,11 +24,11 @@ COPIES = {
     # prints the specification it checks against (`claimset spec`) and installs skills that match it (`claimset
     # skill install`). A skill is its texts alone: it uses the installed package, and bundles no copy of it.
     "package-data": [
-        ("spec/claimset-v0.60.md", "src/claimset/data/spec/claimset-v0.60.md"),
-        ("spec/reading-view-v0.60.md", "src/claimset/data/spec/reading-view-v0.60.md"),
-        ("spec/packaging-v0.60.md", "src/claimset/data/spec/packaging-v0.60.md"),
-        ("spec/lab-record-v0.60.md", "src/claimset/data/spec/lab-record-v0.60.md"),
-        ("spec/claimset-revision-v0.60.md", "src/claimset/data/spec/claimset-revision-v0.60.md"),
+        ("spec/claimset-v0.61.md", "src/claimset/data/spec/claimset-v0.61.md"),
+        ("spec/reading-view-v0.61.md", "src/claimset/data/spec/reading-view-v0.61.md"),
+        ("spec/packaging-v0.61.md", "src/claimset/data/spec/packaging-v0.61.md"),
+        ("spec/lab-record-v0.61.md", "src/claimset/data/spec/lab-record-v0.61.md"),
+        ("spec/claimset-revision-v0.61.md", "src/claimset/data/spec/claimset-revision-v0.61.md"),
         ("spec/extensions/README.md", "src/claimset/data/spec/extensions/README.md"),
         ("spec/extensions/linguistics-v0.1.md", "src/claimset/data/spec/extensions/linguistics-v0.1.md"),
         ("spec/extensions/qualitative-v0.1.md", "src/claimset/data/spec/extensions/qualitative-v0.1.md"),

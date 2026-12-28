@@ -33,12 +33,13 @@ class TestOneVersion(unittest.TestCase):
     def test_a_record_begun_under_the_baseline_is_continued_by_a_later_tool(self):
         # the first version after the baseline: a study begun under v0.60 is carried on, by the rules of v0.60
         from unittest import mock
-        begun = Lab.create(Path(self.tmp.name) / "begun", "Begun")
-        with mock.patch.object(core, "LAB_SPEC_VERSION", "0.61"):
-            later = Lab(begun.root)
-            later.append("actor", {"kind": "human", "name": "A. Researcher"}, by="AC1")
-            self.assertTrue(later.state().current)
-            self.assertEqual(later.read()[0]["body"]["lab_spec_version"], "0.60")
+        with mock.patch.object(core, "LAB_SPEC_VERSION", "0.60"):
+            begun = Lab.create(Path(self.tmp.name) / "begun", "Begun")
+        later = Lab(begun.root)                                 # as the tool of a later version opens it
+        later.append("actor", {"kind": "human", "name": "A. Researcher"}, by="AC1")
+        self.assertTrue(later.state().current)
+        self.assertEqual(later.read()[0]["body"]["lab_spec_version"], "0.60")
+        self.assertGreater(core.version_tuple(LAB_SPEC_VERSION), (0, 60))
 
     def test_L29_a_record_of_an_earlier_version_is_read_and_not_written(self):
         old = Lab.create(Path(self.tmp.name) / "old", "Old", lab_spec_version="0.27")
@@ -189,7 +190,10 @@ class TestPlannedTestNamesWhatItTests(unittest.TestCase):
         self.assertIn("names its setup", self.refused(**body))
         self.plan(**body, setup={"studied": [self.term]})
 
-    def test_a_plan_decided_by_proof_names_neither(self):
+    def test_a_plan_decided_by_proof_names_neither_in_a_record_of_v060(self):
+        from unittest import mock
+        with mock.patch.object(core, "LAB_SPEC_VERSION", "0.60"):
+            self.setUp()                                        # the same record, begun under the baseline
         self.plan(kind="confirmatory", hypotheses=[self.hyp(statement="The bound holds.")], decision=self.PROOF)
 
     def test_an_exploratory_plan_names_neither(self):

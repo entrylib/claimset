@@ -156,6 +156,12 @@ CLAIMSET_EVENT_VERSION = (0, 24)
 #: The first version whose questions have a stage, moved by `stage` events, and whose hypotheses give their basis
 #: (§5.3, §5.4, §5.23, L38-L41).
 STAGES_VERSION = (0, 25)
+#: From v0.61 a proof is recorded on the status that decides the hypothesis, and no plan has a formal rule (L50).
+PROOF_VERSION = (0, 61)
+#: The fields of a status's `proof` (§5.5): those of the claimset's formal evidence, and the captured original.
+PROOF_FIELDS = ("foundation", "steps", "proof_artefact", "checker", "source")
+#: What a proof step's `by` may name beside earlier steps: the events that become objects of the claimset.
+STEP_RESTS_ON = ("assumption", "term", "hypothesis", "source")
 #: Lab record v0.26: a hypothesis whose result was obtained before the record (`basis.obtained`) is tested only by
 #: a re-derivation or on new data (L44).
 OBTAINED_VERSION = (0, 26)
@@ -1558,7 +1564,13 @@ def check_status(state, body, by, eid):
         raise LabError("L7", "status: a rationale is required for every status change")
     evidence = body.get("evidence") or []
     _refs(state, evidence, "status", "evidence")
-    if to in ("supported", "not_supported", "inconclusive") and not evidence:
+    proved = body.get("proof") is not None
+    if proved:
+        check_proof(state, body, target, to)
+        _check_behalf(state, body, by, "status")
+    elif body.get("on_behalf_of") is not None or body.get("words") is not None:
+        raise LabError("schema", "status: on_behalf_of and words say whose proof a status records (--proof)")
+    if to in ("supported", "not_supported", "inconclusive") and not evidence and not proved:
         raise LabError("L7", f"status: '{to}' requires evidence (run, result or other event IDs)")
     if to == "revised":
         _ref(state, _req(body, "revised_to", "status"), "status", "revised_to", {"hypothesis"})
@@ -1568,7 +1580,7 @@ def check_status(state, body, by, eid):
         _ref(state, body["plan"], "status", "plan", {"plan"})
     if state.strict:
         _check_verdict(state, body, target, to, evidence)
-    if to == "supported":
+    if to == "supported" and not proved:        # a proof does not rest on the examples that suggested the statement
         hyp = state.latest(target)
         prompted = set(hyp["body"].get("prompted_by") or []) if not is_withheld(hyp) else set()
         prompted_runs = {p for p in prompted if state.type_of(p) == "run"}
@@ -1580,6 +1592,85 @@ def check_status(state, body, by, eid):
             if ev and result_run(ev) in prompted_runs:
                 raise LabError("L6", f"status: {e} comes from run {result_run(ev)}, which suggested "
                                      f"hypothesis {target}; confirm it with a new run", ask=ASK_L6)
+
+
+def check_proof(state, body, target, to):
+    """Rule L50: a status that decides its hypothesis by a proof (§5.5, *Proofs*). The proof has the form of the
+    claimset's formal evidence (claimset §3.5): a foundation, and steps or a machine-checkable artefact."""
+    proof = body["proof"]
+    if state.spec_version is not None and state.spec_version < PROOF_VERSION:
+        raise LabError("schema", "status: `proof` is from lab record v0.61; this record was begun under an earlier "
+                                 "version, where a proof is a plan whose rule has framework formal")
+    if not isinstance(proof, dict):
+        raise LabError("schema", "status: 'proof' must be an object {foundation, steps} or {foundation, "
+                                 "proof_artefact, checker}")
+    extra = sorted(set(proof) - set(PROOF_FIELDS))
+    if extra:
+        raise LabError("schema", f"status: proof has no field {', '.join(extra)}; its fields are "
+                                 f"{', '.join(PROOF_FIELDS)}")
+    if to not in ("supported", "not_supported"):
+        raise LabError("L50", f"status: a proof decides its hypothesis: supported (proved) or not_supported "
+                              f"(refuted), not '{to}'")
+    if body.get("plan") is not None:
+        raise LabError("L50", "status: a status with a proof names no plan: a proof is not a planned test")
+    voids = void_decisions(state)
+    planned = sorted(r for r in state.committed_plans(target) if r not in voids)
+    if planned:
+        raise LabError("L50", f"status: {target} is tested by {', '.join(planned)}, so that plan's verdict decides "
+                              f"it; a proof decides a hypothesis that no plan names")
+    if not isinstance(proof.get("foundation"), str) or not proof["foundation"].strip():
+        raise LabError("L50", "status: a proof names its foundation, the standard system it works in (ZFC, "
+                              "Kolmogorov probability axioms, Lean 4 / dependent type theory)")
+    steps, artefact = proof.get("steps"), proof.get("proof_artefact")
+    if not steps and not artefact:
+        raise LabError("L50", "status: a proof gives its steps, or a machine-checkable proof (proof_artefact, with "
+                              "its checker)")
+    if steps is not None:
+        if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
+            raise LabError("schema", "status: proof.steps must be a list of {id, statement, by, rule}")
+        seen = set()
+        for i, s in enumerate(steps, 1):
+            missing = [f for f in ("id", "statement", "by", "rule") if not s.get(f) and not (f == "by" and f in s)]
+            if missing or not all(isinstance(s.get(f), str) for f in ("id", "statement", "rule")) \
+                    or not isinstance(s.get("by"), list):
+                raise LabError("L50", f"status: proof step {i} needs an id, a statement, a rule and `by`, the list "
+                                      f"of what it rests on" + (f" (missing: {', '.join(missing)})" if missing else ""))
+            if s["id"] in seen:
+                raise LabError("L50", f"status: two proof steps are called '{s['id']}'")
+            for b in s["by"]:
+                if isinstance(b, str) and b in seen:
+                    continue
+                e = state.get(b) if isinstance(b, str) else None
+                if e is None or e["type"] not in STEP_RESTS_ON:
+                    raise LabError("L50", f"status: proof step '{s['id']}' rests on '{b}', which is neither an "
+                                          f"earlier step nor an assumption, term, hypothesis or captured source of "
+                                          f"the record")
+            seen.add(s["id"])
+    if artefact is not None:
+        a = state.latest(_ref(state, artefact, "status", "proof.proof_artefact", {"artefact"}))
+        if not is_withheld(a) and a["body"].get("kind") != "proof":
+            raise LabError("L50", f"status: proof_artefact {artefact} is an artefact of kind "
+                                  f"'{a['body'].get('kind')}'; a machine-checkable proof is of kind proof")
+        if not isinstance(proof.get("checker"), str) or not proof["checker"].strip():
+            raise LabError("L50", "status: a machine-checkable proof names its checker (the proof assistant and its "
+                                  "version)")
+    if proof.get("source") is not None:
+        _ref(state, proof["source"], "status", "proof.source", {"source"})
+
+
+def check_no_formal_plan(state, body, hyps):
+    """Rule L50, the plan's part: in a record begun under v0.61 or later no plan decides by a rule of framework
+    `formal`; a proof is recorded on the status that decides the hypothesis."""
+    d = body.get("decision")
+    if state.spec_version is None or state.spec_version < PROOF_VERSION or not isinstance(d, dict):
+        return
+    frameworks = {d.get("framework")} | {_decision.effective(d, h, state.same_hypothesis).get("framework")
+                                         for h in hyps or [] if isinstance(h, str)}
+    if "formal" in frameworks:
+        raise LabError("L50", "plan: a proof is not a planned test. State the result (`claimset lab hypothesis`), "
+                              "and record its proof on the status that decides it: `claimset lab status H… "
+                              "supported --proof proof.json --why \"…\"`; then have it checked (`claimset lab "
+                              "check`)")
 
 
 def run_gaps(state, plan_id, version=None):
@@ -2393,29 +2484,32 @@ def check_check(state, body, by, eid):
         raise LabError("schema", "check: a disputed check needs notes saying what failed")
     checker = _check_behalf(state, body, by)
     authors = {state.get(x)["by"] for x in _chain(state, target)}
+    # a proof a person made, recorded by an agent on their behalf, is theirs (§5.5, *Proofs*)
+    authors |= {state.get(x)["body"].get("on_behalf_of") for x in _chain(state, target)
+                if state.get(x)["type"] == "status" and not is_withheld(state.get(x))} - {None}
     if checker in authors:
         raise LabError("L9", f"check: {checker} wrote {target} and cannot check it; use an independent actor")
 
 
-def _check_behalf(state, body, by):
+def _check_behalf(state, body, by, what="check"):
     """Rule L33: a person's check written by an agent on their behalf names the person and gives their words. Returns
     the checking actor: the person, or the writer."""
     behalf = body.get("on_behalf_of")
     if behalf is None:
         if body.get("words") is not None:
-            raise LabError("L33", "check: words are a person's reply, recorded with --on-behalf-of (their actor ID)")
+            raise LabError("L33", f"{what}: words are a person's reply, recorded with --on-behalf-of (their actor ID)")
         return by
     actor = state.latest(by)
     if actor is None or is_withheld(actor) or actor["body"].get("kind") != "agent":
-        raise LabError("L33", "check: a person checking writes as themselves; on_behalf_of is for an agent recording "
+        raise LabError("L33", f"{what}: a person checking writes as themselves; on_behalf_of is for an agent recording "
                               "a person's check")
-    _ref(state, behalf, "check", "on_behalf_of", {"actor"})
+    _ref(state, behalf, what, "on_behalf_of", {"actor"})
     h = state.latest(behalf)
     if not is_withheld(h) and h["body"].get("kind") != "human":
-        raise LabError("L33", f"check: {behalf} is not a human actor; on_behalf_of records a person's check")
+        raise LabError("L33", f"{what}: {behalf} is not a human actor; on_behalf_of records a person's word")
     if not isinstance(body.get("words"), str) or not body["words"].strip():
-        raise LabError("L33", "check: give the person's words, as they gave them (--words)")
-    _check_given(body, "check", state)
+        raise LabError("L33", f"{what}: give the person's words, as they gave them (--words)")
+    _check_given(body, what, state)
     return behalf
 
 
@@ -2651,6 +2745,7 @@ def check_plan_names_what_it_tests(state, body, kind, hyps):
     """Rule L49, the plan's part: a confirmatory or estimation plan names its setup, so that a later change of what
     is studied, measured or compared is seen. A plan decided by proof alone is exempt: a proof studies no cases and
     takes no measures. (That each hypothesis it names has its atom is a matter of the record: `plan_gaps`.)"""
+    check_no_formal_plan(state, body, hyps)
     if not state.current or kind not in PLANNED_KINDS or decided_by_proof(state, body, hyps):
         return
     if not body.get("setup"):

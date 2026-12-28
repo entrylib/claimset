@@ -24,6 +24,19 @@ CLAIM = "entrylib:2026.000042@v1#C3"
 WORDS = {"name": "MAPE's target", "statement": "MAPE rewards the forecast that minimises its expected score."}
 SAID = "Yes: those proofs are published in the new study; cite them there."
 
+def setUpModule():
+    """These tests record proofs as plans whose rule is formal, as a record begun under v0.60 does (L50)."""
+    from claimset.lab import core as _core
+    global _TOOL_VERSION
+    _TOOL_VERSION = _core.LAB_SPEC_VERSION
+    _core.LAB_SPEC_VERSION = "0.60"
+
+
+def tearDownModule():
+    from claimset.lab import core as _core
+    _core.LAB_SPEC_VERSION = _TOOL_VERSION
+
+
 
 class MovedCase(StageCase):
     def run_cli(self, *args):

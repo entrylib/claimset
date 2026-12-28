@@ -5,11 +5,11 @@ A claimset says what it holds of the study in `study` and of its publication in 
 `entry_of(doc)` read them, also in a file of an earlier version, and `ENTRY_FIELDS` names the entry's fields (spec
 §3.1). Files written before v0.60 are read by `claimset.legacy`."""
 
-__version__ = "0.60.1"
+__version__ = "0.61.0"
 
 #: The version of the specifications this package implements: the claimset format, the lab record and the revision
 #: specification have one version number, the first two parts of the package's (v0.60).
-SPEC_VERSION = "0.60"
+SPEC_VERSION = "0.61"
 
 #: Version of the lab record specification this package implements: the same.
 LAB_SPEC_VERSION = SPEC_VERSION

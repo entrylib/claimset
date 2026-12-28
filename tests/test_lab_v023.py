@@ -34,6 +34,19 @@ MODEL = [{"provider": "P", "name": "M", "version": "1"}]
 DECISION = {"framework": "formal", "parameters": {"checker": "independent"}, "supported": "proof checked",
             "not_supported": "counterexample"}
 
+def setUpModule():
+    """These tests record proofs as plans whose rule is formal, as a record begun under v0.60 does (L50)."""
+    from claimset.lab import core as _core
+    global _TOOL_VERSION
+    _TOOL_VERSION = _core.LAB_SPEC_VERSION
+    _core.LAB_SPEC_VERSION = "0.60"
+
+
+def tearDownModule():
+    from claimset.lab import core as _core
+    _core.LAB_SPEC_VERSION = _TOOL_VERSION
+
+
 
 class Case(unittest.TestCase):
     version = None

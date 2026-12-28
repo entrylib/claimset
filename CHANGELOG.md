@@ -4,6 +4,24 @@ What changed between versions of the Claimset format, the lab record, the revisi
 and why. The specifications describe their current version only (`spec/`); the last ones before v0.60 are in
 `spec/archive/`, and earlier ones in the repository's history.
 
+## 0.61.0
+
+The lab record changes; the claimset format does not. A file of v0.60 is valid as it is, and a study begun under
+v0.60 is carried on by this release under the rules it began with.
+
+- **A proof is stated, recorded and checked, without a plan** (lab record §5.5, *Proofs*; rule L50; issue #203).
+  The status that decides a hypothesis by deduction carries the proof: its foundation and its steps, or a
+  machine-checkable proof with its checker (`claimset lab status H3 supported --proof proof.json`). No plan, stage
+  or decision rule: nothing in a proof is chosen after seeing data. Export makes the claim formal, with the proof as
+  its evidence and the checks of the hypothesis; until now a formal claim's steps were written by hand after export.
+- **A derivation made outside the record** is brought in with the same command: its steps name the captured
+  original they restate (`--source`), a person's derivation is recorded as theirs (`--on-behalf-of`), and the first
+  check compares the two.
+- **`claimset lab next` asks for a check of an unchecked proof.**
+- **No formal plans in a record begun under v0.61.** A plan whose rule has framework `formal` is refused there,
+  and L39 and L49 need no exemption. A record begun under v0.60 keeps its formal plans, and every record that holds
+  them is read and exported as before.
+
 ## 0.60.1
 
 - **Fix: every version from the baseline is accepted.** The validator refused any file whose `schema_version` was

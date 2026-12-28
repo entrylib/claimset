@@ -19,6 +19,19 @@ from test_lab_stages import FORMAL, StageCase
 DOI = "10.1016/j.ijforecast.2006.03.001"
 PRIOR = {"kind": "literature", "ref": DOI, "obtained": True}
 
+def setUpModule():
+    """These tests record proofs as plans whose rule is formal, as a record begun under v0.60 does (L50)."""
+    from claimset.lab import core as _core
+    global _TOOL_VERSION
+    _TOOL_VERSION = _core.LAB_SPEC_VERSION
+    _core.LAB_SPEC_VERSION = "0.60"
+
+
+def tearDownModule():
+    from claimset.lab import core as _core
+    _core.LAB_SPEC_VERSION = _TOOL_VERSION
+
+
 
 class TestBasisObtained(StageCase):
     def test_a_result_obtained_before_says_where(self):

@@ -1,6 +1,6 @@
-# Claimset — Files and packages, v0.60
+# Claimset — Files and packages, v0.61
 
-Status: working draft · Part of the Claimset specification (`spec/claimset-v0.60.md`), version 0.60
+Status: working draft · Part of the Claimset specification (`spec/claimset-v0.61.md`), version 0.61
 
 Where a claimset lives in a repository, and how it is sent to a platform with the files its artefacts name. The fields these files hold are specified in the claimset specification; the rules cited here by number are its rules (§10 there).
 

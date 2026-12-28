@@ -5,7 +5,7 @@ from the current examples."""
 
 import copy
 
-from claimset.validate import SCHEMA_VERSION, with_derived_values
+from claimset.validate import BASELINE_VERSION, SCHEMA_VERSION, with_derived_values
 
 
 def _sync(dst, src):
@@ -49,7 +49,7 @@ def planned(doc):
     (claimset §3.3.3). For tests that build a claim's test on the claim. A file of another version is returned as
     it is."""
     from claimset.migrate import plans_once
-    if not isinstance(doc, dict) or doc.get("schema_version") != SCHEMA_VERSION:
+    if not isinstance(doc, dict) or doc.get("schema_version") not in (BASELINE_VERSION, SCHEMA_VERSION):
         return doc
     out = copy.deepcopy(doc)
     plans_once(out, [], [])
