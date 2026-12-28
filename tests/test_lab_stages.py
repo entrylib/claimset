@@ -29,6 +29,19 @@ WORDS = "Yes, the exploration is done: test it."
 def rules(report):
     return {e["rule"] for e in report.errors}
 
+def setUpModule():
+    """These tests record proofs as plans whose rule is formal, as a record begun under v0.60 does (L50)."""
+    from claimset.lab import core as _core
+    global _TOOL_VERSION
+    _TOOL_VERSION = _core.LAB_SPEC_VERSION
+    _core.LAB_SPEC_VERSION = "0.60"
+
+
+def tearDownModule():
+    from claimset.lab import core as _core
+    _core.LAB_SPEC_VERSION = _TOOL_VERSION
+
+
 
 class StageCase(LabCase):
     """A record begun under v0.25 with a question in exploration (Q2) beside LabCase's question in confirmation (Q1)."""

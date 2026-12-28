@@ -107,9 +107,10 @@ class TestVersionsFromTheBaseline(unittest.TestCase):
         self.doc = json.loads((ROOT / "examples" / "submission-native.json").read_text(encoding="utf-8"))
 
     def test_a_file_of_the_baseline_stays_valid_under_a_later_validator(self):
-        self.assertEqual(self.doc["schema_version"], current.BASELINE_VERSION)
-        with mock.patch.object(current, "SCHEMA_VERSION", "0.61"):
-            self.assertEqual([e for e in current.validate(self.doc).errors], [])
+        self.assertGreater(current.schema_version_tuple(current.SCHEMA_VERSION),
+                           current.schema_version_tuple(current.BASELINE_VERSION))
+        doc = dict(self.doc, schema_version=current.BASELINE_VERSION)
+        self.assertEqual([e for e in current.validate(doc).errors], [])
 
     def test_versions_outside_the_range_are_refused_by_rule_79(self):
         with mock.patch.object(current, "SCHEMA_VERSION", "0.61"):

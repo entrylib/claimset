@@ -1,6 +1,6 @@
-# Claimset — Specification v0.60
+# Claimset — Specification v0.61
 
-Status: working draft · Companions, all at version 0.60: the reading view (`spec/reading-view-v0.60.md`), files and packages (`spec/packaging-v0.60.md`), the lab record specification (`spec/lab-record-v0.60.md`), the revision specification (`spec/claimset-revision-v0.60.md`), and the extensions (`spec/extensions/`)
+Status: working draft · Companions, all at version 0.61: the reading view (`spec/reading-view-v0.61.md`), files and packages (`spec/packaging-v0.61.md`), the lab record specification (`spec/lab-record-v0.61.md`), the revision specification (`spec/claimset-revision-v0.61.md`), and the extensions (`spec/extensions/`)
 
 Claimset is an open format for reporting a study as claims, each with its evidence, written for LLM readers. A claimset published on a registry is an entry; EntryLib (entrylib.org) is one such registry, which complements journals: a journal publishes a paper, the registry makes a claimset an accountable entry.
 
@@ -84,7 +84,7 @@ Top-level layout:
 
 ```json
 {
-  "schema_version": "0.60",
+  "schema_version": "0.61",
   "@context": "optional",
   "study": {},
   "entry": {},
@@ -109,7 +109,7 @@ Top-level layout:
 
 ### 2.6 Specification versions and compatibility
 
-`schema_version` (required, top level) is the version of this specification the file follows: `"0.60"`. The claimset specification, the lab record specification, the revision specification and the `claimset` package share one version number.
+`schema_version` (required, top level) is the version of this specification the file follows: `"0.61"`. The claimset specification, the lab record specification, the revision specification and the `claimset` package share one version number.
 
 - **Baseline.** The baseline is **v0.60**. A submission follows the current version; a file following an earlier version is refused (rule 79) and brought to the current version by `claimset migrate`.
 - **Published entries stay readable for good.** A claimset published under an earlier version (v0.39 to v0.51) is never changed. Tools read and render it as it was written, through a reader kept for those versions, which checks nothing and is changed only to fix a bug. A new version of such an entry follows the current version: its authors migrate the file when they correct or revise it.
@@ -1593,7 +1593,7 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
 
 ```json
 {
-  "schema_version": "0.60",
+  "schema_version": "0.61",
   "study": {
     "title": "Method M against the seasonal naive benchmark on UK monthly retail sales",
     "licence": "CC-BY-4.0",
@@ -1671,7 +1671,7 @@ What the agent submits. No identifier, version, date, status, topic IDs or verif
 
 ```json
 {
-  "schema_version": "0.60",
+  "schema_version": "0.61",
   "entry": {
     "id": "doi:10.0000/claimset.2026.000456",
     "version": 1,

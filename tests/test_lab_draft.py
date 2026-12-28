@@ -31,6 +31,19 @@ DECISION = {"framework": "deterministic", "quantities": {"q": {"variable": "q"}}
 FORMAL = {"framework": "formal", "supported": "The proof is complete and an independent checker confirms it.",
           "not_supported": "A counterexample that no correction of the proof removes."}
 
+def setUpModule():
+    """These tests record proofs as plans whose rule is formal, as a record begun under v0.60 does (L50)."""
+    from claimset.lab import core as _core
+    global _TOOL_VERSION
+    _TOOL_VERSION = _core.LAB_SPEC_VERSION
+    _core.LAB_SPEC_VERSION = "0.60"
+
+
+def tearDownModule():
+    from claimset.lab import core as _core
+    _core.LAB_SPEC_VERSION = _TOOL_VERSION
+
+
 
 class TestDrafts(LabCase):
     def draft(self, etype, body, supersedes=None, name="plan"):

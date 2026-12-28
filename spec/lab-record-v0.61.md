@@ -1,8 +1,8 @@
-# Claimset Lab Record — Specification v0.60
+# Claimset Lab Record — Specification v0.61
 
-Status: working draft · Companion to the claimset specification (`spec/claimset-v0.60.md`), version 0.60
+Status: working draft · Companion to the claimset specification (`spec/claimset-v0.61.md`), version 0.61
 
-This document describes version 0.60 only. What changed between versions is in `CHANGELOG.md`. A record begun under an earlier version (v0.27 or before) is read, shown and checked for its hash chain as it was written; it is not written to or exported by this version's tool. Its specification is `spec/archive/lab-record-v0.27.md`.
+This document describes version 0.61 only. What changed between versions is in `CHANGELOG.md`. A record begun under an earlier version (v0.27 or before) is read, shown and checked for its hash chain as it was written; it is not written to or exported by this version's tool. Its specification is `spec/archive/lab-record-v0.27.md`.
 
 ## 1. Purpose
 
@@ -155,7 +155,7 @@ A study taken up by someone else as a new record, rather than added to, begins a
 Each event has a **header**, written by the tool, and a **body**, specific to the event type:
 
 ```json
-{"seq": 17, "id": "RN4", "type": "run", "at": "2026-10-15T14:03:22Z", "by": "AC1", "tool": "0.60.0",
+{"seq": 17, "id": "RN4", "type": "run", "at": "2026-10-15T14:03:22Z", "by": "AC1", "tool": "0.61.0",
  "prev": "sha256:…", "content_hash": "sha256:…", "supersedes": null, "origin": null,
  "body": { … }}
 ```
@@ -167,7 +167,7 @@ Each event has a **header**, written by the tool, and a **body**, specific to th
 | `type` | Event type (§5) |
 | `at` | UTC time the tool wrote the event, ISO 8601 with seconds and `Z` (`2026-10-15T10:00:00Z`) |
 | `by` | Actor ID (§5.2) of whoever caused the event |
-| `tool` | The release of the `claimset` package that wrote the event (`0.60.0`), so that the records a faulty release wrote can be found |
+| `tool` | The release of the `claimset` package that wrote the event (`0.61.0`), so that the records a faulty release wrote can be found |
 | `prev` | `sha256` of the previous event's header (all header fields, canonical JSON); for `seq` 1, the hash of the empty string |
 | `content_hash` | `sha256` of the body (canonical JSON: sorted keys, no insignificant whitespace) |
 | `supersedes` | ID of the event this one corrects, or `null` |
@@ -309,6 +309,7 @@ A revised hypothesis is a new `H` event; the old one gets a `status` event with 
 - `evidence`: required for `supported`, `not_supported` and `inconclusive`: run and result IDs, and the other events the status rests on: notes, sources, an extension's events (a review's extracts), and hypotheses, the **premises** the hypothesis relies on (§9; amended on 2026-11-13). A source that captured a claim of an entry (§5.20, `capture --cite`) is a premise too: a claim the hypothesis rests on that the study does not test again
 - `revised_to`: required for `revised`.
 - `proof`: the derivation that decides the hypothesis, when it is decided by deduction and not on data (**Proofs**, below): `{foundation, steps, proof_artefact, checker, source}`.
+- `on_behalf_of`, `words`: with `proof` only, the person who made the derivation and their words giving it, when an agent records it for them (as for an approval, §5.8).
 - `plan`: the decided confirmatory plan whose test this status reports (a **verdict**, §5.7.4).
 - `rule`: for plans whose rules are text: which rule the evidence met, `supported` · `not_supported` · `neither`.
 
@@ -717,7 +718,7 @@ L46. A `decision` with `moved` (as amended on 2026-12-10; in every record): `mov
 L47. A `decision` with `statement` (as amended on 2026-12-19; in every record): `statement` is non-empty text; `basis` is `{kind, ref, text}` as in §5.4 (L40), its kind any of §5.4's but `exploration`; `alternatives`, when given, is a non-empty list of `{option, reason}`, both non-empty texts, no option given twice; `premises`, when given, names sources and hypotheses recorded earlier. `alternatives`, `basis` and `premises` are given only with `statement`, and a decision with `statement` gives neither `void` nor `moved`.
 L49. A `confirmatory` or `estimation` plan names its `setup`, and each hypothesis it names has an `about` with a `subject`: a planned test says what it studies, on what and through what, so that a later change of what is measured or compared is seen. In a record begun under v0.60, a plan whose every hypothesis is decided by a rule of framework `formal` is exempt.
 L48. The stage a question begins in is chosen by the person who supervises. A question that says how its stage was chosen gives either a person's word (written by a human actor, or by an agent with `on_behalf_of` and `words`, L22) or `unconfirmed: true`, never both; an unconfirmed question is in exploration. `claimset lab next` asks for the choice of a question that says neither, until it is recorded or the first run is made.
-L50. A status with `proof` (§5.5, *Proofs*) moves its hypothesis to `supported` or `not_supported`, names no `plan`, and its hypothesis is named by no plan that is not void. Its `proof` has a `foundation` and either `steps` or a `proof_artefact` with its `checker`; each step has an `id`, a `statement`, a `by` whose entries name earlier steps or events of the record, and a `rule`; `proof_artefact` names an `artefact` event of kind `proof`, and `source` a `source` event. In a record begun under v0.61 or later, no plan gives a decision rule of framework `formal`: a proof is recorded on the status.
+L50. A status with `proof` (§5.5, *Proofs*) moves its hypothesis to `supported` or `not_supported`, names no `plan`, and its hypothesis is named by no plan that is not void. Its `proof` has a `foundation` and either `steps` or a `proof_artefact` with its `checker`; each step has an `id`, a `statement`, a `by` whose entries name earlier steps or events of the record, and a `rule`; `proof_artefact` names an `artefact` event of kind `proof`, and `source` a `source` event. `on_behalf_of` and `words` are given with a `proof` only, by an agent, and name a human actor (L33). A record begun under v0.60 takes no `proof`. In a record begun under v0.61 or later, no plan gives a decision rule of framework `formal`: a proof is recorded on the status.
 
 The tool enforces L1–L5, L8–L23, L31, L32 and L34–L46 mechanically, and refuses L6 and L7 violations. Where a check depends on withheld content (a withheld run, result or plan), `verify` does not report it as a violation; withholding lowers verifiability instead (§8).
 
@@ -798,7 +799,7 @@ Hypotheses without a final status are counted as open; they are not forced close
 | `term` whose `source` captured a definition of an entry (§5.20) | no definition: an entry of `cited_definitions`, as captured (claimset §3.15). Its marks become the cited definition's label (`[[2026.000013@v6#D5:MASE]]`), and an `about` slot naming it its versioned ID |
 | `source` that captured a claim of an entry (§5.20), named as a premise by a final status or as a hypothesis's `basis.ref` | an entry of `cited_claims`, as captured; the claim's `depends_on` names it (a premise), or its `basis.ref` gives its versioned ID. With no run behind the status, the claim's support is an `argument` as for premises (below), whose warrant has no premises of its own when every premise is cited. Such a source is not data: no artefact and no `references` entry. A `basis.ref` that names a claim of an entry by its versioned ID alone is listed in `cited_claims` by its target, and the completion list asks for its words (`claimset search --cite`) |
 | `hypothesis` named by no decided plan, with final status `supported`, `not_supported` or `inconclusive` | an exploratory claim, the same way, from the latest version of the hypothesis and its final status |
-| `hypothesis` whose final status has a `proof` (§5.5) | a claim of type `formal`, from the latest version of the hypothesis and that status, with no `plan`, `test` or `planning`: `hypothesis: {lab_event, outcome}`, and one evidence object of profile `formal` with the proof's `foundation`, `steps` and `proof_artefact` with its `checker`, the step references rewritten to the claimset's IDs, `assumptions` the assumption claims the steps name, and `lab_runs` the runs the status cites. Its support is a `formal_proof`. The checks of the hypothesis and of the status become the claim's `checks` (below), and its `verification` follows from them (claimset §5) |
+| `hypothesis` whose final status has a `proof` (§5.5) | a claim of type `formal`, from the latest version of the hypothesis and that status, with no `plan`, `test` or `planning`: `hypothesis: {lab_event, outcome}`, and one evidence object of profile `formal` with the proof's `foundation`, `steps` and `proof_artefact` with its `checker`, the step references rewritten to the claimset's IDs (an assumption or a hypothesis by its claim, a term by its definition, a captured claim of an entry by its versioned ID) and `assumptions` the assumption claims the steps name. The claim's first support is that evidence, a `formal_proof`; runs and premises the status cites give their evidence and their argument as for any claim. The checks of the hypothesis and of the status become the claim's `checks` (below), and its `verification` follows from them (claimset §5) |
 | `hypothesis` otherwise | not a claim; counted in `study.exploration` |
 | a `decision` with `statement` (§5.11), its latest version | a claim of type `prescriptive` (claimset §3.3.1), after the claims of hypotheses: `statement`, `alternatives` as recorded, and support for what the choice rests on, from its `basis.ref` and `premises`: a captured claim of an entry, or a versioned claim ID, an entry of `cited_claims` that the claim's `depends_on` names; a hypothesis, `depends_on` naming its claim; a captured work, a DOI, or a work an extract `for` it quotes, a `cited` support entry (with the extract, review extension). Its support also has an `argument` whose warrant's text is the decision's `text` (the reason for the choice, `reasoning: deductive`, to be checked) and whose premises are the claim's own claims it depends on. An extract `against` it gives an entry of the claim's `contested_by` (review 0.3). Its novelty is left to the authors, and the completion list asks for it: `synthesis` when the works it cites state the choice for this case, otherwise after a search of EntryLib |
 | a hypothesis whose claim an extract supports (review extension, §5.22) | the claim's novelty is `synthesis`: it states what the quoted work establishes |

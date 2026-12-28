@@ -1,6 +1,6 @@
-# Claimset — Reading view, v0.60
+# Claimset — Reading view, v0.61
 
-Status: working draft · Part of the Claimset specification (`spec/claimset-v0.60.md`), version 0.60
+Status: working draft · Part of the Claimset specification (`spec/claimset-v0.61.md`), version 0.61
 
 A claimset is stored and exchanged as JSON. A model that reads one is given a plain-text rendering of it, the reading view, made mechanically by `claimset render`. This document says what the reading view holds and how it is laid out. It is part of the format: every tool that renders a claimset for a model renders it this way. How a platform's pages for people look is that platform's own.
 

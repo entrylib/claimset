@@ -921,7 +921,8 @@ class _Exporter:
         proof = status["body"]["proof"]
         eid = f"E{len(self.evidence) + 1}"
         self.mapping[eid] = [status["id"]]
-        ev = {"id": eid, "profile": "formal", "foundation": proof.get("foundation")}
+        ev = {"id": eid, "profile": "formal", "availability": {"level": "public"},
+              "foundation": proof.get("foundation")}
         if proof.get("steps"):
             ev["steps"] = [dict(s, by=list(s.get("by") or [])) for s in proof["steps"]]
         if proof.get("proof_artefact"):

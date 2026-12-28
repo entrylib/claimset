@@ -67,8 +67,20 @@ In R: `jsonlite::write_json(results, Sys.getenv("CLAIMSET_RESULTS"), auto_unbox 
 2. Record it: `claimset lab draft record NAME --by AC1 --on-behalf-of AC2 --words "<their reply>" The tool checks the draft again, writes its events in order (with the IDs the record gives them; it prints the new ones), gives each plan the current code commit, records their approval of each plan that requires one, and removes the draft. Commit your code first.
 3. `claimset lab draft check NAME` checks a draft against the record as it now is; `claimset lab draft list` lists them; `claimset lab draft discard NAME` drops one the supervisor rejects.
 
-Runs, results, notes, decisions and statuses are never drafted: they are recorded as they happen. A study of proofs is drafted the same way: agree each statement with the supervisor before it is recorded and planned, and record the plan's verdict on the wording they agreed.
+Runs, results, notes, decisions and statuses are never drafted: they are recorded as they happen. A statement to be proved is agreed with the supervisor in the same way; its proof is not planned (*Proofs*, below).
 **Statuses.** `testing` when work on a hypothesis starts; `supported`, `not_supported` or `inconclusive` with `--evidence` (the result or run IDs) and `--why`; `revised` with `--revised-to` the new hypothesis; `abandoned` with `--why`. Every status needs a rationale.
+
+## Proofs
+
+A result that is proved or derived is not tested on data, so it has no plan, no stage and no decision rule (lab record §5.5, *Proofs*; L50). Three steps:
+
+1. **State it**: `claimset lab hypothesis "<the statement>" --question Q1 …`, with the assumptions it rests on (`claimset lab assume`). The statement may change as the proof shows what is needed: correct the hypothesis (`--supersedes H3`). A conjecture that turned out false and is worth keeping is its own hypothesis, with a refutation as its proof.
+2. **Record the proof** on the status that decides it: `claimset lab status H3 supported --proof proof.json --why "<the idea of the proof in a sentence>"` (`not_supported` for a refutation). `proof.json` is `{"foundation": "…", "steps": [{"id": "s1", "statement": "…", "by": ["AS2"], "rule": "assumption"}, …]}`: each step's statement in LaTeX, `by` the earlier steps and the record's assumptions, terms, hypotheses or captured claims it rests on, `rule` the inference. A machine-checkable proof is `{"foundation": "…", "proof_artefact": "AR2", "checker": "Lean 4.12"}`, its file registered with `claimset lab artefact --kind proof`. A computation that is part of the proof (an exhaustive search, computer algebra) is a run, named in `--evidence`.
+3. **Have it checked** by someone who did not write it: `claimset lab check ST5 --outcome confirmed --extent full …`. `claimset lab next` asks for this while a proof is unchecked. A proof you correct after a dispute starts unchecked again.
+
+**A derivation made outside the record** (the person's, on paper or in another tool; yours, in an earlier session). Capture it as it is (`claimset lab capture <the file>`), write its steps without changing what any step says, and name the capture: `--source SR4`. If a person made it, record it as theirs: `--on-behalf-of AC1 --words "<their words giving it to you>"`. The first check then compares your steps with the original, and its author does not make that check.
+
+A claim that rests on an argument and not on a proof takes the same route without `--proof`: `claimset lab status H4 supported --evidence H1 H2 SR3 --why "<the argument>"` names the premises, and a check of it is an independent reading.
 
 ## What else you found
 

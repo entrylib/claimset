@@ -27,7 +27,7 @@ import operator
 import re
 import sys
 
-SCHEMA_VERSION = "0.60"
+SCHEMA_VERSION = "0.61"
 #: The first specification version this validator accepts (spec §2.6). A file of an earlier version is read by
 #: `claimset.legacy` and brought to the current version by `claimset migrate`; it is not accepted as a submission.
 BASELINE_VERSION = "0.60"
