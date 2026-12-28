@@ -171,6 +171,18 @@ def steps(events, actor=None, anchored=True, drafts=None):
                     f'--studied TM… --cases TM… --lens TM… '
                     f'--analysis "…" --framework … --quantity NAME=… --supported "…" --not-supported "…" '
                     f'--choice "measure|…|supervisor" --requires-approval {by}'))
+    proofs = {}                                 # a proof is checked, not sampled (§5.5, *Proofs*)
+    for e in events:
+        b = e.get("body") if isinstance(e, dict) and isinstance(e.get("body"), dict) else {}
+        if e.get("type") == "status" and isinstance(b.get("proof"), dict) and isinstance(b.get("target"), str):
+            proofs[st.root(b["target"])] = st.root(e["id"])
+    checked = {st.root(c["target"]) for c in s["checks"] if isinstance(c.get("target"), str)}
+    for h, status in proofs.items():
+        if h not in checked and status not in checked:
+            out.append((f"the proof of {h} ({status}) is unchecked: ask someone who did not write it to read or "
+                        f"re-derive it, and record what they found (claimset-lab, exploring.md, Proofs)",
+                        f'claimset lab check {status} --outcome confirmed|disputed|inconclusive --extent full|partial '
+                        f'--notes "…" --on-behalf-of {human} --words "<their reply>" {by}'))
     for p in s["plans"]:                        # rehearsed before its deciding run (§5.7.2, *Rehearsals*)
         if p["kind"] in ("confirmatory", "estimation") and not p["runs"] and not p.get("rehearsals") \
                 and not p.get("void"):

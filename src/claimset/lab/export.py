@@ -898,6 +898,10 @@ class _Exporter:
             if status is None or status["body"].get("to") not in OUTCOMES:
                 continue
             claim, cited_runs = self.claim_from(st.latest(h["id"]), status, status["body"]["to"])
+            if isinstance(status["body"].get("proof"), dict):       # decided by a proof (§5.5, *Proofs*; L50)
+                self.proved(claim, status)
+                self.claims.append(claim)
+                continue
             if not st.strict:
                 self.legacy_planning(claim, h, cited_runs, deviations)
             else:                                       # claimset v0.46 §3.3.3
@@ -909,6 +913,64 @@ class _Exporter:
             self.todo("limitations", f"deviations {', '.join(self.withheld_deviations)} are withheld, so no "
                                      f"limitation is exported for them; add one of category deviation to each claim "
                                      f"whose planned test they affect (its planning follows, claimset §3.3.3)")
+
+    def proved(self, claim, status):
+        """A hypothesis decided by a proof (§5.5, *Proofs*): a formal claim whose evidence is the proof the status
+        carries, in the form of the claimset's formal evidence. What its steps rest on is rewritten to the
+        claimset's IDs once every object exists (`link_proofs`)."""
+        proof = status["body"]["proof"]
+        eid = f"E{len(self.evidence) + 1}"
+        self.mapping[eid] = [status["id"]]
+        ev = {"id": eid, "profile": "formal", "foundation": proof.get("foundation")}
+        if proof.get("steps"):
+            ev["steps"] = [dict(s, by=list(s.get("by") or [])) for s in proof["steps"]]
+        if proof.get("proof_artefact"):
+            ev["_proof_artefact"] = proof["proof_artefact"]
+            ev["checker"] = proof.get("checker")
+        self.evidence.append(ev)
+        claim["type"] = "formal"
+        claim["support"].insert(0, {"kind": "formal_proof", "evidence": eid})
+        where = f"claims.{claim['id']}.support"         # the proof is its support: nothing is asked
+        self.completion = [t for t in self.completion
+                           if not (t["where"] == where and t["what"].startswith("no run lies behind"))]
+        if proof.get("source"):
+            self.todo(f"evidence.{eid}.steps", f"the steps restate the derivation captured as {proof['source']}; a "
+                                               f"check of {status['id']} that compares the two is its first check")
+
+    def link_proofs(self, definitions):
+        """The objects a proof's steps rest on, by their claimset IDs (§9): an assumption or a hypothesis by its
+        claim, a term by its definition, a captured claim of an entry by its versioned ID; and the assumption claims
+        among them as the evidence's `assumptions`."""
+        st = self.st
+        claim_of = {st.root(lab): cid for cid, lab in self.mapping.items()
+                    if cid.startswith("C") and isinstance(lab, str)}
+        assumptions = {c["id"] for c in self.claims if any(s.get("kind") == "assumption" for s in c["support"])}
+        dmap = getattr(self, "dmap", {})
+        for ev in self.evidence:
+            if ev.get("profile") != "formal" or "steps" not in ev:
+                continue
+            steps, rests, unknown = {s.get("id") for s in ev["steps"]}, [], []
+            for s in ev["steps"]:
+                out = []
+                for b in s["by"]:
+                    if b in steps:
+                        out.append(b)
+                        continue
+                    item = self.cited_of(b)
+                    new = (self.cite(item) if item is not None and "#C" in item["target"]
+                           else dmap.get(b) or dmap.get(st.root(b)) or claim_of.get(st.root(b)))
+                    if new is None:
+                        unknown.append(b)
+                        new = b
+                    elif new in assumptions and new not in rests:
+                        rests.append(new)
+                    out.append(new)
+                s["by"] = out
+            if rests:
+                ev["assumptions"] = rests
+            if unknown:
+                self.todo(f"evidence.{ev['id']}.steps", f"the steps rest on {', '.join(dict.fromkeys(unknown))}, "
+                                                        f"which the claimset does not hold; name what they rest on")
 
     def planning_change(self, claim, h):
         """A hypothesis a confirmatory plan was to test, though no plan decided it, gives an exploratory claim that
@@ -1830,11 +1892,21 @@ class _Exporter:
         self.link_premises()
         self.ask_background()
         definitions = self.export_terms()
+        self.link_proofs(definitions)
         for c in self.claims:
             c.pop("_targets", None)
             c.pop("_premises", None)
             c.pop("_linked", None)
         lab_aid = self.export_artefacts()
+        artefact_of = {self.st.root(lab): aid for aid, lab in self.mapping.items()
+                       if aid.startswith("A") and isinstance(lab, str)}
+        for ev in self.evidence:                        # a machine-checkable proof, by its artefact (§5.5, *Proofs*)
+            named = ev.pop("_proof_artefact", None)
+            if named is not None and self.st.root(named) in artefact_of:
+                ev["proof_artefact"] = artefact_of[self.st.root(named)]
+            elif named is not None:
+                self.todo(f"evidence.{ev['id']}.proof_artefact", f"the proof file {named} is not exported; name the "
+                                                                 f"artefact that holds it")
         self.round_values()
         self.tables_to_files()
         study = self.export_study(lab_aid)

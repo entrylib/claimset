@@ -666,9 +666,27 @@ def cmd_moved(args):
 
 
 def cmd_status(args):
-    return _write(args, "status", {"target": args.target, "to": args.to, "rationale": args.why,
-                                   "evidence": args.evidence, "revised_to": args.revised_to,
-                                   "plan": args.plan, "rule": args.rule})
+    body = {"target": args.target, "to": args.to, "rationale": args.why, "evidence": args.evidence,
+            "revised_to": args.revised_to, "plan": args.plan, "rule": args.rule}
+    if args.proof is not None:
+        body["proof"] = _proof_from(args.proof, args.source)
+        body.update(on_behalf_of=args.on_behalf_of, words=args.words)
+    elif args.source is not None or args.on_behalf_of is not None or args.words is not None:
+        raise LabError("schema", "status: --source, --on-behalf-of and --words go with --proof")
+    return _write(args, "status", body)
+
+
+def _proof_from(path, source):
+    """The proof a status carries (lab record §5.5, *Proofs*), read from a JSON file: `{foundation, steps}` or
+    `{foundation, proof_artefact, checker}`. `source`: the captured derivation the steps restate."""
+    try:
+        proof = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise LabError("schema", f"status: cannot read the proof from {path} ({e}); it is a JSON file "
+                                 f"{{\"foundation\": …, \"steps\": [{{\"id\", \"statement\", \"by\", \"rule\"}}]}}")
+    if isinstance(proof, dict) and source is not None:
+        proof = dict(proof, source=source)
+    return proof
 
 
 def cmd_check(args):
@@ -2008,6 +2026,15 @@ def add_parser(subparsers):
     p.add_argument("--plan", metavar="ID", help="the decided plan whose verdict this status reports")
     p.add_argument("--rule", choices=["supported", "not_supported", "neither"],
                    help="for plans with text rules: which rule the evidence met")
+    p.add_argument("--proof", metavar="FILE",
+                   help="the proof that decides the hypothesis, with no plan: a JSON file {foundation, steps: [{id, "
+                        "statement, by, rule}]}, or {foundation, proof_artefact, checker} for a machine-checkable "
+                        "proof. Then have it checked (claimset lab check)")
+    p.add_argument("--source", metavar="ID",
+                   help="with --proof: the captured derivation the steps restate (a source: claimset lab capture), "
+                        "made outside the record; the first check compares the two")
+    p.add_argument("--on-behalf-of", metavar="ACTOR", help="with --proof: the person who made the derivation")
+    p.add_argument("--words", help="with --on-behalf-of: the person's words giving it, as they gave them")
 
     p = cmd("check", cmd_check, "record an independent check of an event")
     p.add_argument("target")
