@@ -423,7 +423,12 @@ def tables_v051(out, done, todo, files=None, stem="claimset"):
         events = [{"id": x.get("id"), "seq": i, "body": x} for i, x in enumerate(results) if table_can_hold(x)]
         cols = {}
         own = [t for t in as_list(e.get("tables")) if isinstance(t, dict)]
-        tables, entries, refs = _tables.tabulate(events, eid, columns=cols, first=len(own) + 1)
+        # the new tables are numbered after the evidence's own, whatever those are called: counting them (T2 alone,
+        # or T1 and T3) gave a new table the ID of one that was there, so a citation of the new table's row or column
+        # read the other table, and both, when long, were written to one file
+        numbers = [int(x.group(1)) for x in (re.fullmatch(r"T(\d+)", t["id"]) for t in own
+                                              if isinstance(t.get("id"), str)) if x]
+        tables, entries, refs = _tables.tabulate(events, eid, columns=cols, first=max(numbers, default=0) + 1)
         if not tables:
             todo.append(f"evidence:{eid}.results: result entries a table can hold, "
                         f"which could not be made into tables (two record the same observation?): record them as "

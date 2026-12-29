@@ -120,6 +120,45 @@ class TestVersionsFromTheBaseline(unittest.TestCase):
             self.assertIn("from 0.60", current.validate(dict(self.doc, schema_version="0.51")).errors[0]["message"])
 
 
+class TestMigratedTablesKeepTheirOwnIds(unittest.TestCase):
+    """`claimset migrate` makes tables of the result entries a table can hold (§3.4). It numbered them after the count
+    of the evidence's own tables, so beside an own table called T2 the new table was T2 too: a citation of the new
+    table's column read the own table, which may not have that column, and two long tables went to one CSV file."""
+
+    def migrated(self, own_ids):
+        from claimset.migrate import migrate
+        doc = json.loads((ROOT / "tests" / "legacy" / "0.51" / "submission-native.json").read_text(encoding="utf-8"))
+        ev = next(e for e in doc["evidence"] if e.get("profile") == "quant")
+        ev["tables"] = [{"id": tid, "description": "Two measures by model.", "row_labels": ["model"],
+                         "columns": ["a", "b"],
+                         "rows": [{"id": f"r{i + 1}", "label": [f"x{i}"], "values": [i, i + 1]} for i in range(12)]}
+                        for tid in own_ids]
+        ev["results"] = [{"id": f"R{900 + 3 * m + k}", "variable": var, "value": 1.0 + m + k / 10,
+                          "conditions": {"model": f"m{m}"}}
+                         for m in range(12) for k, var in enumerate(("mase", "rmsse", "time"), 1)]
+        claim = next(c for c in doc["claims"] if any(isinstance(s, dict) and s.get("evidence") == ev["id"]
+                                                     for s in c.get("support") or []))
+        support = next(s for s in claim["support"] if s.get("evidence") == ev["id"])
+        support["results"] = [f"{ev['id']}.R903"]                    # the third variable of the first model
+        files = {}
+        out, _, _ = migrate(doc, files=files)
+        ev = next(e for e in out["evidence"] if e["id"] == ev["id"])
+        cited = next(s["results"] for c in out["claims"] if c["id"] == claim["id"] for s in c["support"]
+                     if s.get("evidence") == ev["id"])
+        return ev, cited, files
+
+    def test_a_new_table_takes_no_id_of_a_table_that_was_there(self):
+        for own in (["T2"], ["T1", "T3"], ["T1", "T2"], []):
+            ev, cited, files = self.migrated(own)
+            ids = [t["id"] for t in ev["tables"]]
+            self.assertEqual(len(ids), len(set(ids)), own)
+            self.assertEqual(ids[:len(own)], own)
+            self.assertEqual(len(files), len(ids), own)             # each long table in its own file
+            new = ev["tables"][-1]
+            self.assertEqual(cited, [f"{ev['id']}.{new['id']}.r1", f"{ev['id']}.{new['id']}.c3"], own)
+            self.assertEqual(len(new["columns"]), 3)                # the column the citation names is there
+
+
 class TestPercentages(unittest.TestCase):
     def test_a_percentage_matches_a_value_in_percent_or_as_a_fraction(self):
         for v in VERSIONS:
