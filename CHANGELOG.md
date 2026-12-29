@@ -4,6 +4,14 @@ What changed between versions of the Claimset format, the lab record, the revisi
 and why. The specifications describe their current version only (`spec/`); the last ones before v0.60 are in
 `spec/archive/`, and earlier ones in the repository's history.
 
+## 0.61.1
+
+- **Fix: `claimset migrate` gave a new table the ID of a table that was there.** The tables it makes of result
+  entries were numbered after the count of the evidence's own tables, so beside an own table called `T2` (or `T1`
+  and `T3`) the new table took an ID in use. A citation of the new table's row or column then read the other table,
+  which may not have that column, and two long tables were written to one CSV file, the second over the first. New
+  tables are now numbered after the highest number among the evidence's own.
+
 ## 0.61.0
 
 The lab record changes; the claimset format does not. A file of v0.60 is valid as it is, and a study begun under
