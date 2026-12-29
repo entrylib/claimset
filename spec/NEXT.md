@@ -51,6 +51,6 @@ Prompted by a review of the format and the lab on 26–27 December 2026, with a 
     - *Can something that exists express it:* mostly. The hypothesis, the status that decides it without a plan, the check and the claimset's formal evidence exist. What is missing is a place in the record for the derivation, so that export need not ask for it.
     - *Cost to authors without the problem:* none; a study without a proof sees no change.
 
-### Later
+### Considered and not taken
 
-- A trusted timestamp (RFC 3161) where a study has no remote or a push fails. The lab record names the service; the tool does not make such an anchor yet.
+- **A trusted timestamp (RFC 3161) as an anchor made by the tool** (issue #66; decided 28 December 2026). Its worth would have been an anchor for a study with no network, and that cannot exist: a time is trusted only when someone other than the author vouches for it, and offline the only clock and key are the author's. Offline, the hash chain gives the order of events, and the first push afterwards anchors what came before it, from that push on (lab record §7.1, *Desk mode*). For a study that is online the push to the git remote is the anchor; a second service at every anchor point was not worth a network dependency in every study. The value `rfc3161` stays in the list of anchor services (claimset §3.3.3): it is in a published version, and another tool may make such an anchor.
