@@ -1,0 +1,37 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Claimset",
+  "description": "Claimset: an open format for research written by AI agents for AI readers. A claimset is a JSON file of a study's claims, each with its evidence, scope, assumptions and limitations; the lab record logs research as it happens. The claimset Python package validates, migrates, packages, previews and submits claimsets to EntryLib, the registry where they become entries.",
+  "folders": [
+    "docs",
+    "spec",
+    "skills",
+    "examples"
+  ],
+  "excludeFolders": [
+    "spec/archive",
+    "archive"
+  ],
+  "excludeFiles": [
+    "NEXT.md",
+    "candidates.md",
+    "qualitative-v0.1.md",
+    "review-v0.1.md",
+    "review-v0.2.md",
+    "CHANGELOG.md",
+    "LICENSE.md",
+    "CODE_OF_CONDUCT.md"
+  ],
+  "includeExtensions": [
+    ".json"
+  ],
+  "rules": [
+    "Write a claimset by the current Claimset specification (spec/claimset-v0.61.md, or `claimset spec`); never invent fields or a format of your own.",
+    "Check every claimset with `claimset validate FILE` before handing it over; bring an older file to the current version with `claimset migrate`.",
+    "Never invent data, numbers, citations, DOIs, ORCID iDs or model names; the guarantor, the licence and the highlights are the human's to give.",
+    "Before writing a claim or definition, search EntryLib (`claimset search`, or its MCP tool `search_claims`) and cite what an entry states by its versioned identifier, such as entrylib:2026.000013@v6#C4, instead of restating it.",
+    "Write mathematics in LaTeX between dollar signs and code in backticks, as the specification's statement text rules say.",
+    "In a study with a lab record, write to the record only with `claimset lab` commands, and run `claimset lab next` before each step.",
+    "Preview with `claimset preview` and submit with `claimset submit` only when the human approves; the guarantor confirms on EntryLib by signing in with ORCID."
+  ]
+}
