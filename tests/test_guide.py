@@ -105,3 +105,18 @@ class TestPythonVersions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCurrentVersionNamed(unittest.TestCase):
+    """What agents read about the package outside it (the README, `docs/`, and Context7's index, set by
+    `context7.json`) names the current version wherever it names one as current, so that no agent is told an old one."""
+
+    def test_the_current_version_is_the_one_named(self):
+        texts = [ROOT / "README.md", ROOT / "context7.json", *sorted((ROOT / "docs").glob("*.md"))]
+        for path in texts:
+            text = path.read_text(encoding="utf-8")
+            for found in re.findall(r"current (?:specification )?version \(v(\d+\.\d+)\)", text):
+                self.assertEqual(found, SPEC_VERSION, path.name)
+            for found in re.findall(r"spec/(?:claimset|lab-record|reading-view|packaging|claimset-revision)-v(\d+\.\d+)\.md",
+                                    text):
+                self.assertEqual(found, SPEC_VERSION, path.name)
